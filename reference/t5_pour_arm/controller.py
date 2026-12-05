@@ -13,7 +13,11 @@ joint space, the short moves next to glass in a straight line, all far below the
 
 The pour is closed-loop on weight, as in reference/t5_pour: tip until weight starts to leave,
 hold a gentle stream, tip back when 20 g have gone. The same load cell tells when the flask
-stands on the bench again, so the hand opens only once the bench carries it.
+stands on the bench again: the last millimetres down are taken slowly and the hand opens once the
+bench has taken a newton of the flask's weight.
+
+Nothing here sees the flask or the dish. The controller goes to the nominal positions of the task
+brief; the V jaws centre a neck that stands a few millimetres off.
 """
 
 import math
@@ -28,6 +32,7 @@ OPEN = 0.066
 HOVER = 0.055  # the open hand comes over the flask this far above the grip height
 CLEAR = 0.050  # lift before carrying and tipping
 POUR_HEIGHT = 0.085  # height of the neck axis while pouring
+TOUCH_FROM = 0.006  # the last millimetres down to the bench are taken slowly, feeling for it
 LIP_AHEAD = 0.034  # the pouring lip leads the neck centre by about this much when tipped
 READY, LIMIT = math.radians(84.0), math.radians(112.0)  # no flow at 84 degrees with this fill
 TARGET_G, G = 20.0, 9.81
@@ -266,15 +271,20 @@ def step(obs):
         if advance(t):
             go("back", joint_move, S["q_lift"])
     elif state == "back":
+        if advance(t):
+            go("down", line_move, S["grip"] + np.array([0.0, 0.0, TOUCH_FROM, 0.0]))
+    elif state == "down":
         if advance(t) and t - S["since"] > S["move"]["T"] + 0.6:
             S["plumb"] = ARM.cell_up(S["q"])
             S["carried"] = None
-            go("down", line_move, S["grip"] - np.array([0.0, 0.0, 0.0015, 0.0]), speed=0.012)
-    elif state == "down":
+            go("touch", line_move, S["grip"] - np.array([0.0, 0.0, 0.0015, 0.0]), speed=0.010)
+    elif state == "touch":
         if S["carried"] is None:
             S["carried"] = weight
         # Stop as soon as the bench takes a newton of the flask's weight, or just below the height it was picked up at.
-        if S["carried"] - weight > 1.0 or advance(t):
+        landed = S["carried"] - weight > 1.0
+        if landed or advance(t):
+            S["log"].append((round(t, 2), "the bench took the flask" if landed else "stopped at the pick-up height"))
             S["gap"] = OPEN
             go("release")
     elif state == "release":
