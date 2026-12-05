@@ -117,11 +117,18 @@ class PourAgarPlatesEnvironment(ArenaEnvironmentFactory[PourAgarPlatesEnvironmen
             embodiment = NoEmbodiment()
 
         # -- labware --------------------------------------------------------------------------
+        # One velocity iteration, not the preset's 32: Isaac Sim 6.2 solves with TGS, and with 32 the
+        # stacks of 8 g dishes gain energy and fly apart within one control step (measured on PhysX,
+        # GPU: lids 0.6 m up after 67 ms; with 1 or 0 they settle and stay seated).
+        rigid_props = RIGID_BODY_PROPS_MEDIUM_PRECISION.replace(
+            disable_gravity=not cfg.labware_gravity, solver_velocity_iteration_count=1
+        )
         # Tight contact offsets so lids seat on their bases instead of floating on the contact margin.
-        rigid_props = RIGID_BODY_PROPS_MEDIUM_PRECISION.replace(disable_gravity=not cfg.labware_gravity)
+        # For the dishes the offset is also kept below the 0.9 mm thickness of a lid's top: at 1 mm a
+        # twelve-high stack slid 23 mm in 10 s, at 0.3 mm 2.6 mm (same run conditions).
         thin_wall = {
             "rigid_props": rigid_props,
-            "collision_props": sim_utils.CollisionPropertiesCfg(contact_offset=0.001, rest_offset=0.0),
+            "collision_props": sim_utils.CollisionPropertiesCfg(contact_offset=0.0003, rest_offset=0.0),
         }
         vessel = {
             "rigid_props": rigid_props,

@@ -2,8 +2,14 @@
 
     cd /opt/arena && python -m pytest /workspace/wetlab-arena/tests/test_in_simulator.py -sv
 
-STATUS: written against the pinned Arena and Isaac Lab sources, never executed. Everything the other
-two test files cannot reach is concentrated here, and each test names the open question it closes:
+STATUS: executed on 2026-12-05 with Isaac Sim 6.2.0 (pip), PhysX on the GPU, NVIDIA GB10 (aarch64).
+The six-plate stacks, the mass and render-mesh write-back and the scripted reference pass. The
+twelve-high stacks stay up and seated (1.5 mm drift, 3.2 mm sink) but one dish is still moving after
+10 s, so that test fails. The robot scene passed in two runs; in four others the process died with a
+segmentation fault inside Isaac Lab's ``enable_extension`` while it created the robot's IK controller.
+
+Everything the other two test files cannot reach is concentrated here, and each test names the open
+question it closes:
 
 1. Does the scene spawn, and do stacks of light thin-walled dishes stay put in PhysX?
 2. Do liquid mass writes and render-mesh updates work against real simulator objects?
@@ -134,10 +140,12 @@ def _mass_and_visuals_follow_the_liquid():
         assert expected[0] > cfg.spec.flask.glass_mass_kg, "the flask should weigh glass plus agar"
         assert not runtime._visuals_failed, "updating the liquid render meshes raised; see the warning above"
         # Put agar into one dish by hand and check both the body mass and the render mesh react.
-        sim.dish_volume[0, 0] = 20.0e-6
-        sim.dish_wet[0, 0] = 1.0
-        runtime._apply_masses(force=True)
-        runtime._apply_visuals()
+        # The liquid state was last written inside env.step's inference mode, so edit it there too.
+        with torch.inference_mode():
+            sim.dish_volume[0, 0] = 20.0e-6
+            sim.dish_wet[0, 0] = 1.0
+            runtime._apply_masses(force=True)
+            runtime._apply_visuals()
         dish = env.scene.rigid_objects[cfg.base_names[0]]
         mass = _as_torch(dish.data.body_mass)[:, 0].cpu()
         assert mass[0] - mass[1] == pytest.approx(0.020 * 1.0, rel=0.1), "20 mL of agar weighs about 20 g"
@@ -192,7 +200,13 @@ def _scripted_reference_succeeds():
                 drive(base, here.base_pos[0, i], there.base_quat[0, i], there.base_pos[0, i])
                 drive(lid, here.lid_pos[0, i], there.lid_quat[0, i], there.lid_pos[0, i])
             _, _, terminated, _, extras = step_idle(env)
+            if step % 100 == 0:
+                print(f"scripted reference: step {step} of {len(frames)}", flush=True)
             if bool(terminated[0]):
+                # Any termination ends the loop, but only the success term may count as passing.
+                terms = env.termination_manager
+                fired = [name for name in terms.active_terms if bool(terms.get_term(name)[0])]
+                assert fired == ["success"], f"environment 0 ended at step {step} of {len(frames)} through {fired}, not success"
                 succeeded_at = step
                 break
         metrics = runtime.sim.episode_metrics(1)

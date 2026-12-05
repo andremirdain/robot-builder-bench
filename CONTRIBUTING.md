@@ -3,9 +3,7 @@
 Anyone can propose a change: fork the repository, push a branch to your fork and open a pull
 request against `main`.
 
-**Team members:** put the phrase you were given in the description of your first pull request.
-You will then be added as a collaborator and can push branches here directly. The phrase works
-once; a pull request without it stays open for review like any other.
+Team members are collaborators and can push branches here directly.
 
 ## Ground rules
 
@@ -21,8 +19,39 @@ once; a pull request without it stays open for review like any other.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
-pip install -e ".[test]"
+pip install -e ".[bench,test]"
+python -m wetlab_bench fetch
 python -m pytest tests -q
 ```
 
-The tests that need Isaac Lab or Isaac Lab-Arena sources skip themselves when those are absent.
+The tests that need the robot model, Isaac Lab or Isaac Lab-Arena sources skip themselves when
+those are absent.
+
+## Changing a rule
+
+Rules and their numbers live in `wetlab_bench/rules.py`. After a change, run
+`python -m wetlab_bench check` (every scripted variant must still break the rule it was written
+for, and the reference must still pass), then `python -m wetlab_bench demo --out media` to
+regenerate the clips and the results table, and commit both.
+
+## Adding a model run
+
+Any model that can drive a coding agent can enter, from any vendor. Only Claude models have been
+run so far.
+
+1. `python -m wetlab_bench contest first_try runs/NAME` (or `contest practice runs/NAME`) makes a
+   folder with the brief, the example policy, a wrapper `wb` that offers only what the track allows
+   (`lint` in the first-try track; `eval` on at most 25 episodes in the practice track), and
+   `PROMPT.md`, the words every contestant so far was started with.
+2. Start a fresh agent session of the model with file and shell tools, working in that folder, and
+   give it `PROMPT.md` as its task. Tell it nothing else. Keep the transcript.
+3. Check the transcript: no tool call outside the folder, no web. Say what you found, whatever it is.
+4. Put the file it wrote in `submissions/<track>/<name>/policy.py`, unedited.
+5. Score it once: `python -m wetlab_bench eval --policy submissions/<track>/<name>/policy.py --held-out --json results/models/<track>/<name>.json`.
+6. Add an entry to `results/models/runs.json` (model, track, practice episodes used or its own
+   estimate, what the check of its tool calls found) and run `python scripts/summarize_models.py --write`.
+7. If every plate was accepted, `python scripts/shift_models.py --write` adds it to the table of
+   benches it was not written for.
+
+A change to the bench (layout, labware, rules, liquid model) means every submission is scored
+again; say so in `submissions/README.md`.

@@ -138,6 +138,7 @@ class LiquidSim:
         self.spill_on_lids = zeros(E)
         self.flow_rate = zeros(E)  # last flask outflow, m^3/s
         self.stream_target = torch.full((E,), -1, dtype=torch.long, device=self.device)  # dish index or -1
+        self.stream_lip, self.stream_velocity = zeros(E, 3), zeros(E, 3)
         self._prev_flask_vel = zeros(E, 3)
         self._lateral_accel = zeros(E)
         self._has_prev_vel = torch.zeros(E, dtype=torch.bool, device=self.device)
@@ -307,6 +308,7 @@ class LiquidSim:
         lip, direction = pour_lip(state.flask_pos, flask_axis, flask.height_m, flask.neck_inner_radius_m)
         velocity = direction * (speed * agar.stream_velocity_coefficient).unsqueeze(-1) + state.flask_lin_vel
         stream_radius = self._stream_radius(flow, speed)
+        self.stream_lip, self.stream_velocity = lip, velocity  # for drawing the stream; nothing is scored from these
 
         base_axis = body_axis(state.base_quat)
         lid_axis = body_axis(state.lid_quat)
