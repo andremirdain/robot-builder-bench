@@ -510,6 +510,10 @@ class IsaacReference:
         lid = np.asarray(obs['lid_pos'])
         rest = np.asarray(obs['lid_rest'])
         rack = np.asarray(obs['pipette_rack'])
+        # The glass extends 125 mm below its collar. Clear the rack's highest
+        # prong before crossing its rear upright, on both pickup and return.
+        above_rack = rack + [0., 0., .145]
+        clear_of_rack = above_rack + [-.065, -.020, 0.]
         high = np.array([0., 0., .060])
         lpos, rpos = lh, rh
         lg = rg = vacuum = False
@@ -553,7 +557,8 @@ class IsaacReference:
         waypoint('Approach pipette rack', right=rack + high)
         waypoint('Align with collar', right=rack)
         waypoint('Grasp glass pipette', right_grip=True, check=lambda o: o['right_held'] == 'pipette')
-        waypoint('Raise glass pipette', right=rack + [0, 0, .087])
+        waypoint('Raise glass pipette clear of prongs', right=above_rack)
+        waypoint('Move clear of rack upright', right=clear_of_rack)
         waypoint('Approach base tab', left=home + high)
         waypoint('Align with base tab', left=home)
         waypoint('Grasp dish', left_grip=True, check=lambda o: o['left_held'] == 'dish')
@@ -575,24 +580,34 @@ class IsaacReference:
         def inlet_target(x, z):
             def target(o):
                 tool_offset = np.asarray(o['pipette_pos']) - o['tip_pos']
-                local = np.array([x, 0, z])
+                height = z(o) if callable(z) else z
+                local = np.array([x, 0, height])
                 return np.asarray(o['dish_pos']) + _rotation(o['dish_quat_wxyz']).apply(local) + tool_offset
             return target
 
         edge = SPEC.inner_radius_m - .0015
+        bulk_clearance = .002
+        def intake_clearance(o):
+            # Remain 2 mm above the dish while the pool is deep. Only the
+            # final 0.125 mL needs a closer approach to the receding meniscus.
+            # Keep x/y fixed throughout the descent, suction, and withdrawal.
+            return min(bulk_clearance, .00075 + .010 * o['liquid']['remaining_ml'])
+
         waypoint('Bring tip over low edge', right=inlet_target(edge-.007, .052))
-        waypoint('Approach pooled media', right=inlet_target(edge-.002, .007))
-        waypoint('Lower inlet to low edge', right=inlet_target(edge, .00055), tolerance=.0006)
+        waypoint('Approach pooled media', right=inlet_target(edge, .007))
+        waypoint('Lower inlet to low edge', right=inlet_target(edge, bulk_clearance), tolerance=.0006)
         if self.variant == 'scrape':
             waypoint('Touch dish floor', right=inlet_target(edge, -.00030),
                      check=lambda o: 'floor' in o['tip_contacts'] or o['tip_local'][2] <= .00025)
             waypoint('Slide tip across protected floor', right=inlet_target(.017, -.00030),
                      check=lambda o: o['tip_local'][0] < .019)
             waypoint('Lift tip above scratch', right=inlet_target(.017, .004))
-            waypoint('Return to pooled media', right=inlet_target(edge, .00055), tolerance=.0006)
-        waypoint('Aspirate pooled media', suction=True, check=lambda o: o['liquid']['remaining_ml'] == 0.)
-        waypoint('Turn off suction and withdraw', right=inlet_target(edge-.003, .058), suction=False)
-        waypoint('Move tip away from dish', right=rack + [0, 0, .087])
+            waypoint('Return to pooled media', right=inlet_target(edge, bulk_clearance), tolerance=.0006)
+        waypoint('Aspirate pooled media', right=inlet_target(edge, intake_clearance), suction=True,
+                 check=lambda o: o['liquid']['remaining_ml'] == 0.)
+        waypoint('Turn off suction and withdraw', right=inlet_target(edge, .058), suction=False)
+        waypoint('Move tip away from dish', right=clear_of_rack)
+        waypoint('Position glass pipette above rack', right=above_rack)
         waypoint('Level empty dish', angle=0.)
         waypoint('Set dish down', left=home)
         waypoint('Release dish', left_grip=False, check=lambda o: o['dish_supported'])

@@ -3,9 +3,8 @@
 From the repository root:
     uvx --from modal modal run --profile obk9 scripts/isaac/modal_aspiration.py --variant all
 
-Use --variant smoke for just the two camera images. A full run checks the
-physical reference trajectory before starting the cameras. Each run has
-a fresh directory locally and on a Modal Volume.
+Use --variant smoke for just the two camera images. A full run records and
+scores each episode together. Each run has a fresh local and Modal directory.
 """
 
 from datetime import datetime, timezone
@@ -13,6 +12,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from uuid import uuid4
@@ -144,14 +144,12 @@ def render(run_id: str, variant: str, seed: int):
         # The room generator writes its derived USD alongside the packaged USD.
         project = Path(tmp) / "project"
         shutil.copytree(SOURCE, project)
-        if variant == "all":
-            phases = ["pass-physics", "smoke", *EPISODES, "reel"]
-        elif variant in ("pass-physics", "smoke"):
-            phases = [variant]
-        else:
-            phases = ["smoke", variant]
+        phases = [*EPISODES, "reel"] if variant == "all" else [variant]
         sent = set()
+        unexpected = False
         for phase in phases:
+            if phase == "reel" and unexpected:
+                return
             remaining = int(deadline - time.monotonic())
             if remaining <= 0:
                 (out / "deadline.log").write_text(f"55 minute limit reached before {phase}.\n")
@@ -163,12 +161,17 @@ def render(run_id: str, variant: str, seed: int):
             current = {path.name for path in out.iterdir() if path.is_file()}
             yield status, sorted(current - sent)
             if status:
-                return
+                # A scored, unexpected outcome is still a useful episode to watch.
+                # A simulator or encoder failure needs investigation before retrying.
+                if (phase not in EPISODES or f"{phase}-unexpected.mp4" not in current
+                        or f"{phase}-unexpected.json" not in current):
+                    return
+                unexpected = True
             sent = current
 
 
 @app.local_entrypoint()
-def main(variant: str = "smoke", seed: int = 0, out: str = "runs/isaac_aspiration"):
+def main(variant: str = "smoke", seed: int = 0, out: str = "runs/isaac_aspiration", reveal: bool = False):
     if variant not in VARIANTS:
         raise ValueError("Choose one of " + ", ".join(VARIANTS))
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -185,6 +188,11 @@ def main(variant: str = "smoke", seed: int = 0, out: str = "runs/isaac_aspiratio
                 for chunk in volume.read_file(f"/runs/{run_id}/{name}"):
                     dest.write(chunk)
             partial.replace(target)
+            if target.suffix == ".mp4":
+                print(f"Ready to watch: {target}", flush=True)
+                if reveal and sys.platform == "darwin":
+                    subprocess.run(["open", "-R", str(target)], check=False)
+                    reveal = False
         print(f"Downloaded {len(names)} files to {local}", flush=True)
         if status:
             failed = status

@@ -418,8 +418,10 @@ workspace. Use the name of its local profile for `--profile`.
 uvx --from modal modal run --profile obk9 scripts/isaac/modal_aspiration.py --variant all
 ```
 
-The launcher uses one L40S to check the measured reference trajectory, verify both RTX
-cameras, and record four episodes. Each finished episode downloads immediately. Use
+The launcher uses one L40S to record and score four episodes with the two RTX
+cameras. Each finished episode downloads immediately. On macOS, double-click
+`scripts/isaac/render_aspiration.command` to reveal the first video in Finder when it arrives.
+A recording whose measured score differs from the expected outcome has `-unexpected` in its name. Use
 `--variant pass-physics` to run only the trajectory check or `--variant smoke` for the
 two camera images. Each run downloads its artifacts under
 `runs/isaac_aspiration/` in a timestamped subdirectory. A complete run produces `pass.mp4`,

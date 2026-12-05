@@ -10,6 +10,7 @@ from contextlib import contextmanager
 import faulthandler
 import importlib.util
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -288,6 +289,9 @@ def run_one(args, sim):
     held = set()
     phase = "Starting pose"
     phases = []
+    first_rule_observations = {}
+    suction_readings = {"samples": 0, "min_tip_height_m": None, "max_tip_height_m": None,
+                       "samples_in_floor_band": 0, "samples_with_floor_contact": 0}
     info = {"saw_open_full": False, "saw_lift_level": False, "sequence_error": None}
     before_time = None
 
@@ -312,6 +316,25 @@ def run_one(args, sim):
                    contacts=sample["tip_contacts"], dish_held=left == "dish",
                    pipette_held=right == "pipette", lid_parked=sample["lid_parked"],
                    dish_quat_wxyz=sample["dish_quat_wxyz"])
+        if sample["suction"]:
+            height = sample["tip_local"][2]
+            if suction_readings["samples"] == 0:
+                suction_readings["min_tip_height_m"] = suction_readings["max_tip_height_m"] = height
+            suction_readings["samples"] += 1
+            suction_readings["min_tip_height_m"] = min(height, suction_readings["min_tip_height_m"])
+            suction_readings["max_tip_height_m"] = max(height, suction_readings["max_tip_height_m"])
+            suction_readings["samples_in_floor_band"] += int(
+                -.002 <= height <= model.tip_floor_band_m
+                and math.hypot(*sample["tip_local"][:2]) <= model.radius_m)
+            suction_readings["samples_with_floor_contact"] += int("floor" in sample["tip_contacts"])
+        for rule in model.failures.keys() - first_rule_observations.keys():
+            first_rule_observations[rule] = {
+                "phase": phase, "t": sample["t"], "tip_local_m": sample["tip_local"],
+                "tip_pos_deck_m": sample["tip_pos"], "dish_pos_deck_m": sample["dish_pos"],
+                "lid_pos_deck_m": sample["lid_pos"], "pipette_pos_deck_m": sample["pipette_pos"],
+                "tip_contacts": sample["tip_contacts"], "dish_tilt_deg": sample["dish_tilt_deg"],
+                "suction": sample["suction"], "remaining_ml": model.remaining_ml,
+                "scrape_mm": model.max_drag_m * 1000}
 
     success = False
     ended = "time limit"
@@ -386,7 +409,8 @@ def run_one(args, sim):
                 report.update(variant=name, backend="Isaac Sim / PhysX" if film is None else "Isaac Sim / PhysX / RTX Replicator",
                               passed=not report["broken"], ended=ended, final_dish_level=level,
                               final_dry_mesh=dry, before_frame_s=before_time if film is not None else None,
-                              open_level_inspection_s=before_time, phases=phases)
+                              open_level_inspection_s=before_time, phases=phases,
+                              suction_readings=suction_readings, first_rule_observations=first_rule_observations)
                 if args.policy is None:
                     success = (ended == "finished" and set(report["broken"]) == EXPECTED_RULES[args.variant]
                                and before_time is not None)

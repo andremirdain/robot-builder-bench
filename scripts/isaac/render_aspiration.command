@@ -8,4 +8,4 @@ log=$(mktemp "$out/modal-session.XXXXXXXX")
 echo "Live render log: $PWD/$log"
 uvx_bin=$(command -v uvx || echo "$HOME/.local/bin/uvx")
 "$uvx_bin" --from modal modal run --profile "${MODAL_PROFILE:-obk9}" \
-    scripts/isaac/modal_aspiration.py --variant all 2>&1 | tee "$log"
+    scripts/isaac/modal_aspiration.py --variant all --reveal 2>&1 | tee "$log"
