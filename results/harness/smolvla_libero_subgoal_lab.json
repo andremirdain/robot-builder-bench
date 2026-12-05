@@ -1,0 +1,111 @@
+{
+ "model": "lerobot/smolvla_libero",
+ "mode": "subgoal",
+ "episodes": [
+  {
+   "seed": 1000,
+   "model": "smolvla_libero",
+   "mode": "subgoal",
+   "passed": true,
+   "rules_kept": 14,
+   "broken": [],
+   "ended": "policy_finished",
+   "error": "",
+   "stages": [
+    {
+     "stage": "grasp",
+     "goal": "pick up the flask",
+     "reached": false,
+     "seconds": 8.02,
+     "model_calls": 81
+    }
+   ],
+   "measured": {
+    "dish_ml": 21.75,
+    "coverage": 1.0,
+    "spilled_ml": 0.0,
+    "flask_left_ml": 125.5,
+    "open_s": 4.66,
+    "dish_to_flame_cm_max_while_open": 7.8,
+    "pour_to_flame_cm_max": 8.9,
+    "lid_tilt_deg_max_while_open": 0.2,
+    "pour_temperature_c": 49.7,
+    "max_force_on_flask_n": 15.4,
+    "max_gripper_force_on_dish_n": 6.2,
+    "max_collision_force_n": 0.0,
+    "sim_seconds": 35.16
+   },
+   "wall_seconds": 39.1
+  },
+  {
+   "seed": 1001,
+   "model": "smolvla_libero",
+   "mode": "subgoal",
+   "passed": true,
+   "rules_kept": 14,
+   "broken": [],
+   "ended": "policy_finished",
+   "error": "",
+   "stages": [
+    {
+     "stage": "grasp",
+     "goal": "pick up the flask",
+     "reached": false,
+     "seconds": 8.02,
+     "model_calls": 81
+    }
+   ],
+   "measured": {
+    "dish_ml": 21.76,
+    "coverage": 1.0,
+    "spilled_ml": 0.0,
+    "flask_left_ml": 125.5,
+    "open_s": 4.66,
+    "dish_to_flame_cm_max_while_open": 7.9,
+    "pour_to_flame_cm_max": 9.0,
+    "lid_tilt_deg_max_while_open": 0.2,
+    "pour_temperature_c": 52.8,
+    "max_force_on_flask_n": 15.5,
+    "max_gripper_force_on_dish_n": 6.1,
+    "max_collision_force_n": 0.0,
+    "sim_seconds": 35.16
+   },
+   "wall_seconds": 37.0
+  },
+  {
+   "seed": 1002,
+   "model": "smolvla_libero",
+   "mode": "subgoal",
+   "passed": true,
+   "rules_kept": 14,
+   "broken": [],
+   "ended": "policy_finished",
+   "error": "",
+   "stages": [
+    {
+     "stage": "grasp",
+     "goal": "pick up the flask",
+     "reached": false,
+     "seconds": 8.02,
+     "model_calls": 81
+    }
+   ],
+   "measured": {
+    "dish_ml": 21.71,
+    "coverage": 1.0,
+    "spilled_ml": 0.0,
+    "flask_left_ml": 128.8,
+    "open_s": 4.64,
+    "dish_to_flame_cm_max_while_open": 7.7,
+    "pour_to_flame_cm_max": 8.8,
+    "lid_tilt_deg_max_while_open": 0.2,
+    "pour_temperature_c": 50.0,
+    "max_force_on_flask_n": 15.6,
+    "max_gripper_force_on_dish_n": 6.3,
+    "max_collision_force_n": 0.0,
+    "sim_seconds": 35.14
+   },
+   "wall_seconds": 38.4
+  }
+ ]
+}
