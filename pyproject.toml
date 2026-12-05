@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "wetlab-arena"
 version = "0.1.0"
-description = "Agar-plate pouring under the rules of sterile technique: a two-arm MuJoCo benchmark with a rule monitor (wetlab_bench), and the same protocol as an Isaac Lab-Arena task (wetlab_arena)."
+description = "Agar-plate pouring under the rules of sterile technique: a two-arm MuJoCo benchmark with a rule monitor (wetlab_bench), the same task for robots built from a parts kit (robot_builder), and the same protocol as an Isaac Lab-Arena task (wetlab_arena)."
 readme = "README.md"
 requires-python = ">=3.11"
 # torch, Isaac Lab and Isaac Lab-Arena come from the simulator image and are deliberately not listed:
@@ -26,7 +26,7 @@ wetlab_arena_pour_agar_plates = "wetlab_arena.environments.pour_agar_plates_envi
 wetlab_arena_pour_agar_plates_task = "wetlab_arena.tasks.pour_agar_plates_task"
 
 [tool.setuptools.packages.find]
-include = ["wetlab_arena*", "wetlab_bench*"]
+include = ["wetlab_arena*", "wetlab_bench*", "robot_builder*"]
 
 [tool.setuptools.package-data]
 wetlab_arena = ["assets/usd/*.usda"]

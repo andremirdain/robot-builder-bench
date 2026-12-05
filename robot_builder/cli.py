@@ -21,9 +21,9 @@ import json
 import sys
 from pathlib import Path
 
-from robot_builder import docs
+from robot_builder import docs, plate
 from robot_builder.design import bill_of_materials, describe
-from robot_builder.evaluate import DEV_SEEDS, HELD_OUT_COUNT, RUNGS, SIMULATION_LIMIT, Ledger, evaluate, held_out_seeds, load_submission, run_episode, static_rung
+from robot_builder.evaluate import DEV_SEEDS, RUNGS, SIMULATION_LIMIT, Ledger, builder_extras, evaluate, held_out_seeds, load_submission, run_episode, static_rung
 from robot_builder.kit import CATALOGUE, KIT_VERSION
 from robot_builder.tasks import TASKS, get_task
 
@@ -174,6 +174,11 @@ def _trace_text(trace: list, limit: int = 40) -> str:
     return "\n".join(lines)
 
 
+def _error_of(ended: str, events: list) -> str:
+    """The main track's ``error`` field: what a controller raised, else empty."""
+    return next((e["detail"] for e in events if e["event"] == "controller_error"), "") if ended == "controller_error" else ""
+
+
 def cmd_run(args) -> int:
     task = get_task(args.task)
     submission = load_submission(args.design, args.controller)
@@ -196,7 +201,20 @@ def cmd_run(args) -> int:
     _print(_feedback(result, rung, reasons, task, submission.design))
     _print(_trace_text(result.trace))
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "result.json").write_text(json.dumps({**result.to_dict(), "rung": rung, "rung_name": RUNGS[rung], "reasons": reasons, "cost": None if submission.design is None else round(submission.design.cost, 2)}, indent=1))
+    if getattr(task, "main_track", False):
+        # The plate task is judged and written as on the main track: its checklist, its result file.
+        episodes = [plate.episode_card(args.seed, result.report, result.ended, _error_of(result.ended, result.events))] if result.report else []
+        for episode in episodes:
+            _print(plate.checklist(episode))
+            _print("measured: " + json.dumps(episode["measured"]))
+        if not episodes:
+            _print("no plate was made (nothing was simulated), so nothing was judged.")
+        charged = 0 if args.no_ledger or rung < 4 else 1  # this run, which is counted below
+        extras = builder_extras(submission, task, args.design, rung, reasons, None if args.no_ledger else ledger.used(task.id) + charged)
+        extras["episodes"] = [{"seed": args.seed, "rung": rung, "ended": result.ended, "events": result.events, "sim_seconds": round(result.sim_seconds, 2), "controller_seconds": round(result.controller_seconds, 3), "issues": [str(i) for i in result.issues], "trace": result.trace}]
+        (out_dir / "result.json").write_text(json.dumps(plate.score_card(str(args.controller), episodes, extras), indent=1))
+    else:
+        (out_dir / "result.json").write_text(json.dumps({**result.to_dict(), "rung": rung, "rung_name": RUNGS[rung], "reasons": reasons, "cost": None if submission.design is None else round(submission.design.cost, 2)}, indent=1))
     if recorder is not None and recorder.frames:
         episode = getattr(result, "episode", None)
         moments = [e["t"] for e in result.events[:4]]
@@ -221,12 +239,14 @@ def cmd_run(args) -> int:
 def cmd_submit(args) -> int:
     task = get_task(args.task)
     submission = load_submission(args.design, args.controller)
-    seeds = held_out_seeds(args.seeds)
+    seeds = held_out_seeds(args.seeds, task)
     summary = evaluate(submission, task, seeds)
     summary["kit_version"] = KIT_VERSION
     summary["simulations_used"] = Ledger(args.workdir).used(task.id)
     out = Path(args.out or Path(args.workdir) / f"submission_{task.id}.json")
     out.parent.mkdir(parents=True, exist_ok=True)
+    if getattr(task, "main_track", False):
+        return _submit_plate(args, task, submission, summary, out)
     out.write_text(json.dumps(summary, indent=1))
     _print(f"{task.id}: mean score {summary['mean_score']:.3f} (95% interval {summary['ci95'][0]:.3f} to {summary['ci95'][1]:.3f}) over {len(seeds)} held-out seeds")
     _print(f"success rate {summary['success_rate']:.2f}; reached {summary['rung']} of 8 ({summary['rung_name']}); cost ${summary['cost']} of ${task.budget:g}")
@@ -234,6 +254,28 @@ def cmd_submit(args) -> int:
     for row in summary["episodes"]:
         endings[row["ended"]] = endings.get(row["ended"], 0) + 1
     _print("episodes ended: " + ", ".join(f"{k} x{v}" for k, v in endings.items()))
+    _print(f"written to {out}")
+    return 0
+
+
+def _submit_plate(args, task, submission, summary: dict, out: Path) -> int:
+    """The plate task's record: the main track's result file and the main track's summary line."""
+    rows = summary["episodes"]
+    episodes = [plate.episode_card(row["seed"], row["report"], row["ended"], _error_of(row["ended"], row["events"])) for row in rows if row.get("report")]
+    extras = builder_extras(submission, task, args.design, summary["rung"], next((row["reasons"] for row in rows if row["rung"] == summary["rung"]), []), summary["simulations_used"])
+    extras["seeds"] = summary["seeds"]
+    extras["episodes"] = [{"seed": row["seed"], "rung": row["rung"], "ended": row["ended"], "reasons": row["reasons"], "events": row["events"]} for row in rows]
+    card = plate.score_card(str(args.controller), episodes, extras)
+    out.write_text(json.dumps(card, indent=1))
+    for episode in episodes:
+        _print(plate.checklist(episode).splitlines()[-1])
+    if episodes:
+        kept = sum(episode["rules_kept"] for episode in episodes) / len(episodes)
+        _print(f"{card['accepted']} of {len(episodes)} plates accepted; {kept:.1f} of {len(episodes[0]['rules'])} rules kept on average")
+    if len(episodes) < len(rows):
+        _print(f"{len(rows) - len(episodes)} of {len(rows)} episodes were not simulated, so no plate was judged in them: " + "; ".join(extras["reasons"] or [summary["rung_name"]]))
+    verdict = extras["verify"]["verdict"] or f"not available ({extras['verify'].get('error', '')})"
+    _print(f"builder: reached {extras['rung']} of 8 ({extras['rung_name']}); cost ${extras['cost']} of ${task.budget:g}; {extras['mass_kg']} kg, {extras['parts']} parts; hardware check with {extras['verify']['payload_kg']} kg: {verdict}")
     _print(f"written to {out}")
     return 0
 
@@ -299,7 +341,7 @@ def main(argv=None) -> int:
     p.add_argument("design")
     p.add_argument("controller")
     p.add_argument("--task", required=True)
-    p.add_argument("--seeds", type=int, default=HELD_OUT_COUNT)
+    p.add_argument("--seeds", type=int, default=None, help="score on the first N of the task's held-out seeds (default: all of them)")
     p.add_argument("--out")
     p.add_argument("--workdir", default=".")
     p.set_defaults(run=cmd_submit)

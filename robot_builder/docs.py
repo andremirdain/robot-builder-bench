@@ -6,10 +6,11 @@ import json
 
 import numpy as np
 
-from robot_builder import kit
+from robot_builder import kit, plate
 from robot_builder.design import MAX_ACTUATORS, MAX_PARTS, MAX_PRINTED, MAX_SENSORS
-from robot_builder.evaluate import DEV_SEEDS, HELD_OUT_COUNT, SIMULATION_LIMIT
-from robot_builder.tasks import TASKS, Task
+from robot_builder.episode import BREAK_FORCE_N, CRUSH_FORCE_N
+from robot_builder.evaluate import DEV_SEEDS, SIMULATION_LIMIT
+from robot_builder.tasks import BENCH, TASKS, Task
 
 _EXAMPLE_PARAMS = {"printed": {"shapes": [{"type": "box", "size": [0.04, 0.02, 0.005]}]}}
 FAMILIES = ("structure", "actuator", "passive", "end effector", "locomotion", "sensor")
@@ -169,7 +170,7 @@ which is the quickest way to find a wrong roll.
 * Mass is real. A long arm on a small servo sags or stalls.
 * Parts of the robot collide with each other, the bench and the labware. Two parts joined at a
   port, and the two sides of a joint, do not collide with each other.
-* A dish or lid squeezed or struck with more than 15 N cracks; a flask hit with more than 150 N
+* A dish or lid squeezed or struck with more than CRUSH_N N cracks; a flask hit with more than BREAK_N N
   breaks. Both are scored.
 * At most MAX_PARTS parts, MAX_ACTUATORS actuated parts, MAX_SENSORS sensors and MAX_PRINTED printed parts per design.
 * The robot must start inside the workspace: 0.15 m beyond the bench edges, 1.2 m above it.
@@ -232,6 +233,7 @@ def kit_markdown() -> str:
     preamble = KIT_PREAMBLE
     for key, name in (("parts", "MAX_PARTS"), ("actuators", "MAX_ACTUATORS"), ("sensors", "MAX_SENSORS"), ("printed_parts", "MAX_PRINTED")):
         preamble = preamble.replace(name, str(limits[key]))
+    preamble = preamble.replace("CRUSH_N", f"{CRUSH_FORCE_N:g}").replace("BREAK_N", f"{BREAK_FORCE_N:g}")  # the main track's two limits
     out = [preamble, verify_markdown()]
     out.append("## Price list\n\n| part | family | price | what it is |\n|---|---|---|---|")
     for entry in data["parts"]:
@@ -270,15 +272,65 @@ def step(obs):        # every 20 ms of simulated time
 ## The bench frame
 
 Origin on the bench top at the middle of the near edge. +X goes across the bench away from you
-(0 to 0.70 m), +Y to the left (-0.70 to 0.70 m), +Z up. Positions the brief calls *nominal* are
+(0 to BENCH_X m), +Y to the left (-BENCH_Y to BENCH_Y m), +Z up. Positions the brief calls *nominal* are
 shifted per seed by up to the stated jitter; the controller is told the nominal ones.
 """
 
 
+def interface_markdown(bench=BENCH) -> str:
+    """The controller interface and the bench frame, for a bench of this size."""
+    return INTERFACE.replace("BENCH_X", f"{bench[0]:.2f}").replace("BENCH_Y", f"{bench[1] / 2:.2f}")
+
+
+def _seeds_text(task: Task) -> str:
+    seeds = task.held_out
+    if getattr(task, "main_track", False):
+        return f"A submission is scored on the main track's {len(seeds)} held-out seeds ({seeds[0]} to {seeds[-1]})."
+    return f"A submission is scored on {len(seeds)} other seeds."
+
+
+def plate_rules_markdown(heading: str = "##") -> str:
+    """What the plate task adds to a brief: the main track's rules, in its words, and how they read for a kit-built robot."""
+    layout, spec = plate.LAYOUT, plate.SPEC
+    lines = [
+        f"{heading} The rules",
+        "",
+        "These are the rules of the main track. The table is generated from `wetlab_bench/rules.py` (`RULES` and `RuleSpec`), the same "
+        "objects the monitor judges with; `python -m wetlab_bench rules --markdown` prints the same table.",
+        "",
+        plate.rules_markdown(spec),
+        "",
+        "Rules judged *all through* are watched at every control step from the start until the plate has stood; a rule that breaks "
+        "stays broken. Distances to the flame are horizontal. The dish counts as open whenever its lid is off its seat.",
+        "",
+        f"{heading} How the rules read for a kit-built robot",
+        "",
+        plate.KIT_READING[0],
+        "",
+        *[f"* {line}" for line in plate.KIT_READING[1:]],
+        "",
+        f"{heading} The same task as the main track",
+        "",
+        f"* **Bench**: {layout.bench_size[0]:g} x {layout.bench_size[1]:g} m, larger than the bench of the practice tasks. Dish at ({layout.dish_xy[0]:g}, {layout.dish_xy[1]:g}), "
+        f"flame at ({layout.flame_xy[0]:g}, {layout.flame_xy[1]:g}), flask at ({layout.flask_xy[0]:g}, {layout.flask_xy[1]:g}): the main track's layout "
+        f"(`CellLayout`). The dish and the flask start within {layout.jitter_m * 1000:g} mm of those places; the flame does not move.",
+        f"* **Seeds**: seed N is the same bench on both tracks: same dish and flask positions, same amount of agar ({plate.AGAR_ML:g} mL within "
+        f"{plate.AGAR_TOLERANCE * 100:g} %), same starting temperature. Practice seeds {plate.DEV_SEEDS[0]} to {plate.DEV_SEEDS[-1]}, held-out seeds "
+        f"{plate.HELD_OUT_SEEDS[0]} to {plate.HELD_OUT_SEEDS[-1]}, as on the main track.",
+        f"* **Time**: {plate.TIME_LIMIT_S:g} s for the controller, then the plate stands for {plate.STAND_S:g} s with every drive holding its last command, and is judged.",
+        "* **Verdict**: accepted or rejected. `run` prints every rule with pass or fail, when it broke and why, and the measured numbers, and writes them "
+        "to `result.json` in the main track's layout; `submit` writes the same for the held-out seeds.",
+        "* **What differs**: the robot is yours, it costs money, and your controller reads only its own encoders and the sensors you bought. "
+        "A policy on the main track is handed object poses and millilitres at every step; yours is not.",
+    ]
+    return "\n".join(lines)
+
+
 def task_data(task: Task, seed: int = 0) -> dict:
-    scene = task.scene(np.random.default_rng([task.tier, seed, 20261205]))
+    scene = task.scene_for(seed, np.random.default_rng([task.tier, seed, 20261205]))
     return {
         "id": task.id,
+        "version": task.version,
         "title": task.title,
         "goal": task.goal,
         "scoring": task.scoring,
@@ -303,15 +355,18 @@ def task_markdown(task: Task) -> str:
             f"**Budget** ${task.budget:g} · **time limit** {task.time_limit_s:g} s · **position jitter** ±{task.jitter_m * 1000:g} mm per axis",
             "",
             f"You may simulate {SIMULATION_LIMIT} times on the practice seeds ({DEV_SEEDS[0]} to {DEV_SEEDS[-1]}) before submitting. "
-            f"A submission is scored on {HELD_OUT_COUNT} other seeds.",
+            + _seeds_text(task),
             "",
-            "What the controller receives as `info[\"task\"]` (seed 0; `targets`, when present, change with the seed):",
+            *([plate_rules_markdown(), ""] if getattr(task, "main_track", False) else []),
+            "What the controller receives as `info[\"task\"]` (seed 0; `targets`, when present, change with the seed"
+            + ("; `agar_ml_at_start` and `agar_c_at_start`, this seed's two start quantities, are added when the episode starts" if getattr(task, "main_track", False) else "")
+            + "):",
             "",
             "```json",
             info,
             "```",
             "",
-            INTERFACE,
+            interface_markdown(task.bench),
         ]
     )
 
@@ -323,5 +378,8 @@ def tasks_markdown() -> str:
     lines.append("")
     for task in TASKS.values():
         lines += [f"## {task.id}: {task.title}", "", task.goal, "", f"**Scoring.** {task.scoring}", ""]
-    lines.append(INTERFACE)
+        if getattr(task, "main_track", False):
+            lines += [plate_rules_markdown("###"), ""]
+    lines.append(interface_markdown())
+    lines.append(f"The bench of `t6_plate` is the main track's: {plate.LAYOUT.bench_size[0]:g} m deep and {plate.LAYOUT.bench_size[1]:g} m wide.")
     return "\n".join(lines)

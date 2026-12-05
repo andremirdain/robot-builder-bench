@@ -21,12 +21,14 @@ from robot_builder.design import Design, Issue, describe
 from robot_builder.kit import SUCTION_ALIGN_DEG, SUCTION_CAPTURE_M, SUCTION_PEEL_NM, SUCTION_RADIUS_M
 from robot_builder.sandbox import ControllerError, LoadedController
 from wetlab_arena.spec import GRAVITY_M_S2, ML
+from wetlab_bench.rules import RuleSpec
 
 CONTROL_DT = 0.02
 TIMESTEP = 0.002
 SETTLE_S = 0.5
-CRUSH_FORCE_N = 15.0  # a polystyrene dish or lid squeezed or struck harder than this cracks
-BREAK_FORCE_N = 150.0  # a borosilicate flask hit harder than this breaks
+# The two breakage limits are the main track's (rule "intact"); every task of the ladder uses them.
+CRUSH_FORCE_N = RuleSpec().crush_force_n  # a polystyrene dish or lid squeezed or struck harder than this cracks
+BREAK_FORCE_N = RuleSpec().break_force_n  # a borosilicate flask hit harder than this breaks
 PENETRATION_M = 0.0015
 WORKSPACE_MARGIN_M = 0.15
 WORKSPACE_HEIGHT_M = 1.2
@@ -48,6 +50,8 @@ class TaskScene:
     uses_liquid: bool = False
     agar_scale: float = 1.0
     friction_scale: float = 1.0
+    liquid_seed: int | None = None  # seed of the liquid model; None draws it from the episode's generator
+    labware: object = labware  # the module that builds the scene: this track's, or the main track's for the plate task
 
 
 @dataclass
@@ -64,6 +68,7 @@ class Result:
     controller_seconds: float = 0.0
     issues: list = field(default_factory=list)
     trace: list = field(default_factory=list)
+    report: dict = field(default_factory=dict)  # the plate task only: the rule monitor's report, as on the main track
 
     def to_dict(self, with_trace: bool = True) -> dict:
         out = {
@@ -103,10 +108,11 @@ class Episode:
         self.controller = controller
         self.recorder = recorder
         self.rng = np.random.default_rng([task.tier, seed, 20261205])
-        self.scene: TaskScene = task.scene(self.rng)
+        self.scene: TaskScene = task.scene_for(seed, self.rng)
+        self.lab = self.scene.labware
         self.compiled: CompiledRobot = compile_robot(design)
-        self.faces = labware.sealable_faces(self.scene.spec, self.scene.layout)
-        self.xml = labware.scene_xml(
+        self.faces = self.lab.sealable_faces(self.scene.spec, self.scene.layout)
+        self.xml = self.lab.scene_xml(
             self.scene.spec, self.scene.layout, self.compiled.bodies_xml, self.compiled.extras_xml + self._seal_xml(), TIMESTEP, self.scene.markers
         )
         self.model = mujoco.MjModel.from_xml_string(self.xml)
@@ -219,7 +225,8 @@ class Episode:
         from wetlab_arena.physics.liquid_sim import LiquidSim
 
         self._torch = torch
-        self.liquid = LiquidSim(self.scene.spec, 1, seed=int(self.rng.integers(1 << 30)))
+        seed = self.scene.liquid_seed if self.scene.liquid_seed is not None else int(self.rng.integers(1 << 30))
+        self.liquid = LiquidSim(self.scene.spec, 1, seed=seed)
         self.liquid.flask_volume *= self.scene.agar_scale
         self._previous_state = None
         self._flask_mass_written = None
@@ -751,7 +758,7 @@ class Episode:
             base_lin_vel=tensor([[b[2] for b in bases]]),
             lid_pos=tensor([[b[0] for b in lids]]),
             lid_quat=tensor([[b[1] for b in lids]]),
-            flame_pos=tensor([[lamp[0], lamp[1], labware.LAMP_HEIGHT_M]]),
+            flame_pos=tensor([[lamp[0], lamp[1], self.lab.LAMP_HEIGHT_M]]),
             bench_z=tensor([0.0]),
         )
 
@@ -770,12 +777,12 @@ class Episode:
         spec = self.scene.spec
         flask_ml = float(self.liquid.flask_volume[0]) / ML
         if self.flask_body >= 0 and (self._flask_mass_written is None or abs(flask_ml - self._flask_mass_written) > 0.2):
-            self._write_contents(self.flask_contents, labware.flask_contents_inertia(spec.flask, flask_ml))
+            self._write_contents(self.flask_contents, self.lab.flask_contents_inertia(spec.flask, flask_ml))
             self._flask_mass_written = flask_ml
         for index, k in enumerate(self.dish_ids):
             dish_ml = float(self.liquid.dish_volume[0, index]) / ML
             if abs(dish_ml - self._base_mass_written.get(k, 0.0)) > 0.1:
-                self._write_contents(self.base_contents[k], labware.dish_contents_inertia(spec.dish, dish_ml))
+                self._write_contents(self.base_contents[k], self.lab.dish_contents_inertia(spec.dish, dish_ml))
                 self._base_mass_written[k] = dish_ml
                 depth = max(dish_ml * ML / spec.dish.inner_area_m2, 0.0002)
                 coverage = float(self.liquid.coverage[0, index])
@@ -825,13 +832,13 @@ class Episode:
             return result
         self._scan_contacts()
         self._read_sensors()  # tare
-        info = {"dt": CONTROL_DT, "task": {"id": task.id, "time_limit_s": task.time_limit_s, **self.scene.nominal}, "robot": describe(self.design)}
         ended = "time_limit"
         task.begin(self)
+        info = {"dt": CONTROL_DT, "task": {"id": task.id, "time_limit_s": task.time_limit_s, **self.scene.nominal, **task.runtime_info(self)}, "robot": describe(self.design)}
+        next_trace = 0.0
         try:
             if self.controller is not None:
                 self.controller.setup(info)
-            next_trace = 0.0
             total = round(task.time_limit_s / CONTROL_DT)
             for step_index in range(total):
                 self.time = step_index * CONTROL_DT
@@ -869,9 +876,28 @@ class Episode:
             ended = "controller_error"
             tail = traceback.format_exc().strip().splitlines()[-6:]
             self.events.append({"t": round(self.time, 2), "event": "controller_error", "detail": " | ".join(line.strip() for line in tail)})
+        # A task may let the scene stand before it is judged (molten agar goes on spreading for a few
+        # seconds). The controller is no longer called; every drive holds its last command.
+        stand = round(getattr(task, "stand_s", 0.0) / CONTROL_DT) if ended != "physics_unstable" else 0
+        for _ in range(stand):
+            if not self._physics(steps):
+                ended = "physics_unstable"
+                self.events.append({"t": round(self.time, 2), "event": "physics_unstable", "detail": "the simulation diverged while the scene stood; it is scored as it stands"})
+                break
+            self.time += CONTROL_DT
+            self._scan_contacts()
+            if self.liquid is not None:
+                self._step_liquid()
+            task.update(self)
+            if self.time >= next_trace - 1e-9:
+                result.trace.append(self._trace_row())
+                next_trace += 1.0
+            if self.recorder is not None:
+                self.recorder.capture(self)
         score = task.finish(self)
         result.score, result.success = float(score["score"]), bool(score["success"])
         result.components, result.metrics = score.get("components", {}), score.get("metrics", {})
+        result.report = score.get("report", {})
         result.ended, result.events = ended, self.events
         result.sim_seconds = self.time
         result.controller_seconds = self.controller.seconds if self.controller is not None else 0.0

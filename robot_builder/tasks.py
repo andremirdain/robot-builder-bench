@@ -12,14 +12,15 @@ import math
 import mujoco
 import numpy as np
 
-from robot_builder import labware
-from robot_builder.episode import TaskScene
+from robot_builder import labware, plate
+from robot_builder.episode import BREAK_FORCE_N, CRUSH_FORCE_N, TaskScene
 from robot_builder.labware import DishStart, SceneLayout
 from robot_builder.transforms import fmt
 from wetlab_arena.spec import ML, ProtocolSpec, WetlabSpec
 
 BENCH = (0.70, 1.40, 0.04)
 HELD_OUT_SEED_BASE = 10_000
+TARGET_ML = plate.SPEC.target_ml  # the main track's target fill; the practice rungs pour towards the same number
 
 
 def _spec(plain: int = 1, additive: int = 0, agar_ml: float = 150.0) -> WetlabSpec:
@@ -53,12 +54,12 @@ def labware_constants(spec: WetlabSpec) -> dict:
         "stack_pitch": round(dish.stack_pitch_m, 4),
         "flask": flask_dims(flask),
         "additive_vessel": flask_dims(small),
-        "crush_limit_n": 15.0,
-        "break_limit_n": 150.0,
+        "crush_limit_n": CRUSH_FORCE_N,
+        "break_limit_n": BREAK_FORCE_N,
     }
 
 
-def fill_score(volume_ml: float, target_ml: float = 20.0) -> float:
+def fill_score(volume_ml: float, target_ml: float = TARGET_ML) -> float:
     error = abs(volume_ml - target_ml)
     return 1.0 if error <= 2.0 else max(0.0, 1.0 - (error - 2.0) / 10.0)
 
@@ -72,9 +73,21 @@ class Task:
     goal = ""
     scoring = ""
     jitter_m = 0.0
+    version = "1"  # goes up when what a score on this task means changes
+    stand_s = 0.0  # how long the scene stands after the controller stops, before it is judged
+    bench = BENCH
+    held_out = tuple(HELD_OUT_SEED_BASE + i for i in range(20))  # the seeds a submission is scored on
 
     def scene(self, rng) -> TaskScene:
         raise NotImplementedError
+
+    def scene_for(self, seed: int, rng) -> TaskScene:
+        """The scene of one seed. ``rng`` is the episode's generator, which every task but the plate task draws its scene from."""
+        return self.scene(rng)
+
+    def runtime_info(self, ep) -> dict:
+        """More of ``info["task"]``, known only once the episode exists."""
+        return {}
 
     def begin(self, ep) -> None:
         ep.task_state = {}
@@ -93,7 +106,7 @@ class Task:
 
     def nominal(self, spec: WetlabSpec, objects: dict, extra: dict | None = None) -> dict:
         return {
-            "bench": {"x": [0.0, BENCH[0]], "y": [-BENCH[1] / 2, BENCH[1] / 2], "top_z": 0.0},
+            "bench": {"x": [0.0, self.bench[0]], "y": [-self.bench[1] / 2, self.bench[1] / 2], "top_z": 0.0},
             "objects_nominal": objects,
             "position_jitter_m": self.jitter_m,
             "labware": labware_constants(spec),
@@ -283,7 +296,7 @@ class Pour(Task):
         dish_xy = _jitter(rng, self.DISH, self.jitter_m)
         layout = SceneLayout(bench_size=BENCH, dishes=(DishStart(0, dish_xy, lid_on=False, lid_xy=self.LID),), flask_xy=_jitter(rng, self.FLASK, self.jitter_m))
         objects = {"dish_base_00": [*self.DISH, 0.0], "dish_lid_00": [*self.LID, 0.0], "flask": [*self.FLASK, 0.0]}
-        extra = {"target_ml": 20.0, "agar_ml": spec.protocol.agar_volume_ml, "agar_ml_tolerance": 0.03}
+        extra = {"target_ml": TARGET_ML, "agar_ml": spec.protocol.agar_volume_ml, "agar_ml_tolerance": 0.03}
         return TaskScene(spec, layout, self.nominal(spec, objects, extra), "", True, float(1 + rng.uniform(-0.03, 0.03)))
 
     def finish(self, ep) -> dict:
@@ -296,61 +309,66 @@ class Pour(Task):
         score = 0.0 if broken else fill_score(volume) * max(0.0, 1.0 - spilled / 10.0) * (0.85 + 0.15 * down) * (1.0 if dish_ok else 0.5)
         return {
             "score": score,
-            "success": abs(volume - 20.0) <= 2.0 and spilled <= 1.0 and down and dish_ok and not broken,
+            "success": abs(volume - TARGET_ML) <= 2.0 and spilled <= 1.0 and down and dish_ok and not broken,
             "components": {"fill_score": round(fill_score(volume), 3), "flask_down": bool(down), "dish_upright": bool(dish_ok), "broken": broken},
             "metrics": {"dish_ml": round(volume, 2), "spilled_ml": round(spilled, 2), "flask_left_ml": round(float(ep.liquid.flask_volume[0]) / ML, 1)},
         }
 
 
 class Plate(Task):
-    id, tier, title = "t6_plate", 6, "Pour one plate, start to finish"
-    budget, time_limit_s, jitter_m = 2000.0, 120.0, 0.005
+    """The main track's episode with a kit-built robot in place of the two stock arms; see ``robot_builder.plate``."""
+
+    id, tier, title = "t6_plate", 6, "Pour one plate, judged by the 14 rules of the main track"
+    version = "2"  # 2: the main track's bench, seeds, rules and score card; 1: a fractional score of this track's own
+    budget = 2000.0
+    time_limit_s, stand_s = plate.TIME_LIMIT_S, plate.STAND_S
+    jitter_m = plate.LAYOUT.jitter_m
+    bench = plate.LAYOUT.bench_size
+    held_out = tuple(plate.HELD_OUT_SEEDS)
+    main_track = True  # results are written as the main track writes them
     goal = (
-        "A lidded dish and a flask of molten agar. Make one finished plate: open the dish, pour 20 mL so that the agar "
-        "covers the whole floor, close it again. The opening may be unshielded for at most 15 s in total (a lid held "
-        "within 120 mm above the dish shields it). Finish with the lid seated, the dish at rest and the flask upright "
-        "on the bench."
+        "This is the benchmark of the main track (`wetlab_bench`), with your robot in place of its two stock arms. A lidded "
+        "Petri dish, a 500 mL flask of molten agar and a spirit lamp stand on the bench. Lift the lid, pour about "
+        f"{plate.SPEC.target_ml:g} mL into the dish, put the lid back, set the flask down, and let go of everything. The plate is "
+        f"accepted only if all {len(plate.RULES)} rules of sterile technique and plate quality below are kept; the rules, their numbers and "
+        "the monitor that checks them are the main track's own. When your controller stops (or the time limit is reached) "
+        f"the plate stands for {plate.STAND_S:g} s, still watched, and is then judged."
     )
     scoring = (
-        "0.35 x fill score + 0.10 full coverage + 0.20 lid back on and dish at rest + 0.15 exposure within 15 s + 0.10 spill within 3 mL "
-        "+ 0.10 flask down. Everything but the fill score needs at least 5 mL in the dish."
+        f"accepted or rejected, as on the main track: score 1 if all {len(plate.RULES)} rules are kept, else 0, with the number of rules kept "
+        "reported beside it. No partial credit. The result file has the main track's layout (`policy`, `accepted`, `episodes` with "
+        "`passed`, `rules_kept`, `broken`, `measured`, `rules`), plus one key `builder` for the design's cost, mass, rung and hardware check."
     )
-    DISH, FLASK = (0.40, 0.10), (0.30, -0.20)
+
+    def scene_for(self, seed: int, rng) -> TaskScene:
+        spec = _spec(agar_ml=plate.AGAR_ML)
+        drawn = plate.seed_scene(seed)
+        dish, flask, flame = plate.LAYOUT.dish_xy, plate.LAYOUT.flask_xy, plate.LAYOUT.flame_xy
+        objects = {"dish_base_00": [*dish, 0.0], "dish_lid_00": [*dish, round(spec.dish.lid_seat_offset_m, 4)], "flask": [*flask, 0.0], "alcohol_lamp": [*flame, 0.0]}
+        return TaskScene(spec, plate.scene_layout(drawn), self.nominal(spec, objects, plate.task_info()), "", True, drawn["agar_scale"], 1.0, drawn["liquid_seed"], plate.bench_labware)
 
     def scene(self, rng) -> TaskScene:
-        spec = _spec()
-        layout = SceneLayout(bench_size=BENCH, dishes=(DishStart(0, _jitter(rng, self.DISH, self.jitter_m)),), flask_xy=_jitter(rng, self.FLASK, self.jitter_m))
-        objects = {"dish_base_00": [*self.DISH, 0.0], "dish_lid_00": [*self.DISH, spec.dish.lid_seat_offset_m], "flask": [*self.FLASK, 0.0]}
-        extra = {"target_ml": 20.0, "accepted_ml": list(spec.protocol.fill_window_ml), "agar_ml": spec.protocol.agar_volume_ml, "agar_ml_tolerance": 0.03, "max_open_exposure_s": spec.protocol.max_open_exposure_s, "shield_height_m": spec.sterile_field.shield_height_m}
-        return TaskScene(spec, layout, self.nominal(spec, objects, extra), "", True, float(1 + rng.uniform(-0.03, 0.03)))
+        return self.scene_for(0, rng)
+
+    def runtime_info(self, ep) -> dict:
+        # the two start quantities the main track tells a policy (``wetlab_bench.policy.describe``)
+        return {"agar_ml_at_start": round(float(ep.liquid.flask_volume[0]) / ML, 1), "agar_c_at_start": round(float(ep.liquid.flask_temp[0]), 1)}
+
+    def begin(self, ep) -> None:
+        ep.task_state = {"judge": plate.PlateJudge(ep)}
+        ep.task_state["judge"].begin()
+
+    def update(self, ep) -> None:
+        ep.task_state["judge"].update()
 
     def finish(self, ep) -> dict:
-        liquid, protocol = ep.liquid, ep.scene.spec.protocol
-        quality = {name: bool(value[0, 0]) for name, value in liquid.plate_quality().items()}
-        volume = float(liquid.dish_volume[0, 0]) / ML
-        spilled = float(liquid.total_spill[0]) / ML
-        poured = volume >= 5.0
-        down = self.flask_down(ep)
-        crushed = bool({("base", 0), ("lid", 0)} & ep.crushed)
-        broken = "flask" in ep.broken
-        closed = quality["lidded"] and quality["resting"] and not ep.touching("lid", 0)
-        parts = {
-            "fill_score": round(fill_score(volume), 3),
-            "coverage": poured and quality["coverage"],
-            "lid_on_and_resting": poured and closed,
-            "exposure_ok": poured and quality["exposure"],
-            "clean": poured and spilled <= protocol.max_total_spill_ml,
-            "flask_down": poured and down,
-        }
-        score = 0.35 * parts["fill_score"] + 0.10 * parts["coverage"] + 0.20 * parts["lid_on_and_resting"] + 0.15 * parts["exposure_ok"] + 0.10 * parts["clean"] + 0.10 * parts["flask_down"]
-        if crushed or broken:
-            score *= 0.0 if broken else 0.5
-        valid = quality["valid_plain"] and closed
+        report = ep.task_state["judge"].report()
         return {
-            "score": score,
-            "success": bool(valid and spilled <= protocol.max_total_spill_ml and down and not crushed and not broken),
-            "components": {**parts, "crushed": crushed, "broken": broken},
-            "metrics": {"dish_ml": round(volume, 2), "spilled_ml": round(spilled, 2), "coverage": round(float(liquid.coverage[0, 0]), 3), "open_exposure_s": round(float(liquid.dish_exposure_s[0, 0]), 2), "plate_checks": quality},
+            "score": 1.0 if report["passed"] else 0.0,
+            "success": bool(report["passed"]),
+            "components": {"rules_kept": report["rules_kept"], "rules": len(report["rules"]), "broken": report["broken"]},
+            "metrics": report["measured"],
+            "report": report,
         }
 
 

@@ -120,6 +120,8 @@ def evaluate(submission: Submission, task: Task, seeds) -> dict:
     for seed in seeds:
         result, rung, reasons = run_episode(submission, task, seed)
         rows.append({"seed": int(seed), "score": round(float(result.score), 4), "success": bool(result.success), "ended": result.ended, "rung": rung, "reasons": reasons[:3], "components": result.components, "metrics": result.metrics, "events": result.events[:8]})
+        if result.report:  # the plate task: the rule monitor's report, kept whole for the score card
+            rows[-1]["report"] = result.report
         if rung < 3:
             # A design that fails before simulation fails every seed the same way.
             rows = [{**rows[0], "seed": int(s)} for s in seeds]
@@ -129,6 +131,7 @@ def evaluate(submission: Submission, task: Task, seeds) -> dict:
     design = submission.design
     return {
         "task": task.id,
+        "task_version": task.version,
         "seeds": [row["seed"] for row in rows],
         "mean_score": round(float(np.mean(scores)), 4),
         "ci95": [round(low, 4), round(high, 4)],
@@ -142,8 +145,45 @@ def evaluate(submission: Submission, task: Task, seeds) -> dict:
     }
 
 
-def held_out_seeds(count: int = HELD_OUT_COUNT) -> list[int]:
-    return [HELD_OUT_SEED_BASE + i for i in range(count)]
+def held_out_seeds(count: int | None = None, task: Task | None = None) -> list[int]:
+    """The seeds a submission is scored on: the task's own list (the plate task's is the main track's), or its first ``count``."""
+    if task is None or (count is not None and count > len(task.held_out) and not getattr(task, "main_track", False)):
+        return [HELD_OUT_SEED_BASE + i for i in range(HELD_OUT_COUNT if count is None else count)]
+    return [int(seed) for seed in (task.held_out if count is None else task.held_out[:count])]
+
+
+def builder_extras(submission: Submission, task: Task, design_path: str | Path, rung: int, reasons: list, simulations_used: int | None = None) -> dict:
+    """What exists only on this track, for the one ``builder`` key of a plate score card."""
+    from robot_builder import plate
+    from robot_builder import verify as hardware
+    from robot_builder.kit import KIT_VERSION
+
+    design = submission.design
+    extras = {
+        "track": "robot_builder",
+        "task": task.id,
+        "task_version": task.version,
+        "kit_version": KIT_VERSION,
+        "design": str(design_path),
+        "design_name": None if design is None else design.name,
+        "cost": None if design is None else round(design.cost, 2),
+        "budget": task.budget,
+        "mass_kg": None if design is None else round(design.mass, 3),
+        "parts": None if design is None else len(design.parts),
+        "rung": int(rung),
+        "rung_name": RUNGS[int(rung)],
+        "reasons": list(reasons)[:3],
+    }
+    if simulations_used is not None:
+        extras["simulations_used"] = int(simulations_used)
+    # The hardware check, carrying what this task makes a robot carry: the flask with its agar.
+    payload = plate.flask_payload_kg()
+    try:
+        raw = json.loads(Path(design_path).read_text())
+        extras["verify"] = {"verdict": hardware.verify(raw, payload_kg=payload)["verdict"], "payload_kg": payload}
+    except (OSError, ValueError) as error:  # VerifyError is a ValueError: a design verify cannot judge is reported, not raised
+        extras["verify"] = {"verdict": None, "payload_kg": payload, "error": str(error).splitlines()[0][:200]}
+    return extras
 
 
 # -- the simulation allowance ------------------------------------------------------------------------
