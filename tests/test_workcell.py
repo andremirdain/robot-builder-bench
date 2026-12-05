@@ -409,3 +409,20 @@ def test_the_lab_backdrop_changes_what_cameras_see_and_nothing_else():
     assert np.abs(pictures["plain"].astype(int) - pictures["lab"].astype(int)).mean() > 5
     with pytest.raises(ValueError):
         Workcell(seed=1, backdrop="nowhere")
+
+
+@needs_robot
+def test_demonstrations_play_back_to_an_accepted_plate_and_never_come_from_held_out_seeds():
+    from wetlab_bench import demos
+
+    arrays, report = demos.record(2, cameras=(("front", (32, 32)), ("wrist_pour", (32, 32))), hold=5)
+    assert report["passed"]
+    frames = len(arrays["state"])
+    assert arrays["state"].shape == (frames, 16) and arrays["action"].shape == (frames, 16) and frames > 100
+    assert arrays["image_front"].shape == (frames, 32, 32, 3) and arrays["image_wrist_pour"].dtype == np.uint8
+    assert np.abs(arrays["action"][:-1, :7] - arrays["state"][1:, :7]).max() < 0.2  # a target is near where the arm is next
+    again = demos.play_back(arrays["action"], 2, hold=5)  # through the adapter a camera-driven model uses
+    assert again["passed"], again["broken"]
+    with pytest.raises(ValueError):
+        demos.record(1003)
+

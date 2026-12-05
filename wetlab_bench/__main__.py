@@ -10,8 +10,9 @@
     lint     check that a policy file loads and returns a well-formed action (no physics)
     contest  set up a folder (brief, wrapper, prompt) for a model that is to write a policy
     harness  put a vision-language-action model in the loop, with code that checks it and takes over
+    demos    write demonstrations (pictures, joints, joint targets) of the scripted reference for training
 
-``--backdrop lab`` on run, demo, eval and harness puts the pictures of the lab room around the bench
+``--backdrop lab`` on run, demo, eval, harness and demos puts the pictures of the lab room around the bench
 (what the cameras see; the physics and the rules do not change). ``WETLAB_BACKDROP=lab`` does the same.
 """
 
@@ -285,11 +286,22 @@ def main(argv=None) -> int:
     harness.add_argument("--video", default=None)
     harness.add_argument("--json", default=None)
     harness.set_defaults(run=harness_module.main)
-    for command in (run, check, demo, brief, evaluate, lint, contest):
+    from wetlab_bench import demos as demos_module
+    from wetlab_bench.vla import CAMERAS
+
+    demos = commands.add_parser("demos", description=demos_module.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    demos.add_argument("--out", default="demos")
+    demos.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2, 3, 4])
+    demos.add_argument("--hz", type=float, default=10.0, help="steps recorded per simulated second (the bench runs at 50)")
+    demos.add_argument("--size", type=int, default=224, help="pictures are size x size")
+    demos.add_argument("--cameras", nargs="+", default=[name for name, _ in CAMERAS], help="front, top, wrist_pour, wrist_lid")
+    demos.add_argument("--check", action="store_true", help="play each episode's actions back and say whether the plate is accepted again")
+    demos.set_defaults(run=demos_module.main)
+    for command in (run, check, demo, brief, evaluate, lint, contest, demos):
         command.add_argument("--robot", default="panda", choices=sorted(BODIES), help="which arm body both arms are")
     from wetlab_bench.workcell import BACKDROPS
 
-    for command in (run, demo, evaluate, harness):
+    for command in (run, demo, evaluate, harness, demos):
         command.add_argument("--backdrop", choices=sorted(BACKDROPS), help="what the cameras see around the bench; default: WETLAB_BACKDROP, else this branch's default")
     args = parser.parse_args(argv)
     if getattr(args, "backdrop", None):

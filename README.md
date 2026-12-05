@@ -75,6 +75,7 @@ On a headless Linux machine set `MUJOCO_GL=egl` for anything that makes pictures
 | `python -m wetlab_bench lint --policy FILE` | check that a policy loads and returns a well-formed action; runs no physics |
 | `python -m wetlab_bench eval --policy FILE [--seeds ...] [--held-out] [--trace FILE] [--stills DIR] [--video FILE]` | run a policy file and judge the plate |
 | `python -m wetlab_bench harness --model smolvla_libero --mode subgoal\|alone --seeds ...` | put a vision-language-action model in the loop, with code that checks its sub-goal and takes over ([below](#a-vision-language-action-model-in-the-loop)) |
+| `python -m wetlab_bench demos --out DIR --seeds ... [--hz 10] [--check]` | write demonstrations for training a camera-driven policy: pictures, joint angles and joint targets of the scripted reference making accepted plates |
 | `python -m wetlab_bench contest first_try\|practice FOLDER` | set up a folder for a model that is to write a policy: brief, example, a wrapper limited to what the track allows, and the prompt used for every run here |
 
 `run`, `demo`, `eval` and `harness` take `--backdrop lab` to put the lab room around the bench for the
@@ -279,6 +280,14 @@ The backdrop is six pictures taken from one point 0.30 m above the bench top in 
 both and requires identical measurements. It is a picture, not a room: things in it do not shift
 as a camera moves, nothing in it can be touched, and the bench's own lighting does not change.
 Running the whole two-arm task inside Isaac Sim is not built.
+
+**Demonstrations for training.** `python -m wetlab_bench demos --out demos --seeds 0 1 2 3 4` writes one
+file per seed with what a camera-driven policy would have lived through while the scripted reference
+made an accepted plate: the pictures of three cameras, the 16-number state (joints and finger opening
+of both arms) and the 16-number action (the joint targets the bench was given), at 10 Hz, in the layout
+[`wetlab_bench/vla.py`](wetlab_bench/vla.py) expects a model to return. With `--check` each episode's actions are
+played back through that adapter; on seeds 0 and 1 the played-back plate was accepted at 10 Hz and
+at 50 Hz. The ten held-out seeds are refused. No model has been trained on these yet.
 
 ## Where this sits among existing benchmarks
 
