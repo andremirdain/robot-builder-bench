@@ -35,6 +35,7 @@ Rules broken, over all plates in this track: `intact` 68, `coverage` 60, `open_t
 | Model | Run | Its own estimate | Plates accepted | Rules kept per plate | Rules broken (plates) |
 |---|---|---|---|---|---|
 | Claude Fable 5.2 | fable_4 | 0.40 | **10 of 10** | 14.0 of 14 | none |
+| Claude Fable 5.2 | fable_5 | 0.35 | **10 of 10** | 14.0 of 14 | none |
 | Claude Fable 5.2 | fable_6 | 0.30 | **10 of 10** | 14.0 of 14 | none |
 | Claude Opus 5.5 | opus_4 | 0.30 | **10 of 10** | 14.0 of 14 | none |
 | Claude Opus 5.5 | opus_5 | 0.30 | **3 of 10** | 11.9 of 14 | `open_time` (7), `intact` (7), `closed` (7) |
@@ -55,11 +56,11 @@ Rules broken, over all plates in this track: `intact` 68, `coverage` 60, `open_t
 | Claude Haiku 5.5 | haiku_8 | 0.10 | **0 of 10** | 11.0 of 14 | `fill` (10), `coverage` (10), `spill` (10) |
 | Claude Haiku 5.5 | haiku_9 | 0.03 | **0 of 10** | 2.1 of 14 | `open_time` (10), `dish_near_flame` (10), `pour_near_flame` (10), `lid_faces_down` (10), `intact` (10), `no_collision` (10), `fill` (10), `coverage` (10), `spill` (10), `closed` (10), `flask_returned` (10), `lid_never_down` (8), `no_touch` (1) |
 
-20 policies, 200 plates: 53 accepted. Every plate accepted: 5 of the policies. None accepted: 14.
+21 policies, 210 plates: 63 accepted. Every plate accepted: 6 of the policies. None accepted: 14.
 
 | Model | Policies | Plates accepted | Policies with every plate accepted |
 |---|---|---|---|
-| Claude Fable 5.2 | 2 | 20 of 20 | 2 |
+| Claude Fable 5.2 | 3 | 30 of 30 | 3 |
 | Claude Opus 5.5 | 6 | 23 of 60 | 2 |
 | Claude Sonnet 5.5 | 6 | 10 of 60 | 1 |
 | Claude Haiku 5.5 | 6 | 0 of 60 | 0 |
