@@ -339,6 +339,7 @@ def build(model_name: str, mode: str, limit_s: float | None = None, url: str = "
 
 def main(args) -> int:
     from wetlab_bench.policy import run_policy
+    from wetlab_bench.score import RESULT_KEYS, in_words, time_score
 
     policy = build(args.model, args.mode, args.limit, args.url, args.unnorm_key)
     rows = []
@@ -360,7 +361,9 @@ def main(args) -> int:
         print(f"seed {seed}: {'PLATE ACCEPTED' if row['passed'] else 'plate rejected'}, {row['rules_kept']} of {len(report['rules'])} rules kept; {stages}" + ("" if row["passed"] else f"; broke {', '.join(row['broken'])}") + (f"; {row['error']}" if row["error"] else ""), flush=True)
     reached = sum(all(s["reached"] for s in row["stages"]) and bool(row["stages"]) for row in rows)
     print(f"{args.model}, {args.mode}: sub-goals reached in {reached} of {len(rows)} episodes; {sum(row['passed'] for row in rows)} of {len(rows)} plates accepted")
+    score = time_score(rows)
+    print(in_words(score))
     if args.json:
         Path(args.json).parent.mkdir(parents=True, exist_ok=True)
-        Path(args.json).write_text(json.dumps({"model": getattr(policy.vla.model, "name", args.model), "mode": args.mode, "episodes": rows}, indent=1))
+        Path(args.json).write_text(json.dumps({"model": getattr(policy.vla.model, "name", args.model), "mode": args.mode, **{key: score[key] for key in RESULT_KEYS}, "episodes": rows}, indent=1))
     return 0

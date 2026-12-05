@@ -229,7 +229,10 @@ def compact(obs: dict, cell: Workcell) -> dict:
 
 def evaluate(make_policy, seeds=DEV_SEEDS, time_limit_s: float = TIME_LIMIT_S, robot: str = "panda") -> dict:
     """Run a fresh policy from ``make_policy()`` on every seed and summarise."""
+    from wetlab_bench.score import RESULT_KEYS, time_score
+
     reports = [run_policy(make_policy(), seed, time_limit_s=time_limit_s, robot=robot) for seed in seeds]
+    score = time_score(reports)
     count = len(RULES)
     broken: dict = {}
     for report in reports:
@@ -238,6 +241,7 @@ def evaluate(make_policy, seeds=DEV_SEEDS, time_limit_s: float = TIME_LIMIT_S, r
     return {
         "seeds": list(seeds),
         "plates_accepted": sum(report["passed"] for report in reports),
+        **{key: score[key] for key in RESULT_KEYS},
         "success_rate": round(float(np.mean([report["passed"] for report in reports])), 3),
         "mean_rules_kept": round(float(np.mean([report["rules_kept"] for report in reports])), 2),
         "rules": count,
