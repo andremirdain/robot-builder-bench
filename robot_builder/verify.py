@@ -1537,7 +1537,8 @@ def report(result: dict) -> str:
             lines.append(f"        stiffness at the tool, vertical: {stiff} (beams alone: {stiff_hard}){extra}")
             if point["from"]:
                 names = {"beam": "bending of beam", "drive": "drive give of", "spring": "spring of", "bearing": "bearing of"}
-                lines.append("        where the drop comes from: " + ", ".join(f"{part['share'] * 100:.0f} % {names[part['kind']]} `{part['part']}`" + (" (assumed stiffness)" if part["kind"] == "bearing" else "") for part in point["from"]))
+                tubes = {row["beam"] for row in analysis["beams"] if row.get("kind") == "tube"}
+                lines.append("        where the drop comes from: " + ", ".join(f"{part['share'] * 100:.0f} % {'bending of tube' if part['kind'] == 'beam' and part['part'] in tubes else names[part['kind']]} `{part['part']}`" + (" (assumed stiffness)" if part["kind"] == "bearing" else "") for part in point["from"]))
         first = analysis is frame["poses"][0]
         for beam in analysis["beams"]:
             if first or beam["status"] != "PASS":
