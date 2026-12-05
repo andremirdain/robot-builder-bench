@@ -299,7 +299,7 @@ def test_a_vision_language_action_model_gets_pictures_and_joints_only():
     report = run_policy(policy, seed=0, time_limit_s=1.0)
     assert report["ended"] == "time_limit" and report["broken"] == ["fill", "coverage"]
     images, state, instruction = seen[0]
-    assert set(images) == {"front", "wrist_pour", "wrist_lid"} and all(image.shape == (720, 1280, 3) and image.dtype == np.uint8 for image in images.values())
+    assert set(images) == {"front", "wrist_pour", "wrist_lid"} and all(image.shape == (360, 640, 3) and image.dtype == np.uint8 for image in images.values())
     assert state.shape == (16,) and instruction == INSTRUCTION
     assert policy.calls == len(seen) == 3  # 50 steps, 5 per row, 4 rows per call
     report = run_policy(VLAPolicy(lambda images, state, instruction: np.zeros(7)), seed=0, time_limit_s=1.0)

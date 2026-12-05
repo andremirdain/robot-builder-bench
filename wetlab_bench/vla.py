@@ -20,9 +20,10 @@ import numpy as np
 INSTRUCTION = "Take the lid off the Petri dish, pour 20 mL of agar from the flask into the dish, put the lid back on and put the flask back on the bench."
 ARMS = ("pour", "lid")
 WIDTH = 16  # per arm: seven joint angles (rad) and the finger opening (m), `pour` first
-# (height, width): 1280 x 720, what DROID's Franka cameras record (ZED 2 outside, ZED Mini on the wrist). A model
-# that wants smaller pictures resizes them itself, as it would those of the real cameras.
-CAMERAS = (("front", (720, 1280)), ("wrist_pour", (720, 1280)), ("wrist_lid", (720, 1280)))
+# (height, width): 640 x 360, half of what DROID's Franka cameras record (ZED 2 outside, ZED Mini on the wrist,
+# 1280 x 720): small enough for the Isaac Sim cameras to keep up with a live operator. A model that wants other sizes
+# resizes them itself, as it would those of the real cameras.
+CAMERAS = (("front", (360, 640)), ("wrist_pour", (360, 640)), ("wrist_lid", (360, 640)))
 
 
 def state_of(obs: dict) -> np.ndarray:
