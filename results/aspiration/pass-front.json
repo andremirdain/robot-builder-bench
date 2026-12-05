@@ -1,0 +1,255 @@
+{
+  "seed": 0,
+  "passed": true,
+  "rules": [
+    {
+      "rule": "handling",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "rule": "floor",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "rule": "tool_contact",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "rule": "low_edge",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "rule": "withdrawal",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "rule": "spill",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "rule": "transfer",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "rule": "sequence",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "rule": "finish",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "rule": "media_visual",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "failures": [],
+  "broken": [],
+  "measured": {
+    "initial_ml": 13.688843703050097,
+    "remaining_ml": 0.0,
+    "waste_ml": 13.688843703050095,
+    "spilled_ml": 0.0,
+    "low_edge_ml": 13.688843703050095,
+    "max_scrape_mm": 0.0,
+    "surface_height_m": null
+  },
+  "duration_s": 33.19999999999853,
+  "variant": "pass",
+  "backend": "Isaac Sim / PhysX / RTX Replicator",
+  "ended": "finished",
+  "final_dish_level": true,
+  "final_dry_mesh": true,
+  "before_frame_s": 5.439999999999906,
+  "open_level_inspection_s": 5.439999999999906,
+  "phases": [
+    {
+      "t": 0.0,
+      "phase": "Approach lid"
+    },
+    {
+      "t": 1.5999999999999879,
+      "phase": "Align with lid tab"
+    },
+    {
+      "t": 2.3199999999999728,
+      "phase": "Grasp lid"
+    },
+    {
+      "t": 2.6199999999999664,
+      "phase": "Lift lid"
+    },
+    {
+      "t": 3.3199999999999514,
+      "phase": "Carry lid to rest"
+    },
+    {
+      "t": 4.599999999999924,
+      "phase": "Align lid over rest pads"
+    },
+    {
+      "t": 5.119999999999913,
+      "phase": "Seat lid on rest"
+    },
+    {
+      "t": 5.399999999999907,
+      "phase": "Release lid"
+    },
+    {
+      "t": 5.539999999999904,
+      "phase": "Clear lid rest"
+    },
+    {
+      "t": 6.21999999999989,
+      "phase": "Approach pipette rack"
+    },
+    {
+      "t": 7.339999999999866,
+      "phase": "Align with collar"
+    },
+    {
+      "t": 7.899999999999854,
+      "phase": "Grasp glass pipette"
+    },
+    {
+      "t": 8.199999999999882,
+      "phase": "Raise glass pipette clear of prongs"
+    },
+    {
+      "t": 8.980000000000004,
+      "phase": "Move clear of rack upright"
+    },
+    {
+      "t": 9.640000000000107,
+      "phase": "Approach base tab"
+    },
+    {
+      "t": 11.560000000000407,
+      "phase": "Align with base tab"
+    },
+    {
+      "t": 12.22000000000051,
+      "phase": "Grasp dish"
+    },
+    {
+      "t": 12.520000000000557,
+      "phase": "Lift dish level"
+    },
+    {
+      "t": 13.080000000000645,
+      "phase": "Tilt dish to pool media"
+    },
+    {
+      "t": 13.840000000000764,
+      "phase": "Move tip over dish interior"
+    },
+    {
+      "t": 16.440000000001014,
+      "phase": "Align above open dish"
+    },
+    {
+      "t": 17.200000000000863,
+      "phase": "Enter dish above the floor"
+    },
+    {
+      "t": 17.86000000000073,
+      "phase": "Approach pool inside low rim"
+    },
+    {
+      "t": 18.78000000000055,
+      "phase": "Lower inlet into pooled media"
+    },
+    {
+      "t": 19.460000000000413,
+      "phase": "Aspirate pooled media"
+    },
+    {
+      "t": 23.819999999999546,
+      "phase": "Aspirate final pool near rim"
+    },
+    {
+      "t": 24.619999999999386,
+      "phase": "Turn off suction and lift clear of rim"
+    },
+    {
+      "t": 25.939999999999124,
+      "phase": "Withdraw over dish interior"
+    },
+    {
+      "t": 26.91999999999893,
+      "phase": "Move tip away from dish"
+    },
+    {
+      "t": 27.799999999998754,
+      "phase": "Position glass pipette above rack"
+    },
+    {
+      "t": 28.41999999999863,
+      "phase": "Level empty dish"
+    },
+    {
+      "t": 29.139999999998487,
+      "phase": "Set dish down"
+    },
+    {
+      "t": 29.539999999998408,
+      "phase": "Release dish"
+    },
+    {
+      "t": 29.67999999999838,
+      "phase": "Clear dish"
+    },
+    {
+      "t": 30.23999999999827,
+      "phase": "Lower pipette onto rack"
+    },
+    {
+      "t": 30.899999999998137,
+      "phase": "Release pipette"
+    },
+    {
+      "t": 31.03999999999811,
+      "phase": "Retract both arms"
+    }
+  ],
+  "suction_readings": {
+    "samples": 1032,
+    "min_tip_height_m": 0.0007440015389034259,
+    "max_tip_height_m": 0.002501287572637217,
+    "samples_in_floor_band": 0,
+    "samples_with_floor_contact": 0
+  },
+  "first_rule_observations": {},
+  "view": "front",
+  "camera": {
+    "prim": "/World/AspirationCameras/Front",
+    "resolution": [
+      1920,
+      1080
+    ],
+    "eye_deck_m": [
+      0.0,
+      -1.05,
+      0.88
+    ],
+    "look_at_deck_m": [
+      0.0,
+      0.025,
+      0.44
+    ],
+    "focal_length_mm": 22.0
+  },
+  "tip_speed_scale": 1.0,
+  "reference_profile": "nominal",
+  "matched_expected_outcome": true
+}
