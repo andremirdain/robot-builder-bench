@@ -220,13 +220,8 @@ def _eval(args) -> int:
 
 
 def main(argv=None) -> int:
-    argv = sys.argv[1:] if argv is None else argv
-    if argv and argv[0] == "aspiration":
-        from wetlab_bench.aspiration_cli import main as aspiration_main
-        return aspiration_main(argv[1:])
     parser = argparse.ArgumentParser(prog="python -m wetlab_bench", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("aspiration", help="run, evaluate, or film the glass pipette task")
     commands.add_parser("fetch").set_defaults(run=_fetch)
     rules = commands.add_parser("rules")
     rules.add_argument("--markdown", action="store_true")

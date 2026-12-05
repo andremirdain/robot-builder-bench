@@ -23,6 +23,3 @@ runs/
 .env
 .env.*
 *.key
-
-# Reproducible aspiration benchmark demonstration clips
-!media/aspiration/*.mp4

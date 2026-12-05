@@ -14,6 +14,7 @@ behind a small wrapper all go through this one function and are judged by the sa
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import time
 from dataclasses import asdict
@@ -22,7 +23,6 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from wetlab_bench.episode import FilePolicy, drive_policy
 from wetlab_bench.rules import RULES, RuleSpec
 from wetlab_bench.workcell import CONTROL_DT, CellLayout, Workcell
 
@@ -86,6 +86,45 @@ def describe(cell: Workcell, time_limit_s: float = TIME_LIMIT_S) -> dict:
     }
 
 
+class FilePolicy:
+    """A policy written as a Python file with ``act(obs)`` and, optionally, ``reset(info)``.
+
+    The file is ordinary Python and runs with this process's rights. Run code you did not write (a
+    model's submission, say) inside a container or another sandbox you trust.
+    """
+
+    ALLOWED_IMPORTS = ("math", "numpy", "dataclasses", "typing", "collections", "itertools", "functools", "enum", "__future__")
+
+    def __init__(self, path: str | Path):
+        self.path = Path(path)
+        self._check_imports(self.path.read_text())
+        spec = importlib.util.spec_from_file_location(f"policy_{self.path.stem}", self.path)
+        self.module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.module)
+        if not callable(getattr(self.module, "act", None)):
+            raise ValueError(f"{self.path} has no act(obs) function")
+
+    def _check_imports(self, source: str) -> None:
+        """Refuse a file that imports anything but arithmetic. This keeps a submission honest (it cannot
+        import the reference); it is not a security sandbox."""
+        import ast
+
+        for node in ast.walk(ast.parse(source, str(self.path))):
+            names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
+            for name in names:
+                if name.split(".")[0] not in self.ALLOWED_IMPORTS:
+                    raise ValueError(f"{self.path.name} imports {name!r}; a policy may import only {', '.join(self.ALLOWED_IMPORTS[:-1])}")
+            if isinstance(node, ast.Name) and node.id in ("open", "exec", "eval", "__import__", "compile"):
+                raise ValueError(f"{self.path.name} uses {node.id}(); a policy may not read files or build code")
+
+    def reset(self, info: dict) -> None:
+        if callable(getattr(self.module, "reset", None)):
+            self.module.reset(info)
+
+    def act(self, obs: dict):
+        return self.module.act(obs)
+
+
 def _clean(action, arms) -> dict | None:
     """Check an action's shape; raise ValueError with a message a policy's author can act on."""
     if action is None:
@@ -132,12 +171,34 @@ def run_policy(policy, seed: int = 0, cell: Workcell | None = None, recorder=Non
     cell.images = tuple(images)
     if hasattr(policy, "bind"):  # the scripted reference reads the simulator directly
         policy.bind(cell)
+    obs = cell.start()
+    ended, error = "policy_finished", ""
     started = time.time()
-    ended, error = drive_policy(
-        policy, cell, describe=lambda: describe(cell, time_limit_s),
-        clean=lambda action: _clean(action, cell.arms), time_limit_s=time_limit_s,
-        dt=CONTROL_DT, recorder=recorder, trace=trace, trace_every_s=trace_every_s, compact=compact,
-    )
+    try:
+        if hasattr(policy, "reset"):
+            policy.reset(describe(cell, time_limit_s))
+    except Exception as problem:  # noqa: BLE001 - a policy may raise anything
+        ended, error = "policy_error", f"reset() raised {type(problem).__name__}: {problem}"
+    every = max(1, round(trace_every_s / CONTROL_DT))
+    steps = 0
+    while ended == "policy_finished":
+        try:
+            action = _clean(policy.act(obs), cell.arms)
+        except Exception as problem:  # noqa: BLE001
+            ended, error = "policy_error", f"act() raised {type(problem).__name__}: {problem}"
+            break
+        if action is None:
+            break
+        obs = cell.step(action)
+        steps += 1
+        if recorder is not None:
+            recorder.capture(cell, policy)
+        if trace is not None and steps % every == 0:
+            trace.append(compact(obs, cell))
+        if cell.unstable():
+            ended = "physics_unstable"
+        elif cell.time >= time_limit_s:
+            ended = "time_limit"
     if ended != "physics_unstable":
         cell.finish(STAND_S, recorder, _Standing())
     report = cell.rules.report()
