@@ -19,6 +19,7 @@ runs/
 *.blend1
 *.mp4
 !media/*.mp4
+!media/**/*.mp4
 
 # never commit credentials
 .env
