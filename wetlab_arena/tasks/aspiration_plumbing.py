@@ -31,10 +31,11 @@ class PlumbingVisuals:
         self.origin = station.origin
         self.hose = UsdGeom.BasisCurves.Define(stage, "/World/AspirationVacuumLine")
         self.hose.CreateTypeAttr("linear")
-        self.hose.CreateCurveVertexCountsAttr([25])
         self.hose.CreateWidthsAttr([.005])
         self.hose.SetWidthsInterpolation("constant")
         self.hose.CreateDisplayColorAttr([(.13,.20,.21)])
+        self._update_hose()
+        self.hose.CreateCurveVertexCountsAttr([25])
         self.waste = UsdGeom.Mesh.Define(stage, "/World/Aspiration/Waste/MediaCollected")
         self.waste.CreateSubdivisionSchemeAttr("none")
         self.puddle = UsdGeom.Cylinder.Define(stage, "/World/AspirationSpill")
@@ -46,7 +47,7 @@ class PlumbingVisuals:
             UsdShade.MaterialBindingAPI.Apply(shape.GetPrim()).Bind(material)
         self.last_waste = None
 
-    def update(self, obs, model):
+    def _update_hose(self):
         from pxr import UsdGeom
         cache = UsdGeom.XformCache()
         def position(path):
@@ -65,6 +66,9 @@ class PlumbingVisuals:
             t = i / 24
             pts.append(tuple(a*(1-t)**3 + a1*(3*t*(1-t)**2) + b1*(3*t*t*(1-t)) + b*t**3))
         self.hose.GetPointsAttr().Set(pts)
+
+    def update(self, obs, model):
+        self._update_hose()
         if self.last_waste != model.waste_ml:
             self.last_waste = model.waste_ml
             if model.waste_ml > 0:

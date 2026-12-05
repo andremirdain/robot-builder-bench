@@ -22,10 +22,15 @@ import modal
 app = modal.App("wetlab-isaac-aspiration")
 VOLUME_NAME = "wetlab-isaac-aspiration"
 volume = modal.Volume.from_name(VOLUME_NAME, create_if_missing=True)
+# Modal's Isaac Lab rendering example warms this NVIDIA driver cache. Keep the
+# version- and GPU-specific directory separate from the downloadable run files.
+shader_cache = modal.Volume.from_name("wetlab-isaac-6-2-l40s-shaders", create_if_missing=True)
 STORE = Path("/outputs")
 SOURCE = Path("/opt/wetlab-source")
 ISAAC_LAB = "/workspace/isaaclab/isaaclab.sh"
-VARIANTS = ("smoke", "pass", "scrape", "spill", "tip_contact", "all")
+KIT_LOG_DIR = Path("/isaac-sim/kit/logs/Kit/IsaacLab/3.0")
+EPISODES = ("pass", "scrape", "spill", "tip_contact")
+VARIANTS = ("smoke", *EPISODES, "all")
 
 # Modal's Isaac Lab example uses the full NVIDIA image. GA uses a Kit-backed
 # venv, so launch via the GA isaaclab.sh wrapper, which sets Kit's library paths.
@@ -37,6 +42,11 @@ image = (
     .run_commands(
         "uv pip install --python /opt/isaaclab-venv/bin/python imageio-ffmpeg==0.6.0",
         "/opt/isaaclab-venv/bin/python -c 'import PIL, scipy, imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())'",
+    )
+    .run_commands(
+        "for ext in isaacsim.core.experimental.prims isaacsim.core.experimental.utils; do "
+        "find -L /isaac-sim/exts /isaac-sim/extscache -maxdepth 3 -path \"*/$ext*/config/extension.toml\" "
+        "-print -quit | grep . || exit 1; done"
     )
 )
 
@@ -62,6 +72,16 @@ if modal.is_local():
     )
 
 
+def expected_artifacts(variant):
+    if variant == "smoke":
+        return ["smoke-workcell.png", "smoke-dish.png"]
+    episodes = EPISODES if variant == "all" else (variant,)
+    names = [f"{episode}.{extension}" for episode in episodes for extension in ("mp4", "json")]
+    if variant == "all":
+        names.append("reel.mp4")
+    return names
+
+
 def run_recorder(project, out, variant, seed, seconds):
     command = [
         "timeout", "--kill-after=15", str(seconds), ISAAC_LAB, "-p",
@@ -72,20 +92,42 @@ def run_recorder(project, out, variant, seed, seconds):
     # Stream Kit diagnostics to the dashboard and keep the log with the frames
     # if Kit fails or hits the hard deadline.
     with (out / f"{variant}.log").open("w") as log:
-        with subprocess.Popen(
-            command, cwd=project, env={**os.environ, "VIRTUAL_ENV": "/opt/isaaclab-venv",
-                                       "PYTHONUNBUFFERED": "1"},
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
-        ) as child:
-            for line in child.stdout:
-                print(line, end="", flush=True)
-                log.write(line)
-            return child.wait()
+        try:
+            with subprocess.Popen(
+                command, cwd=project, env={**os.environ, "VIRTUAL_ENV": "/opt/isaaclab-venv",
+                                           "PYTHONUNBUFFERED": "1"},
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+            ) as child:
+                for line in child.stdout:
+                    print(line, end="", flush=True)
+                    log.write(line)
+                status = child.wait()
+        except OSError as exc:
+            log.write(f"Recorder process failed: {exc}\n")
+            status = 1
+        if status == 0:
+            missing = [name for name in expected_artifacts(variant)
+                       if not (out / name).is_file() or (out / name).stat().st_size == 0]
+            if missing:
+                message = "Missing or empty recorder artifacts: " + ", ".join(missing)
+                print(message, flush=True)
+                log.write(message + "\n")
+                status = 1
+        if status:
+            try:
+                latest = max(KIT_LOG_DIR.glob("kit_*.log"), key=lambda p: p.stat().st_mtime_ns, default=None)
+                if latest:
+                    shutil.copyfile(latest, out / f"{variant}-{latest.name}")
+                    log.write(f"Retained full Kit log {latest.name}\n")
+            except OSError as exc:
+                log.write(f"Could not retain the Kit log: {exc}\n")
+        return status
 
 
 @app.function(
     image=image, gpu="L40S", cpu=8, memory=65536, max_containers=1,
-    retries=0, timeout=60 * 60, scaledown_window=2, volumes={str(STORE): volume},
+    timeout=60 * 60, scaledown_window=2,
+    volumes={str(STORE): volume, "/isaac-sim/kit/cache/nv_shadercache": shader_cache},
 )
 def render(run_id: str, variant: str, seed: int):
     if variant not in VARIANTS or Path(run_id).name != run_id or run_id in ("", ".", ".."):
@@ -97,17 +139,15 @@ def render(run_id: str, variant: str, seed: int):
         # The room generator writes its derived USD alongside the packaged USD.
         project = Path(tmp) / "project"
         shutil.copytree(SOURCE, project)
-        status = run_recorder(project, out, "smoke", seed, 15 * 60)
-        if status == 0 and any(not (out / f"smoke-{view}.png").is_file() for view in ("workcell", "dish")):
-            status = 1
-            with (out / "smoke.log").open("a") as log:
-                log.write("RTX smoke check did not produce both camera images.\n")
+        status = run_recorder(project, out, "smoke", seed, 23 * 60)
         volume.commit()
+        smoke_files = sorted(path.name for path in out.iterdir() if path.is_file())
+        yield status, smoke_files
         if status == 0 and variant != "smoke":
             remaining = max(1, int(deadline - time.monotonic()))
             status = run_recorder(project, out, variant, seed, remaining)
             volume.commit()
-    return status, sorted(path.name for path in out.iterdir() if path.is_file())
+            yield status, sorted(path.name for path in out.iterdir() if path.is_file() and path.name not in smoke_files)
 
 
 @app.local_entrypoint()
@@ -119,14 +159,14 @@ def main(variant: str = "smoke", seed: int = 0, out: str = "runs/isaac_aspiratio
     local = Path(out).expanduser().resolve() / run_id
     local.mkdir(parents=True, exist_ok=False)
     print(f"Modal Volume {VOLUME_NAME} /runs/{run_id}\nLocal files {local}", flush=True)
-    status, names = render.remote(run_id, variant, seed)
-    for name in names:
-        target = local / name
-        partial = target.with_name(name + ".part")
-        with partial.open("wb") as dest:
-            for chunk in volume.read_file(f"/runs/{run_id}/{name}"):
-                dest.write(chunk)
-        partial.replace(target)
-    if status:
-        raise RuntimeError(f"Recorder exited with code {status}. Diagnostics and any footage are in {local}")
-    print(f"Downloaded {len(names)} files to {local}", flush=True)
+    for status, names in render.remote_gen(run_id, variant, seed):
+        for name in names:
+            target = local / name
+            partial = target.with_name(name + ".part")
+            with partial.open("wb") as dest:
+                for chunk in volume.read_file(f"/runs/{run_id}/{name}"):
+                    dest.write(chunk)
+            partial.replace(target)
+        print(f"Downloaded {len(names)} files to {local}", flush=True)
+        if status:
+            raise RuntimeError(f"Recorder exited with code {status}. Diagnostics and any footage are in {local}")

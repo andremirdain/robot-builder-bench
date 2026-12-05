@@ -6,6 +6,8 @@ in a fresh Kit process. The default records all four variants and joins them.
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
+import faulthandler
 import importlib.util
 import json
 import os
@@ -23,6 +25,14 @@ PHYSICS_DT = 0.005
 CONTROL_DT = 4 * PHYSICS_DT
 FPS = 25
 MIN_LEVEL_COSINE = 0.999390827  # cos(2 degrees)
+
+
+@contextmanager
+def startup_step(name):
+    start = time.monotonic()
+    print(f"[startup] Starting {name}", flush=True)
+    yield
+    print(f"[startup] Finished {name} in {time.monotonic()-start:.1f}s", flush=True)
 
 
 def dish_is_level(sample):
@@ -45,12 +55,21 @@ def locate_stage_assets(stage):
     context = omni.usd.get_context()
     kit = omni.kit.app.get_app()
     limit = time.monotonic() + 900
+    print(f"[startup] Initial stage loading status {context.get_stage_loading_status()}", flush=True)
     for _ in range(10):
         kit.update()
-    while context.get_stage_loading_status()[2]:
-        if time.monotonic() >= limit:
+    next_report = time.monotonic()
+    status = context.get_stage_loading_status()
+    while status[2]:
+        now = time.monotonic()
+        if now >= next_report:
+            print(f"[startup] Waiting for stage assets, loading status {status}", flush=True)
+            next_report = now + 30
+        if now >= limit:
             raise RuntimeError("Timed out loading the referenced Isaac wet-lab assets")
         kit.update()
+        status = context.get_stage_loading_status()
+    print(f"[startup] Final stage loading status {status}", flush=True)
     unresolved = [str(p.GetPath()) for p in stage.Traverse()
                   if p.GetName() == "asset" and p.GetTypeName() == "Xform"
                   and p.HasAuthoredReferences() and not p.GetChildren()]
@@ -78,9 +97,10 @@ class CameraPair:
                 self.aim(op, station.world((0.12, -1.38, 0.64)), station.world((0., 0., 0.21)))
             else:
                 self.detail_pose = op
-            product = rep.create.render_product(str(camera.GetPath()), size)
-            sensor = rep.AnnotatorRegistry.get_annotator("rgb")
-            sensor.attach([product])
+            with startup_step(f"{name} RTX render product and RGB annotator"):
+                product = rep.create.render_product(str(camera.GetPath()), size)
+                sensor = rep.AnnotatorRegistry.get_annotator("rgb")
+                sensor.attach([product])
             self.products.append(product)
             self.sensors.append(sensor)
 
@@ -177,14 +197,19 @@ def run_one(args, sim):
     from wetlab_arena.tasks.isaac_aspiration_control import IsaacAspirationController
 
     stage = omni.usd.get_context().get_stage()
-    station = build_station(stage, seed=args.seed, asset_cache=args.asset_cache)
+    with startup_step("wet-lab station composition"):
+        station = build_station(stage, seed=args.seed, asset_cache=args.asset_cache)
     model = Media(args.seed, radius_m=SPEC.inner_radius_m, wall_height_m=SPEC.wall_inner_height_m)
     liquid = UsdMedia(stage, "/World/Aspiration/Dish/Floor/Media", model)
     plumbing = PlumbingVisuals(stage, station, liquid)
-    controller = IsaacAspirationController(station, sim, device=args.device, seed=args.seed)
-    locate_stage_assets(stage)
-    sim.reset()
-    controller.reset()
+    with startup_step("loading the two NVIDIA Franka assets"):
+        controller = IsaacAspirationController(station, sim, device=args.device, seed=args.seed)
+    with startup_step("stage asset resolution"):
+        locate_stage_assets(stage)
+    with startup_step("PhysX simulation reset"):
+        sim.reset()
+    with startup_step("robot control initialization and settling"):
+        controller.reset()
     obs = controller.observe()
     obs["liquid"] = model.read()
     plumbing.update(obs, model)
@@ -192,9 +217,11 @@ def run_one(args, sim):
     if args.variant == "smoke":
         camera = CameraPair(stage, station)
         try:
-            obs = controller.step({}, dt=CONTROL_DT)
+            with startup_step("first robot control step"):
+                obs = controller.step({}, dt=CONTROL_DT)
             plumbing.update(obs, model)
-            workcell, dish = camera.read(obs)
+            with startup_step("first RTX frame capture from both cameras"):
+                workcell, dish = camera.read(obs)
             workcell.save(args.out / "smoke-workcell.png")
             dish.save(args.out / "smoke-dish.png")
             print("Captured both Isaac RTX cameras after a dual-arm PhysX control step.", flush=True)
@@ -355,13 +382,32 @@ def main(argv=None):
                             str(manifest), "-c", "copy", "-movflags", "+faststart", str(movie)], check=True)
             os.replace(movie, args.out/"reel.mp4")
         return 0
+    if args.variant == "smoke":
+        faulthandler.dump_traceback_later(120, repeat=True)
+        try:
+            return run_kit(args)
+        finally:
+            faulthandler.cancel_dump_traceback_later()
+    return run_kit(args)
+
+
+def run_kit(args):
+    print("[startup] Importing Isaac Lab and launching headless Kit", flush=True)
     from isaaclab.app import launch_simulation
     from isaaclab.sim import SimulationCfg, SimulationContext
     from isaaclab_physx.physics import PhysxCfg
     config = SimulationCfg(dt=PHYSICS_DT, device=args.device, use_fabric=False,
                            enable_scene_query_support=True, physics=PhysxCfg())
-    with launch_simulation(config, {"headless": True, "enable_cameras": True, "device": args.device}):
-        sim = SimulationContext(config)
+    # Isaac Lab 3.0's minimal rendering experience only exposes Python modules
+    # from enabled Kit extensions. The prims manifest depends on core.experimental.utils.
+    kit_args = "--enable isaacsim.core.experimental.prims --enable isaacsim.storage.native --enable isaacsim.core.version"
+    with launch_simulation(config, {"headless": True, "enable_cameras": True, "device": args.device,
+                                    "kit_args": kit_args}):
+        with startup_step("checking Isaac Sim version and required robot APIs"):
+            from wetlab_arena.tasks.isaac_aspiration_control import check_kit_runtime
+            check_kit_runtime()
+        with startup_step("SimulationContext creation"):
+            sim = SimulationContext(config)
         try:
             status = run_one(args, sim)
         finally:

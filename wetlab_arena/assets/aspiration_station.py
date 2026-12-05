@@ -13,6 +13,7 @@ from dataclasses import dataclass
 import math
 from pathlib import Path
 import random
+import time
 
 from wetlab_arena.assets.generate_usd import USD_DIR, _cylinder_collider, _frustum_collider, _ring_colliders
 from wetlab_arena.assets.usd_builder import Surface, box, fmt, lathe, material_usd, mesh_usd, transformed
@@ -231,7 +232,10 @@ def build_station(stage, *, seed=0, asset_cache=None):
     # Shift the original room's task island away from the stand-alone cabinet.
     # Room generation keeps NVIDIA assets as references, as in render_lab.py.
     room = ensure_lab_room((1.40, 0., layout.origin[2]))
+    started = time.monotonic()
+    print(f"[startup] Composing NVIDIA teaching-lab references from {room.name}", flush=True)
     _reference(stage, "/World/TeachingLab", room, (0,0,0))
+    print(f"[startup] Teaching-lab USD references composed in {time.monotonic()-started:.1f}s", flush=True)
     anchor = UsdGeom.Xform.Define(stage,ROOT)
     anchor.AddTranslateOp().Set(Gf.Vec3d(*layout.origin))
     path = _reference(stage, ROOT+"/Cabinet", cabinet, (0,0,0))

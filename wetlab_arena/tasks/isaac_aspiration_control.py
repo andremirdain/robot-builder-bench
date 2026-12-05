@@ -25,6 +25,33 @@ FINGER_DEPTH = .1034  # panda_hand origin to finger-pad midpoint
 HOME_Q = np.array([0., -.53, 0., -2.25, 0., 1.74, .7854])
 
 
+def check_kit_runtime():
+    """Fail before loading room assets if this Kit lacks the task's required APIs."""
+    from importlib import metadata
+    from isaacsim.core.experimental.prims import Articulation, RigidPrim
+    from isaacsim.core.experimental.utils import stage as stage_utils
+    from isaacsim.core.version import get_version
+    from isaacsim.storage.native import get_assets_root_path
+    from omni.physx import get_physx_simulation_interface
+    import omni.replicator.core as rep
+
+    version = get_version()[0]
+    if not version:
+        try:
+            version = metadata.version('isaacsim')
+        except metadata.PackageNotFoundError:
+            version = 'unknown'
+    required = [stage_utils.add_reference_to_stage, get_assets_root_path,
+                get_physx_simulation_interface, rep.create.render_product,
+                rep.AnnotatorRegistry.get_annotator, RigidPrim.get_world_poses,
+                Articulation.get_jacobian_matrices, Articulation.get_dof_positions,
+                Articulation.get_dof_limits, Articulation.set_dof_positions,
+                Articulation.set_dof_position_targets, Articulation.set_dof_gains]
+    if not all(callable(api) for api in required):
+        raise RuntimeError('An Isaac Sim robot, PhysX, or RGB camera API is unavailable')
+    print(f'[startup] Isaac Sim {version} robot, PhysX, and camera APIs are importable', flush=True)
+
+
 def _rotation(quat_wxyz):
     return Rotation.from_quat(np.asarray(quat_wxyz)[[1, 2, 3, 0]])
 
@@ -59,14 +86,14 @@ class _Franka:
     """Damped least-squares Cartesian servo over the measured PhysX Jacobian."""
 
     def __init__(self, stage, path, position, yaw, asset):
-        from isaacsim.core.experimental.utils.stage import add_reference_to_stage
+        from isaacsim.core.experimental.utils import stage as stage_utils
         from pxr import Gf, UsdGeom
 
         # Put placement on a separate parent. The asset may already have an
         # orientation op or a variant-specific articulation-root transform.
         self.path = path + '/Panda'
         mount = UsdGeom.Xform.Define(stage, path)
-        add_reference_to_stage(asset, path=self.path)
+        stage_utils.add_reference_to_stage(asset, path=self.path)
         robot = stage.GetPrimAtPath(self.path)
         if 'Physics' in robot.GetVariantSets().GetNames():
             robot.GetVariantSet('Physics').SetVariantSelection('physx')
