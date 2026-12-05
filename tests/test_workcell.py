@@ -137,6 +137,35 @@ def test_the_brief_is_generated_from_the_rules():
     assert "scripted" not in text.lower(), "the brief must not point at the reference"
 
 
+def test_the_first_try_brief_offers_no_simulator():
+    from wetlab_bench.brief import brief
+
+    practice, first = brief(evaluations=25), brief(first_try=True)
+    assert "wetlab_bench eval" in practice and "wetlab_bench lint" not in practice
+    assert "wetlab_bench lint" in first and "wetlab_bench eval" not in first and "no practice" in first
+    cut = lambda text: text.split("## Trying it")[0].split("## First-try track")[0]  # noqa: E731
+    assert cut(practice) == cut(first), "both tracks are told the same things about the bench, the robots and the rules"
+
+
+@needs_robot
+def test_lint_checks_a_file_without_running_physics(tmp_path, capsys):
+    from pathlib import Path
+
+    from wetlab_bench.__main__ import main
+
+    assert main(["lint", "--policy", str(Path(__file__).parent.parent / "examples" / "open_and_close.py")]) == 0
+    assert "lint ok" in capsys.readouterr().out
+    for body, words in (
+        ("def act(obs):\n    return {'pour': {'pos': [0.0], 'quat': [1, 0, 0, 0]}}\n", "pour.pos must be 3"),
+        ("import os\n\ndef act(obs):\n    return None\n", "lint failed"),
+        ("def act(obs):\n    return obs['nothing']\n", "KeyError"),
+    ):
+        bad = tmp_path / "bad.py"
+        bad.write_text(body)
+        assert main(["lint", "--policy", str(bad)]) == 1
+        assert words in capsys.readouterr().out
+
+
 def test_a_policy_file_may_only_import_arithmetic(tmp_path):
     from wetlab_bench.policy import FilePolicy
 

@@ -7,6 +7,7 @@
     demo     film every variant and write the clips, stills, a reel and a results table
     brief    print the task as it is handed to whoever writes a policy
     eval     run a policy file and judge the plate it makes
+    lint     check that a policy file loads and returns a well-formed action (no physics)
 """
 
 from __future__ import annotations
@@ -141,7 +142,25 @@ def _demo(args) -> int:
 def _brief(args) -> int:
     from wetlab_bench.brief import brief
 
-    print(brief(evaluations=args.evaluations, robot=args.robot))
+    print(brief(evaluations=args.evaluations, robot=args.robot, first_try=args.first_try))
+    return 0
+
+
+def _lint(args) -> int:
+    """Load a policy, hand it the real info and first observation, and check what one act() returns. No physics."""
+    from wetlab_bench.policy import FilePolicy, _clean, describe
+    from wetlab_bench.workcell import Workcell
+
+    try:
+        policy = FilePolicy(args.policy)
+        cell = Workcell(seed=0, robot=args.robot)
+        obs = cell.start()
+        policy.reset(describe(cell))
+        action = _clean(policy.act(obs), cell.arms)
+    except Exception as problem:  # noqa: BLE001 - whatever the file does
+        print(f"lint failed: {type(problem).__name__}: {problem}")
+        return 1
+    print("lint ok: the file loads, reset(info) ran, and act(obs) returned " + ("None (the episode would end at once)" if action is None else f"a well-formed action for {sorted(action) or 'no arm'}"))
     return 0
 
 
@@ -224,6 +243,10 @@ def main(argv=None) -> int:
     demo.set_defaults(run=_demo)
     brief = commands.add_parser("brief")
     brief.add_argument("--evaluations", type=int, help="state a limit on development episodes in the brief")
+    brief.add_argument("--first-try", action="store_true", help="the brief for the track with no practice episodes")
+    lint = commands.add_parser("lint")
+    lint.add_argument("--policy", required=True)
+    lint.set_defaults(run=_lint)
     brief.set_defaults(run=_brief)
     evaluate = commands.add_parser("eval")
     evaluate.add_argument("--policy", required=True, help="a Python file with act(obs) and optionally reset(info)")
@@ -237,7 +260,7 @@ def main(argv=None) -> int:
     evaluate.set_defaults(run=_eval)
     from wetlab_bench.robots import BODIES
 
-    for command in (run, check, demo, brief, evaluate):
+    for command in (run, check, demo, brief, evaluate, lint):
         command.add_argument("--robot", default="panda", choices=sorted(BODIES), help="which arm body both arms are")
     args = parser.parse_args(argv)
     return args.run(args)

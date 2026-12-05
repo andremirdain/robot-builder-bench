@@ -7,11 +7,13 @@ rules are, what a policy reads and returns, and how it is judged. It does not sa
 
 from __future__ import annotations
 
+import math
+
 from wetlab_bench.rules import RULES, RuleSpec
 from wetlab_bench.workcell import CONTROL_DT, CellLayout
 
 
-def brief(layout: CellLayout | None = None, rules: RuleSpec | None = None, evaluations: int | None = None, robot: str = "panda") -> str:
+def brief(layout: CellLayout | None = None, rules: RuleSpec | None = None, evaluations: int | None = None, robot: str = "panda", first_try: bool = False) -> str:
     from wetlab_arena.spec import WetlabSpec
     from wetlab_bench import labware, robots
     from wetlab_bench.policy import HELD_OUT_SEEDS, STAND_S, TIME_LIMIT_S
@@ -26,6 +28,37 @@ def brief(layout: CellLayout | None = None, rules: RuleSpec | None = None, evalu
     mm = lambda metres: f"{metres * 1000:.1f} mm"  # noqa: E731
     rule_lines = "\n".join(f"{index}. `{rule}` ({'watched all through' if when == 'during' else 'judged on the finished plate'}): {texts[rule]}" for index, (rule, when, _) in enumerate(RULES, 1))
     budget = "" if evaluations is None else f"\nYou may run at most **{evaluations} episodes** while developing (each `eval` of one seed is one episode; the command counts them and refuses more).\n"
+    lamp_gap = math.hypot(layout.dish_xy[0] - layout.flame_xy[0], layout.dish_xy[1] - layout.flame_xy[1]) - labware.LAMP_RADIUS_M - dish.lid_outer_radius_m
+    if first_try:
+        trying = """## First-try track: no practice
+
+You cannot run the simulator. You write the file once and it is scored. A real bench gives no
+practice plates either: the first pour counts.
+
+```bash
+python -m wetlab_bench lint --policy policy.py
+```
+
+`lint` loads your file, calls `reset(info)` with the real `info`, calls `act(obs)` once with the
+real first observation, and checks the shape of what comes back. It runs no physics and tells you
+nothing about whether the plan works. Use it as often as you like. Anything your policy prints
+appears on the console."""
+    else:
+        trying = f"""## Trying it
+
+```bash
+python -m wetlab_bench eval --policy policy.py --seed 0
+python -m wetlab_bench eval --policy policy.py --seed 0 --trace trace.json --stills stills/
+```
+
+`eval` prints every rule with pass or fail, when it broke and why, and the measured numbers.
+`--trace` writes a JSON list with one entry five times a second: `t`, `arms` (tool poses and
+finger opening), `objects` (positions and `up` vectors), `liquid`, `lid_seated`, `pressing_n`
+(which things press on which and how hard, by name), `dish_open_s` and `broken_so_far`.
+`--stills` writes a picture of the bench every second. Anything your policy prints appears on the
+console. An exception in your code, a malformed action or unstable physics ends the episode and is
+reported.
+{budget}"""
     return f"""# Pour one agar plate with two robot arms
 
 You write the controller for two robot arms at a lab bench. The job is one step of a real
@@ -49,7 +82,9 @@ varies by 3%, differently for every seed. Read the actual poses from the observa
 
 Agar leaves the flask when it is tipped far enough, from the lowest point of its rim, and falls as
 a stream. What lands inside the dish's inner radius is in the dish; the rest is spilled. Agar in
-the dish spreads over the floor by itself over a few seconds.
+the dish spreads over the floor by itself over a few seconds; nobody swirls the dish, and in this
+liquid model about 21 mL or more is needed for the agar to reach the whole floor (20 mL covers
+about 96%). The gap between the rim of the seated lid and the lamp is about {lamp_gap * 1000:.0f} mm.
 
 ## The robots
 
@@ -68,12 +103,17 @@ tool's y axis**. `grip` is the distance of each finger from the centre line, 0 (
 with the grip force. `info["arms"][name]["grip_at_contact_m"]` is the `grip` at which the tips just
 touch the thing that arm is made to hold.
 
+The hand is solid and collides with whatever it meets. With its fingertips it is roughly a box
+21 cm wide along the tool's y axis, 6.5 cm thick along the tool's x axis, reaching from 16 cm
+behind the tool point to 1 cm beyond it along the tool's z axis; the wrist and forearm continue
+behind it.
+
 At the start of every episode:
 
-* `pour`: hand horizontal, tool z along +Y, fingers closing along X, open, with the tool point level
-  with the flask's neck and 10 cm to the right (-Y) of the flask's axis.
-* `lid`: hand pointing straight down, fingers closing along Y, open, tool point 12 cm above the
-  centre of the dish.
+* `pour`: hand horizontal, tool z along +Y, fingers closing along X, open (`grip` 0.035), with the
+  tool point level with the flask's neck and 10 cm to the right (-Y) of the flask's axis.
+* `lid`: hand pointing straight down, fingers closing along Y, open (`grip` 0.04), tool point 12 cm
+  above the centre of the dish.
 
 ## Rules
 
@@ -127,19 +167,8 @@ little the other way. Return `None` (or `{{"done": True}}`) when you have
 finished. The episode also ends after {TIME_LIMIT_S:g} simulated seconds. The plate then stands for {STAND_S:g} s
 with the arms holding still, and is judged.
 
-## Trying it
+{trying}
 
-```bash
-python -m wetlab_bench eval --policy policy.py --seed 0
-python -m wetlab_bench eval --policy policy.py --seed 0 --trace trace.json --stills stills/
-```
-
-`eval` prints every rule with pass or fail, when it broke and why, and the measured numbers.
-`--trace` writes what happened five times a second: tool poses, object poses, liquid, which things
-are pressing on which and how hard, and the rules broken so far. `--stills` writes a picture of the
-bench every second. An exception in your code, a malformed action or unstable physics ends the
-episode and is reported.
-{budget}
 ## How it is scored
 
 Your final file is run on seeds you have not seen ({len(HELD_OUT_SEEDS)} of them). The score is the
