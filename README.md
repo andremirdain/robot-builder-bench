@@ -1,5 +1,20 @@
 # wetlab-bench: can a model run a robot through real lab work without breaking sterile technique?
 
+> **This is the `eval` branch: the evaluation bench.** Same task, same 14 rules and the same scores
+> as [`main`](../../tree/main), but every camera sees the lab room around the bench by default (the
+> teaching lab path-traced in Isaac Sim, as a far backdrop). Write and train controllers on `main`;
+> score them here. The only differences from `main` are the default backdrop and this note.
+>
+> ```bash
+> git checkout eval && pip install -e ".[bench]" && python -m wetlab_bench fetch
+> python -m wetlab_bench eval --policy submissions/practice/fable/policy.py --held-out   # ten unseen seeds, lab backdrop
+> python scripts/film_cameras.py --out cameras.mp4                                        # what the policy's cameras see
+> python -m wetlab_bench eval --policy FILE --held-out --backdrop plain                   # main's look, for comparison
+> ```
+>
+> What it is not: the backdrop is a picture, so nothing in the room can be touched and it does not
+> shift as a camera moves. See [training bench and evaluation bench](#training-bench-and-evaluation-bench).
+
 A robotics benchmark built around one step of a real microbiology protocol: **pouring an agar
 plate**. Two stock robot arms stand at a lab bench with a Petri dish, a flask of molten agar and a
 flame. A policy has to lift the lid, pour about 20 mL, and close the plate again, and it is judged

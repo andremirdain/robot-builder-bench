@@ -36,7 +36,7 @@ SETTLE_S = 0.5
 # six path-traced pictures of the lab room (made in Isaac Sim from NVIDIA's SimReady assets), seen
 # from the task bench, as the far background. Pictures only: nothing that is simulated differs.
 BACKDROPS = {"plain": None, "lab": Path(__file__).resolve().parent / "backdrops" / "lab"}
-DEFAULT_BACKDROP = "plain"
+DEFAULT_BACKDROP = "lab"  # the eval branch: the lab room around the bench; main has "plain"
 JOINT_SPEED_RAD_S = np.array(BODIES["panda"].speed_rad_s)  # the Panda's published limits; each arm carries its own in ``Arm.speed``
 
 
