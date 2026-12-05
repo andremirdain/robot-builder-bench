@@ -12,7 +12,8 @@
     header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 24px; border-bottom: 1px solid #39453f; padding-bottom: 18px; }
     header strong { font-size: 1rem; }
     header span, footer, .duration { color: #b2c2ba; }
-    h1 { margin: 30px 0 22px; font-size: clamp(2rem, 4vw, 3.75rem); font-weight: 600; letter-spacing: -.05em; line-height: 1.08; }
+    h1 { max-width: 26ch; margin: 30px 0 12px; font-size: clamp(2rem, 4vw, 3.75rem); font-weight: 600; letter-spacing: -.05em; line-height: 1.08; text-wrap: balance; }
+    .intro { max-width: 76ch; margin: 0 0 24px; font-size: clamp(1rem, 1.4vw, 1.125rem); }
     .layout { display: grid; grid-template-columns: minmax(0, 2.6fr) minmax(218px, 1fr); gap: clamp(20px, 3vw, 48px); }
     video { display: block; width: 100%; aspect-ratio: 16/9; background: #040806; border: 1px solid #39453f; border-radius: 6px; }
     h2 { margin: 16px 0 3px; font-size: 1.35rem; line-height: 1.4; }
@@ -26,15 +27,19 @@
     nav a:hover { background: #1c2923; }
     nav a[aria-current] { background: #23382d; border-left-color: #a9e6c9; }
     .duration { font-size: .83rem; font-variant-numeric: tabular-nums; }
+    .writeup { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(20px, 4vw, 64px); margin-top: 32px; padding-top: 22px; border-top: 1px solid #39453f; }
+    .writeup h2 { margin: 0 0 8px; }
+    .writeup p { max-width: 64ch; }
     footer { margin-top: 30px; padding-top: 14px; border-top: 1px solid #39453f; line-height: 1.5; font-size: .9rem; }
     footer a { white-space: nowrap; }
-    @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } h1 { margin-top: 22px; } nav a { min-height: 44px; } }
+    @media (max-width: 760px) { .layout, .writeup { grid-template-columns: 1fr; } h1 { margin-top: 22px; } nav a { min-height: 44px; } }
   </style>
 </head>
 <body>
   <main>
     <header><strong>Robot Builder Bench</strong><span>Isaac Sim 6.2 · Wet lab</span></header>
-    <h1>Glass pipette aspiration</h1>
+    <h1>Can a robot empty a culture dish without scraping it?</h1>
+    <p class="intro">When a scientist removes media from a dish of adherent mammalian cells, the sample they need to keep is attached to the bottom. A glass pipette dragged across that surface can dislodge cells even if every drop of media reaches the waste flask. In this simulation, the right arm sets the lid aside and picks up the pipette. The left arm tilts the dish so the pink media pools at the rim, where the pipette draws it into a waste flask.</p>
     <div class="layout">
       <section aria-label="Video player">
         <video id="player" controls playsinline preload="metadata" poster="media/aspiration_demo_preview.jpg" aria-labelledby="clip-title" src="media/aspiration_demo.mp4"></video>
@@ -59,6 +64,19 @@
           <a href="media/aspiration_tip_contact.mp4" data-key="lid" data-summary="At 0:15 the glass tip touches the parked lid while suction is off. The grader flags contact even though the robot later recovers all the media."><img src="media/aspiration_tip_contact_preview.jpg" alt="" width="58" height="34"><span>Tip touches lid</span><span class="duration">0:38</span></a>
         </section>
       </nav>
+    </div>
+    <div class="writeup">
+      <section aria-labelledby="technique-title">
+        <h2 id="technique-title">What an empty dish can hide</h2>
+        <p>All four scripted trials ended with an empty dish. Only one passed. The clean run and the scrape run both delivered <strong>13.69 mL</strong> of media to waste. Watch the scrape at <strong>0:20</strong>. The glass tip drags <strong>21.87 mm</strong> across the dish floor. In a third run, 9.94 mL spilled over the rim. In the fourth, the pipette touched the parked lid before aspiration.</p>
+        <a href="https://github.com/kadenpriebe/robot-builder-bench/tree/kaden/hackathon/results/aspiration">Inspect the scored trials</a>
+      </section>
+      <section aria-labelledby="eval-title">
+        <h2 id="eval-title">What this tests about AI in the lab</h2>
+        <p>A researcher who receives an empty dish still needs to know how the robot handled the sample. The simulator records tool contact and tracks media volume throughout each run. That lets the grader answer questions a final photo leaves open. Did the tip scrape the growth surface? How much media reached the waste flask?</p>
+        <p>These four runs check the grader against known actions. On our companion agar-pouring task, we tested code written by AI models. <strong>9 of 33</strong> first-try controllers passed all ten held-out trials.</p>
+        <a href="https://github.com/kadenpriebe/robot-builder-bench/blob/kaden/hackathon/results/models/RESULTS.md">See the agar-pouring model results</a>
+      </section>
     </div>
     <footer>From the original pouring benchmark · <a href="media/lab_cameras.mp4">Front, top and both wrist cameras</a> · <a href="https://github.com/kadenpriebe/robot-builder-bench/tree/kaden/hackathon">Project on GitHub</a></footer>
   </main>
