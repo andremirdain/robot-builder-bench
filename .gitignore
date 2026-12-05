@@ -1,0 +1,24 @@
+# local tooling and caches
+.claude/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+.venv/
+venv*/
+.DS_Store
+
+# generated on demand (python -m wetlab_arena.assets.lab_room); they reference NVIDIA assets by URL
+wetlab_arena/assets/usd/wet_lab_room_*.usda
+wetlab_arena/assets/usd/wet_lab_room_*.json
+
+# run outputs and scratch renders
+runs/
+*.blend
+*.blend1
+*.mp4
+
+# never commit credentials
+.env
+.env.*
+*.key

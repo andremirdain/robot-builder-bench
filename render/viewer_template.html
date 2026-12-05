@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agar plate pouring: scripted reference replay</title>
+<style>
+  :root {
+    --ink: #e9e4d8; --dim: #8d8a80; --faint: #55534d; --panel: rgba(17, 19, 22, 0.78); --line: rgba(233, 228, 216, 0.12);
+    --agar: #e8a33a; --drug: #e2607a; --ok: #7fd1a0; --bad: #e2607a; --glass: #9fd3e6;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0c0e10; color: var(--ink); font-family: var(--sans); overflow: hidden; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  .panel { position: fixed; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+           backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  #head { top: 16px; left: 16px; padding: 14px 16px 12px; max-width: 430px; }
+  #head h1 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); }
+  #stage { margin: 8px 0 6px; font-size: 21px; line-height: 1.25; font-weight: 500; text-wrap: balance; min-height: 53px; }
+  #note { font-size: 11.5px; line-height: 1.45; color: var(--dim); }
+  #side { top: 16px; right: 16px; width: 292px; padding: 12px 14px 10px; }
+  .cap { font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); margin: 2px 0 8px; }
+  .plate { display: grid; grid-template-columns: 30px 1fr 54px; gap: 8px; align-items: center; padding: 5px 0; border-top: 1px solid var(--line); }
+  .plate .id { font-family: var(--mono); font-size: 11.5px; color: var(--dim); }
+  .plate.valid .id { color: var(--ok); }
+  .bar { position: relative; height: 12px; border-radius: 3px; background: rgba(233, 228, 216, 0.07); overflow: hidden; }
+  .bar .win { position: absolute; top: 0; bottom: 0; background: rgba(233, 228, 216, 0.10); }
+  .bar .fill { position: absolute; top: 0; bottom: 0; left: 0; background: var(--agar); border-radius: 3px 0 0 3px; }
+  .plate.drug .fill { background: var(--drug); }
+  .bar .cov { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--ink); opacity: 0.75; }
+  .plate .num { font-family: var(--mono); font-size: 11.5px; text-align: right; font-variant-numeric: tabular-nums; }
+  .plate .lid { grid-column: 2 / 4; font-size: 10.5px; color: var(--faint); margin-top: -3px; font-family: var(--mono); }
+  .plate .lid b { font-weight: 500; color: var(--dim); }
+  .kv { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font-size: 12px; padding-top: 9px; border-top: 1px solid var(--line); margin-top: 4px; }
+  .kv span:nth-child(odd) { color: var(--dim); }
+  .kv span:nth-child(even) { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
+  #foot { left: 16px; right: 16px; bottom: 16px; padding: 10px 14px 12px; }
+  #row { display: flex; align-items: center; gap: 12px; }
+  button { font: inherit; color: var(--ink); background: rgba(233, 228, 216, 0.08); border: 1px solid var(--line); border-radius: 7px;
+           height: 30px; min-width: 38px; padding: 0 10px; cursor: pointer; font-family: var(--mono); font-size: 12px; }
+  button:hover { background: rgba(233, 228, 216, 0.16); }
+  button:focus-visible, #track:focus-visible { outline: 2px solid var(--agar); outline-offset: 2px; }
+  #clock { font-family: var(--mono); font-size: 12px; color: var(--dim); min-width: 108px; font-variant-numeric: tabular-nums; }
+  #score { font-family: var(--mono); font-size: 12px; margin-left: auto; font-variant-numeric: tabular-nums; }
+  #score b { color: var(--agar); font-weight: 500; }
+  #track { position: relative; height: 46px; margin-top: 8px; cursor: pointer; touch-action: none; }
+  #track canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+  #tip { position: fixed; pointer-events: none; font-size: 11px; font-family: var(--mono); background: #000; border: 1px solid var(--line);
+         padding: 3px 7px; border-radius: 5px; opacity: 0; transition: opacity 0.12s; white-space: nowrap; }
+  @media (max-width: 860px) { #side { display: none; } #head { max-width: calc(100% - 32px); } }
+  @media (prefers-reduced-motion: reduce) { #tip { transition: none; } }
+</style>
+</head>
+<body>
+<canvas id="gl" aria-label="3D replay of the scripted agar plate pouring protocol"></canvas>
+
+<div id="head" class="panel">
+  <h1>Agar plate pouring · scripted reference</h1>
+  <div id="stage">&nbsp;</div>
+  <div id="note">Replay of the benchmark's liquid model driven by scripted labware paths. No robot, and not an Isaac Sim render. Drag to orbit, scroll to zoom.</div>
+</div>
+
+<div id="side" class="panel">
+  <div class="cap">Plates · mL poured</div>
+  <div id="plates"></div>
+  <div class="kv">
+    <span>Flask volume</span><span id="fv"></span>
+    <span>Agar temperature</span><span id="ft"></span>
+    <span>Antibiotic in flask</span><span id="fa"></span>
+    <span>Spilled</span><span id="sp"></span>
+    <span>Valid plates</span><span id="vp"></span>
+  </div>
+</div>
+
+<div id="foot" class="panel">
+  <div id="row">
+    <button id="play" aria-label="Play or pause">❚❚</button>
+    <button id="speed" aria-label="Playback speed">1×</button>
+    <span id="clock"></span>
+    <span id="score"></span>
+  </div>
+  <div id="track" tabindex="0" role="slider" aria-label="Timeline"><canvas id="tl"></canvas></div>
+</div>
+<div id="tip"></div>
+
+<script>
+"use strict";
+const DATA = /*__REPLAY_DATA__*/null;
+
+// ---------- small linear algebra ---------------------------------------------------------------
+const M = {
+  ident: () => [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1],
+  mul(a, b) { const o = new Array(16);
+    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++)
+      o[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+    return o; },
+  persp(fovy, aspect, n, f) { const t = 1 / Math.tan(fovy / 2);
+    return [t/aspect,0,0,0, 0,t,0,0, 0,0,(f+n)/(n-f),-1, 0,0,2*f*n/(n-f),0]; },
+  look(e, c, up) {
+    const z = norm(sub(e, c)), x = norm(cross(up, z)), y = cross(z, x);
+    return [x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -dot(x,e),-dot(y,e),-dot(z,e),1]; },
+  pose(p, q, s) { // translation p, quaternion q = (x, y, z, w), scale s = [sx, sy, sz]
+    const [x,y,z,w] = q, sx = s ? s[0] : 1, sy = s ? s[1] : 1, sz = s ? s[2] : 1;
+    return [(1-2*(y*y+z*z))*sx, 2*(x*y+z*w)*sx, 2*(x*z-y*w)*sx, 0,
+            2*(x*y-z*w)*sy, (1-2*(x*x+z*z))*sy, 2*(y*z+x*w)*sy, 0,
+            2*(x*z+y*w)*sz, 2*(y*z-x*w)*sz, (1-2*(x*x+y*y))*sz, 0, p[0], p[1], p[2], 1]; },
+};
+const sub = (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]];
+const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0]/l, a[1]/l, a[2]/l]; };
+const lerp = (a, b, t) => a + (b - a) * t;
+const lerp3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+function nlerp(a, b, t) {
+  const s = (a[0]*b[0] + a[1]*b[1] + a[2]*b[2] + a[3]*b[3]) < 0 ? -1 : 1;
+  const q = [0, 1, 2, 3].map(i => lerp(a[i], s * b[i], t)), l = Math.hypot(...q) || 1;
+  return q.map(v => v / l);
+}
+const Q0 = [0, 0, 0, 1];
+
+// ---------- WebGL setup ------------------------------------------------------------------------
+const canvas = document.getElementById("gl");
+const gl = canvas.getContext("webgl", { antialias: true, alpha: false, premultipliedAlpha: false });
+const VS = `
+attribute vec3 aPos; attribute vec3 aNor;
+uniform mat4 uModel, uView, uProj;
+varying vec3 vWorld, vNor;
+void main() { vec4 w = uModel * vec4(aPos, 1.0); vWorld = w.xyz; vNor = mat3(uModel) * aNor; gl_Position = uProj * uView * w; }`;
+const FS = `
+precision highp float;
+uniform vec3 uColor, uEye, uCapColor; uniform float uAlpha, uClipZ, uGlass, uEmit, uCap;
+varying vec3 vWorld, vNor;
+void main() {
+  if (vWorld.z > uClipZ) discard;
+  vec3 v = normalize(uEye - vWorld);
+  vec3 n = normalize(vNor);
+  if (!gl_FrontFacing) {
+    if (uCap > 0.5) { gl_FragColor = vec4(uCapColor, 1.0); return; }  // back faces seen through the cut: the liquid surface
+    n = -n;
+  }
+  vec3 key = normalize(vec3(-0.35, -0.55, 0.78)), fillDir = normalize(vec3(0.6, 0.5, 0.35));
+  float d = max(dot(n, key), 0.0), f = max(dot(n, fillDir), 0.0);
+  float hemi = 0.5 + 0.5 * n.z;
+  vec3 h = normalize(key + v);
+  float spec = pow(max(dot(n, h), 0.0), 70.0);
+  float fres = pow(1.0 - abs(dot(n, v)), 2.2);
+  vec3 lit = uColor * (0.20 + 0.22 * hemi + 0.62 * d + 0.16 * f);
+  vec3 col = mix(lit, uColor, uEmit) + spec * (0.25 + 0.75 * uGlass);
+  float a = uAlpha;
+  if (uGlass > 0.5) { col = mix(uColor * 0.55, vec3(0.92, 0.97, 1.0), fres) + spec; a = clamp(uAlpha + 0.62 * fres + spec, 0.0, 0.95); }
+  gl_FragColor = vec4(col, a);
+}`;
+function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+gl.useProgram(prog);
+const U = {}; for (const n of ["uModel","uView","uProj","uColor","uEye","uCapColor","uAlpha","uClipZ","uGlass","uEmit","uCap"]) U[n] = gl.getUniformLocation(prog, n);
+const A = { pos: gl.getAttribLocation(prog, "aPos"), nor: gl.getAttribLocation(prog, "aNor") };
+
+function mesh(pos, nor, idx, dynamic) {
+  const m = { vp: gl.createBuffer(), vn: gl.createBuffer(), ib: gl.createBuffer(), n: idx.length };
+  gl.bindBuffer(gl.ARRAY_BUFFER, m.vp); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), dynamic ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, m.vn); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(nor), dynamic ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), dynamic ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+  return m;
+}
+// Surface of revolution about +z from a profile of [r, z] knots. Each band gets its own normals (crisp edges).
+function lathe(profile, seg) {
+  const pos = [], nor = [], idx = [];
+  for (let k = 0; k + 1 < profile.length; k++) {
+    const [r0, z0] = profile[k], [r1, z1] = profile[k + 1];
+    const dr = r1 - r0, dz = z1 - z0, l = Math.hypot(dr, dz) || 1, nr = dz / l, nz = -dr / l, base = pos.length / 3;
+    for (let i = 0; i <= seg; i++) {
+      const a = 2 * Math.PI * i / seg, c = Math.cos(a), s = Math.sin(a);
+      pos.push(r0 * c, r0 * s, z0, r1 * c, r1 * s, z1); nor.push(nr * c, nr * s, nz, nr * c, nr * s, nz);
+    }
+    for (let i = 0; i < seg; i++) { const a = base + 2 * i; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  }
+  return mesh(pos, nor, idx);
+}
+function box(x0, x1, y0, y1, z0, z1) {
+  const P = [[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]];
+  const F = [[4,5,6,7,[0,0,1]],[3,2,1,0,[0,0,-1]],[0,1,5,4,[0,-1,0]],[2,3,7,6,[0,1,0]],[1,2,6,5,[1,0,0]],[3,0,4,7,[-1,0,0]]];
+  const pos = [], nor = [], idx = [];
+  F.forEach(([a, b, c, d, n], i) => { for (const v of [a, b, c, d]) { pos.push(...P[v]); nor.push(...n); } idx.push(4*i, 4*i+1, 4*i+2, 4*i, 4*i+2, 4*i+3); });
+  return mesh(pos, nor, idx);
+}
+
+function draw(m, model, color, o) {
+  o = o || {};
+  gl.uniformMatrix4fv(U.uModel, false, new Float32Array(model));
+  gl.uniform3fv(U.uColor, color); gl.uniform1f(U.uAlpha, o.alpha === undefined ? 1 : o.alpha);
+  gl.uniform1f(U.uClipZ, o.clipZ === undefined ? 1e9 : o.clipZ); gl.uniform1f(U.uGlass, o.glass ? 1 : 0);
+  gl.uniform1f(U.uEmit, o.emit || 0); gl.uniform1f(U.uCap, o.cap ? 1 : 0); gl.uniform3fv(U.uCapColor, o.cap || [0, 0, 0]);
+  gl.bindBuffer(gl.ARRAY_BUFFER, m.vp); gl.enableVertexAttribArray(A.pos); gl.vertexAttribPointer(A.pos, 3, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, m.vn); gl.enableVertexAttribArray(A.nor); gl.vertexAttribPointer(A.nor, 3, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ib); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0);
+}
+
+// ---------- scene geometry from the specification ----------------------------------------------
+const G = DATA.geometry, D = G.dish, N = DATA.stackOf.length, FR = DATA.frames, DT = DATA.dt;
+const zr = (profile) => profile.map(([z, r]) => [r, z]);   // the export gives [z, r] knots
+const closed = (profile) => [[0, profile[0][1]], ...profile, [0, profile[profile.length - 1][1]]];
+const MESH = {
+  bench: box(0, G.bench[0], -G.bench[1] / 2, G.bench[1] / 2, -G.bench[2], 0),
+  floor: box(-3, 4, -4, 4, -0.92, -0.9),
+  base: lathe([[0, 0], [D.baseOuterR, 0], [D.baseOuterR, D.baseH], [D.innerR, D.baseH], [D.innerR, D.floor], [0, D.floor]], 56),
+  lid: lathe([[D.lidInnerR, 0], [D.lidOuterR, 0], [D.lidOuterR, D.lidH], [0, D.lidH], [0, D.lidH - D.lidTop], [D.lidInnerR, D.lidH - D.lidTop], [D.lidInnerR, 0]], 56),
+  disc: lathe([[0, 0], [1, 0], [1, 1], [0, 1]], 56),
+  flask: lathe(zr(G.flask.outer), 56),
+  flaskLiquid: lathe(closed(zr(G.flask.inner)), 56),
+  vial: lathe(zr(G.vial.outer), 40),
+  vialLiquid: lathe(closed(zr(G.vial.inner)), 40),
+  lamp: lathe([[0, 0], [0.035, 0], [0.035, 0.052], [0.012, 0.060], [0.004, 0.062], [0, 0.062]], 40),
+  flame: lathe([[0, 0.062], [0.007, 0.070], [0.004, 0.085], [0, 0.100]], 20),
+  stream: mesh(new Array(3 * 4 * 40).fill(0), new Array(3 * 4 * 40).fill(0), new Array(6 * 40).fill(0), true),
+};
+const COL = {
+  bench: [0.20, 0.22, 0.24], floor: [0.05, 0.055, 0.06], glass: [0.62, 0.83, 0.90], ps: [0.80, 0.88, 0.92],
+  agar: [0.91, 0.64, 0.23], agarTop: [0.98, 0.78, 0.36], drug: [0.89, 0.38, 0.48], drugTop: [0.97, 0.56, 0.62],
+  vial: [0.36, 0.62, 0.95], vialTop: [0.55, 0.76, 1.0], steel: [0.55, 0.57, 0.60], flame: [1.0, 0.72, 0.25], shadow: [0, 0, 0],
+};
+const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+
+// ---------- camera -----------------------------------------------------------------------------
+const cam = { target: [0.33, 0.0, 0.02], dist: 0.98, yaw: -1.32, pitch: 0.46 };
+function eye() { const c = Math.cos(cam.pitch);
+  return [cam.target[0] + cam.dist * c * Math.cos(cam.yaw), cam.target[1] + cam.dist * c * Math.sin(cam.yaw), cam.target[2] + cam.dist * Math.sin(cam.pitch)]; }
+let drag = null;
+canvas.addEventListener("pointerdown", e => { drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener("pointermove", e => { if (!drag) return;
+  cam.yaw -= (e.clientX - drag[0]) * 0.006; cam.pitch = Math.min(1.45, Math.max(0.04, cam.pitch + (e.clientY - drag[1]) * 0.005)); drag = [e.clientX, e.clientY]; });
+canvas.addEventListener("pointerup", () => { drag = null; });
+canvas.addEventListener("wheel", e => { e.preventDefault(); cam.dist = Math.min(2.2, Math.max(0.3, cam.dist * Math.exp(e.deltaY * 0.0012))); }, { passive: false });
+
+// ---------- playback state ---------------------------------------------------------------------
+const END = (FR.length - 1) * DT;
+const state = { t: 0, playing: true, speed: 1, hold: 0 };
+function sample(t) {
+  const x = Math.min(Math.max(t / DT, 0), FR.length - 1), i = Math.floor(x), j = Math.min(i + 1, FR.length - 1), f = x - i;
+  const a = FR[i], b = FR[j], p3 = (arr, k) => [arr[3 * k], arr[3 * k + 1], arr[3 * k + 2]], q4 = (arr, k) => arr.slice(4 * k, 4 * k + 4);
+  const s = { i: f < 0.5 ? i : j, fr: f < 0.5 ? a : b, base: [], baseq: [], lid: [] };
+  s.flaskP = lerp3(a.flask, b.flask, f); s.flaskQ = nlerp(a.flask.slice(3), b.flask.slice(3), f);
+  s.vialP = lerp3(a.vial, b.vial, f); s.vialQ = nlerp(a.vial.slice(3), b.vial.slice(3), f);
+  for (let k = 0; k < N; k++) { s.base.push(lerp3(p3(a.base, k), p3(b.base, k), f)); s.baseq.push(nlerp(q4(a.baseq, k), q4(b.baseq, k), f)); s.lid.push(lerp3(p3(a.lid, k), p3(b.lid, k), f)); }
+  s.flaskLevel = lerp(a.flaskLevel, b.flaskLevel, f); s.vialLevel = lerp(a.vialLevel, b.vialLevel, f);
+  s.vol = a.vol.map((v, k) => lerp(v, b.vol[k], f)); s.cov = a.cov.map((v, k) => lerp(v, b.cov[k], f));
+  return s;
+}
+
+// ---------- drawing ----------------------------------------------------------------------------
+function ribbon(points, radius, eyePos) {   // a camera-facing strip along a polyline of [x, y, z, ...]
+  const n = points.length / 3; if (n < 2) return 0;
+  const pos = [], nor = [], idx = [];
+  for (let k = 0; k < n; k++) {
+    const p = [points[3*k], points[3*k+1], points[3*k+2]];
+    const q = k + 1 < n ? [points[3*k+3], points[3*k+4], points[3*k+5]] : [2*p[0]-points[3*k-3], 2*p[1]-points[3*k-2], 2*p[2]-points[3*k-1]];
+    const v = norm(sub(eyePos, p)), side = norm(cross(sub(q, p), v)), w = radius * (0.85 + 0.3 * k / n);
+    pos.push(p[0] - side[0]*w, p[1] - side[1]*w, p[2] - side[2]*w, p[0] + side[0]*w, p[1] + side[1]*w, p[2] + side[2]*w);
+    nor.push(...v, ...v);
+    if (k + 1 < n) idx.push(2*k, 2*k+1, 2*k+2, 2*k+1, 2*k+3, 2*k+2);
+  }
+  const m = MESH.stream;
+  gl.bindBuffer(gl.ARRAY_BUFFER, m.vp); gl.bufferSubData(gl.ARRAY_BUFFER, 0, new Float32Array(pos));
+  gl.bindBuffer(gl.ARRAY_BUFFER, m.vn); gl.bufferSubData(gl.ARRAY_BUFFER, 0, new Float32Array(nor));
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ib); gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, new Uint16Array(idx));
+  m.n = idx.length; return m.n;
+}
+
+function render(now) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  gl.viewport(0, 0, w, h); gl.clearColor(0.047, 0.055, 0.063, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.depthMask(true);
+  const e = eye(), s = sample(state.t), fr = s.fr;
+  gl.uniformMatrix4fv(U.uProj, false, new Float32Array(M.persp(0.62, w / h, 0.02, 20)));
+  gl.uniformMatrix4fv(U.uView, false, new Float32Array(M.look(e, cam.target, [0, 0, 1])));
+  gl.uniform3fv(U.uEye, e);
+
+  // Opaque: room, bench, lamp, agar in the dishes, liquids in the vessels.
+  draw(MESH.floor, M.ident(), COL.floor);
+  draw(MESH.bench, M.ident(), COL.bench);
+  draw(MESH.lamp, M.pose([G.flame[0], G.flame[1], 0], Q0), COL.steel);
+  for (let k = 0; k < N; k++) {
+    if (s.vol[k] <= 0.02) continue;
+    const cov = Math.max(s.cov[k], 0.02), r = D.innerR * 0.995 * Math.sqrt(cov), depth = Math.max(s.vol[k] * 1e-6 / (Math.PI * D.innerR * D.innerR * cov), 2e-4);
+    const drugged = fr.conc[k] > 0.05;
+    draw(MESH.disc, M.mul(M.pose(s.base[k], s.baseq[k]), M.pose([0, 0, D.floor], Q0, [r, r, depth])), drugged ? COL.drug : COL.agar);
+  }
+  const tint = Math.min(1, fr.flaskConc * 30) * (0.35 + 0.65 * fr.mixed);
+  draw(MESH.flaskLiquid, M.pose(s.flaskP, s.flaskQ), mix3(COL.agar, COL.drug, tint), { clipZ: s.flaskLevel, cap: mix3(COL.agarTop, COL.drugTop, tint) });
+  if (fr.vialVol > 0.02) draw(MESH.vialLiquid, M.pose(s.vialP, s.vialQ), COL.vial, { clipZ: s.vialLevel, cap: COL.vialTop });
+  if (fr.stream.length && ribbon(fr.stream, Math.max(fr.streamR, 0.0016), e)) draw(MESH.stream, M.ident(), mix3(COL.agarTop, COL.drugTop, tint), { emit: 0.7 });
+  if (fr.vialStream.length && ribbon(fr.vialStream, 0.0012, e)) draw(MESH.stream, M.ident(), COL.vialTop, { emit: 0.7 });
+
+  // Blended: contact shadows, then glass and polystyrene from far to near, then the flame.
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+  const shadow = (p, r) => { const a = 0.34 * Math.max(0, 1 - p[2] / 0.16); if (a > 0.01 && p[0] > 0 && p[0] < G.bench[0])
+    draw(MESH.disc, M.pose([p[0], p[1], 0.0003], Q0, [r * (1 + 3 * p[2]), r * (1 + 3 * p[2]), 1e-5]), COL.shadow, { alpha: a, emit: 1 }); };
+  for (let k = 0; k < N; k++) { shadow(s.base[k], D.baseOuterR * 1.06); shadow(s.lid[k], D.lidOuterR * 1.06); }
+  shadow(s.flaskP, G.flask.outer[0][1] * 1.05); shadow(s.vialP, G.vial.outer[0][1] * 1.05); shadow([G.flame[0], G.flame[1], 0], 0.04);
+  const items = [];
+  for (let k = 0; k < N; k++) {
+    items.push({ m: MESH.base, model: M.pose(s.base[k], s.baseq[k]), c: COL.ps, a: 0.10, p: s.base[k] });
+    items.push({ m: MESH.lid, model: M.pose(s.lid[k], Q0), c: COL.ps, a: 0.08, p: s.lid[k] });
+  }
+  items.push({ m: MESH.flask, model: M.pose(s.flaskP, s.flaskQ), c: COL.glass, a: 0.10, p: s.flaskP });
+  items.push({ m: MESH.vial, model: M.pose(s.vialP, s.vialQ), c: COL.glass, a: 0.12, p: s.vialP });
+  items.sort((a, b) => Math.hypot(...sub(b.p, e)) - Math.hypot(...sub(a.p, e)));
+  gl.enable(gl.CULL_FACE);
+  for (const it of items) { gl.cullFace(gl.FRONT); draw(it.m, it.model, it.c, { alpha: it.a * 0.6, glass: true }); gl.cullFace(gl.BACK); draw(it.m, it.model, it.c, { alpha: it.a, glass: true }); }
+  gl.disable(gl.CULL_FACE); gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+  const flick = 1 + 0.07 * Math.sin(now * 0.021) + 0.05 * Math.sin(now * 0.037);
+  draw(MESH.flame, M.mul(M.pose([G.flame[0], G.flame[1], 0.062 * (1 - flick)], Q0), M.pose([0, 0, 0], Q0, [1, 1, flick])), COL.flame, { alpha: 0.85, emit: 1 });
+  draw(MESH.flame, M.mul(M.pose([G.flame[0], G.flame[1], 0.062 * (1 - 0.7 * flick) - 0.0], Q0), M.pose([0, 0, 0.0186], Q0, [0.55, 0.55, 0.7 * flick])), [0.55, 0.75, 1.0], { alpha: 0.5, emit: 1 });
+  gl.depthMask(true);
+}
+
+// ---------- side panel and timeline ------------------------------------------------------------
+const P = DATA.protocol, plain = P.plain, LABEL = DATA.stackOf.map((st, k) => (st === 0 ? "P" : "A") + (DATA.stackOf.slice(0, k).filter(v => v === st).length + 1));
+const platesEl = document.getElementById("plates"), BARMAX = Math.max(P.fillWindowMl[1] * 1.12, 28);
+platesEl.innerHTML = LABEL.map((l, k) => `<div class="plate ${DATA.stackOf[k] ? "drug" : ""}" id="pl${k}"><span class="id">${l}</span>
+  <div class="bar"><div class="win" style="left:${100 * P.fillWindowMl[0] / BARMAX}%;width:${100 * (P.fillWindowMl[1] - P.fillWindowMl[0]) / BARMAX}%"></div><div class="fill"></div><div class="cov"></div></div>
+  <span class="num"></span><span class="lid"></span></div>`).join("");
+const $ = id => document.getElementById(id), rows = LABEL.map((_, k) => $("pl" + k));
+const NAMES = { plain_plates: "plain plate valid", additive_mixed_in: "antibiotic mixed in", additive_plates: "antibiotic plate valid", bench_finished: "bench left finished", pour: "pour" };
+const AR = DATA.arena, events = AR ? AR.events.filter(ev => ev.step >= 0 && ev.step < FR.length) : [];
+function validMask(fr) { // which plates currently count: the first `valid[0]` filled plain ones and `valid[1]` filled antibiotic ones
+  return LABEL.map((_, k) => fr.vol[k] >= P.fillWindowMl[0] && fr.vol[k] <= P.fillWindowMl[1] && fr.cov[k] >= 0.97 && fr.seated[k] === 1 && (DATA.stackOf[k] === 0 ? fr.conc[k] < 0.05 : fr.conc[k] > 0.5));
+}
+function hud() {
+  const s = sample(state.t), fr = s.fr, ok = validMask(fr);
+  $("stage").textContent = fr.stage;
+  rows.forEach((row, k) => {
+    row.querySelector(".fill").style.width = (100 * Math.min(fr.vol[k], BARMAX) / BARMAX) + "%";
+    row.querySelector(".cov").style.width = (100 * fr.cov[k] * Math.min(fr.vol[k], BARMAX) / BARMAX) + "%";
+    row.querySelector(".num").textContent = fr.vol[k].toFixed(1);
+    row.querySelector(".lid").innerHTML = fr.vol[k] > 0.02 ? `covers <b>${Math.round(100 * fr.cov[k])}%</b> · lid <b>${fr.seated[k] ? "on" : "off"}</b>${fr.exp[k] > 0.05 ? ` · open <b>${fr.exp[k].toFixed(1)} s</b>` : ""}` : `lid <b>${fr.seated[k] ? "on" : "off"}</b>`;
+    row.classList.toggle("valid", ok[k]);
+  });
+  $("fv").textContent = fr.flaskVol.toFixed(1) + " mL";
+  $("ft").textContent = fr.flaskTemp.toFixed(1) + " °C  (gels " + P.gelC + ")";
+  $("fa").textContent = fr.flaskConc > 0 ? (fr.mixed >= 0.99 ? "mixed" : "added, " + Math.round(100 * fr.mixed) + "% mixed") : "none";
+  $("sp").textContent = fr.spill.toFixed(2) + " mL";
+  $("vp").textContent = fr.valid[0] + " / " + P.plain + " plain · " + fr.valid[1] + " / " + P.additive + " antibiotic";
+  $("clock").textContent = fr.t.toFixed(1).padStart(5, " ") + " / " + FR[FR.length - 1].t.toFixed(1) + " s";
+  $("score").innerHTML = AR ? "Arena progress score <b>" + AR.score[s.i].toFixed(2) + "</b>" + (AR.successStep !== null && s.i >= AR.successStep ? " · success" : "") : "";
+}
+const tl = $("tl"), tctx = tl.getContext("2d");
+function timeline() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(tl.clientWidth * dpr), h = Math.round(tl.clientHeight * dpr);
+  if (tl.width !== w || tl.height !== h) { tl.width = w; tl.height = h; }
+  const X = t => 1 + (w - 2) * t / END, base = h - 9 * dpr, top = 5 * dpr;
+  tctx.clearRect(0, 0, w, h);
+  // Flow rate as a filled strip: where the pours happen.
+  tctx.fillStyle = "rgba(232,163,58,0.30)";
+  FR.forEach((f, i) => { if (f.flow > 0.05) tctx.fillRect(X(i * DT), base - Math.min(f.flow / 10, 1) * (base - top) * 0.55, Math.max(1, (w - 2) / FR.length + 0.5), Math.min(f.flow / 10, 1) * (base - top) * 0.55); });
+  if (AR) { tctx.strokeStyle = "#e9e4d8"; tctx.lineWidth = 1.5 * dpr; tctx.beginPath();
+    AR.score.forEach((v, i) => { const x = X(i * DT), y = base - v * (base - top); i ? tctx.lineTo(x, y) : tctx.moveTo(x, y); }); tctx.stroke();
+    for (const ev of events) { if (ev.criteria === "pour") continue; const x = X(ev.step * DT);
+      tctx.fillStyle = ev.step * DT <= state.t ? "#7fd1a0" : "#55534d"; tctx.beginPath(); tctx.arc(x, base - AR.score[ev.step] * (base - top), 3.2 * dpr, 0, 7); tctx.fill(); } }
+  tctx.fillStyle = "rgba(233,228,216,0.14)"; tctx.fillRect(1, base, w - 2, 2 * dpr);
+  tctx.fillStyle = "#e8a33a"; tctx.fillRect(1, base, X(state.t) - 1, 2 * dpr);
+  tctx.fillRect(X(state.t) - dpr, top - 2 * dpr, 2 * dpr, base - top + 6 * dpr);
+}
+const track = $("track"), tip = $("tip");
+function seek(e) { const r = track.getBoundingClientRect(); state.t = Math.min(END, Math.max(0, END * (e.clientX - r.left) / r.width)); state.hold = 0; }
+let scrubbing = false;
+track.addEventListener("pointerdown", e => { scrubbing = true; track.setPointerCapture(e.pointerId); seek(e); });
+track.addEventListener("pointermove", e => { if (scrubbing) seek(e);
+  const r = track.getBoundingClientRect(), t = END * (e.clientX - r.left) / r.width;
+  const near = events.filter(ev => ev.criteria !== "pour" && Math.abs(ev.step * DT - t) < END * 0.012)[0];
+  if (near) { tip.textContent = (NAMES[near.criteria] || near.criteria) + " · " + (near.step * DT).toFixed(1) + " s"; tip.style.left = Math.min(e.clientX + 10, window.innerWidth - 220) + "px"; tip.style.top = (r.top - 26) + "px"; tip.style.opacity = 1; } else tip.style.opacity = 0; });
+track.addEventListener("pointerup", () => { scrubbing = false; });
+track.addEventListener("pointerleave", () => { tip.style.opacity = 0; });
+track.addEventListener("keydown", e => { if (e.key === "ArrowRight") state.t = Math.min(END, state.t + 1); if (e.key === "ArrowLeft") state.t = Math.max(0, state.t - 1); });
+const playBtn = $("play"), speedBtn = $("speed");
+function setPlaying(v) { state.playing = v; playBtn.textContent = v ? "❚❚" : "▶"; }
+playBtn.addEventListener("click", () => { if (!state.playing && state.t >= END) state.t = 0; setPlaying(!state.playing); });
+speedBtn.addEventListener("click", () => { state.speed = state.speed === 1 ? 2 : state.speed === 2 ? 4 : 1; speedBtn.textContent = state.speed + "×"; });
+window.addEventListener("keydown", e => { if (e.code === "Space" && e.target === document.body) { e.preventDefault(); playBtn.click(); } });
+
+// ---------- main loop --------------------------------------------------------------------------
+const params = new URLSearchParams(location.search);
+if (params.has("t")) { state.t = Math.min(END, Math.max(0, parseFloat(params.get("t")) || 0)); setPlaying(false); }
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (state.playing && !scrubbing) {
+    if (state.t >= END) { state.hold += dt; if (state.hold > 3) { state.t = 0; state.hold = 0; } }
+    else state.t = Math.min(END, state.t + dt * state.speed);
+  }
+  render(now); hud(); timeline();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

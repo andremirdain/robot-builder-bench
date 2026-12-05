@@ -1,0 +1,54 @@
+{
+  "check": "scripted",
+  "protocol": "six_plates",
+  "device": "cpu",
+  "num_envs": 1,
+  "physics": "NewtonCfg",
+  "solver": "MJWarpSolverCfg",
+  "physics_dt": 0.004166666666666667,
+  "control_dt": 0.06666666666666667,
+  "env_class": "IsaacLabArenaManagerBasedRLEnv",
+  "create_s": 17.2,
+  "reference_steps": 1035,
+  "steps_run": 935,
+  "wall_s": 383.2,
+  "terminated_at_step": 935,
+  "terminated_by": [
+    "success"
+  ],
+  "reference_plate_volume_ml": [
+    20.849,
+    20.778,
+    20.787,
+    20.539,
+    20.66,
+    20.677
+  ],
+  "last_plate_volume_ml": [
+    20.849,
+    20.778,
+    20.787,
+    20.539,
+    20.66,
+    20.677
+  ],
+  "last_valid_plain_plates": 3,
+  "last_valid_additive_plates": 3,
+  "last_total_spill_ml": 0.0,
+  "mocked_optional_packages": [
+    "curobo",
+    "onnxruntime",
+    "pink",
+    "pinocchio",
+    "pxr.PhysxSchema",
+    "rsl_rl",
+    "tensordict"
+  ],
+  "skipped_kit_only_calls": [
+    "apply_arena_global_settings (RTX and PhysX-tensor settings, Kit only)"
+  ],
+  "wetlab_warnings": [
+    "CollisionPropertiesCfg is deprecated. Use [UsdPhysicsCollisionCfg(...), PhysxCollisionCfg(...)] (and move mesh_collision_property to the spawner's mesh_collision_props slot) instead; CollisionPropertiesCfg will be removed in 3.2."
+  ],
+  "passed": true
+}

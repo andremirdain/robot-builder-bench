@@ -1,0 +1,19 @@
+# Smoke experiment: the robot does nothing for 20 simulated seconds.
+# Expected: no failure termination, the stacks stay put, and every episode record carries the
+# "wetlab" block with six empty plates and 150 mL still in the flask.
+#
+#   python isaaclab_arena/evaluation/experiment_runner.py \
+#     --experiment_config /workspace/wetlab-arena/experiments/pour_agar_plates_smoke.yaml
+runs:
+  pour_agar_plates_idle:
+    environment:
+      type: pour_agar_plates
+      embodiment: gr1_pink
+      protocol: six_plates
+    environment_builder:
+      num_envs: 4
+      env_spacing: 3.0
+    policy:
+      type: zero_action
+    rollout_limit:
+      num_steps: 300
