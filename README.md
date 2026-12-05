@@ -1,42 +1,386 @@
-# robot-builder-bench
+# Robot Builder Bench: design the robot, then run it
 
-**Can a frontier model design a robot, program it and operate it, when all it gets is a box of
-priced parts and a job to do at a lab bench?**
+Most robot benchmarks hand a model a finished arm and ask it to drive it. This one hands the model
+a kit of 24 priced part types and a job at a lab bench (steps of pouring agar plates), and the
+model has to design the machine as a JSON file and write the controller for it. The result is
+scored in simulation (MuJoCo physics) on the physical outcome (millilitres in the dish, spills,
+broken glass), under a cost budget.
 
-Most robot evals hand the model a finished arm and ask it to control it. Here the model has to
-make the robot first: choose links, joints, motors, grippers, tools and sensors from a catalogue
-under a budget, write the controller that runs on the sensors it paid for, and then get real
-work done with it. The work is a wet-lab protocol, pouring agar plates, scored by physical
-outcome (millilitres in each dish, spills, lid-off time), not by self-report.
+Why this is a harder and more honest test than driving a given arm:
 
-> Work in progress. This first commit holds the wet-lab half; the parts kit, compiler, task
-> ladder and model runner are landing next. Nothing here has yet been run in Isaac Sim with RTX.
-> See "What is verified" below before quoting anything.
+- **The design is part of the test.** Reach, payload, gripper and sensors are not chosen by a
+  person beforehand. The model chooses them, and every choice has a price that counts against the
+  task budget.
+- **Sensing is bought.** The controller reads the encoders of its own actuators and the sensors in
+  its design, nothing else. No object positions, no liquid volumes, unless a sensor measures them.
+- **Catalogue numbers are enforced.** Mass loads the joints, drives saturate at their rated force
+  and speed, commands and encoder readings are quantised, sensor readings carry their rated noise.
+- **The score is physical.** It comes from the simulated outcome, never from what the model says
+  it did. Every result also names the rung it reached, from 0 (unreadable design) to 8 (solves
+  the task), so "did not assemble" and "ran and missed" are different results.
+- **It has to carry over.** Object positions shift by a few millimetres per seed (one random
+  variation of the scene), and the record is scored on 20 held-out seeds the designer never ran.
 
-## What is in the repository
+![The 24 part types of the kit, path-traced](media/robot_builder/kit_parts.jpg)
 
-| Path | What it is |
+![Nine machines assembled from the one kit](media/robot_builder/robots_studio.jpg)
+
+![The hardware check on a six-axis arm, and its verdict for every machine](media/robot_builder/hardware_check.jpg)
+
+**Branches.** `main` holds the bench itself (`wetlab_bench`: two stock arms, same protocol), `eval`
+its evaluation bench. This branch is the robot-assembly track: `robot_builder/` plus `wetlab_arena/`.
+
+Simulation only so far. Read [What is and is not verified](#what-is-and-is-not-verified) before
+quoting a number.
+
+## The thought behind it
+
+```mermaid
+flowchart TD
+    Q["Can a model engineer a machine for a job,<br/>not just drive one it was handed?"]
+
+    subgraph GIVEN["What the model is given"]
+        direction LR
+        TASK["A lab task<br/>pour 20 mL of agar, lift a lid, run a protocol"]
+        KIT["A parts kit<br/>24 real part types: mass, price, limits, noise<br/>plus printed parts of any shape"]
+        BUDGET["A budget<br/>dollars for parts, a fixed number of simulation runs"]
+    end
+
+    subgraph DOES["What the model does"]
+        direction LR
+        DESIGN["Designs the machine<br/>one JSON file, parts bolted port to port"]
+        CHECK["Checks it assembles<br/>check"]
+        VERIFY["Checks the hardware<br/>verify: joint loads, beam FEA,<br/>natural frequency, tip-over"]
+        PROGRAM["Writes the controller<br/>it sees only its own encoders and the sensors it paid for"]
+        DESIGN --> CHECK --> VERIFY --> PROGRAM
+    end
+
+    subgraph JUDGED["How it is judged"]
+        direction LR
+        SIM["Physics simulation<br/>rated torques and speeds, sensor noise,<br/>liquid, glass that breaks"]
+        SCORE["Score is the physical outcome<br/>millilitres in the dish, spills, breakage, cost"]
+        LADDER["Rung reached, 0 to 8<br/>then 20 held-out seeds"]
+        SIM --> SCORE --> LADDER
+    end
+
+    Q --> GIVEN
+    GIVEN --> DESIGN
+    PROGRAM --> SIM
+    VERIFY -. "too weak: redesign, costs nothing" .-> DESIGN
+    SCORE -. "missed: redesign or reprogram, costs a run" .-> DESIGN
+    LADDER --> REAL["Every part stands for a real part,<br/>so a design is also a shopping list.<br/>Next step: build one. Not done yet."]
+
+    classDef question fill:#16181c,stroke:#16181c,color:#ffffff
+    classDef next fill:#fff4ec,stroke:#d65c1e,color:#16181c
+    class Q question
+    class REAL next
+```
+
+## Quick start
+
+```bash
+git checkout robot-assembly
+pip install "mujoco==3.12.0" numpy torch pillow imageio imageio-ffmpeg pytest
+```
+
+Run everything from the repository root as `python -m robot_builder`. There is no installed `rbb`
+script (`pyproject.toml` packages only `wetlab_arena`); where the tool's own messages say `rbb`,
+read `python -m robot_builder`. Tested with Python 3.12, MuJoCo 3.12.0 and torch 2.15 on a laptop
+CPU. `torch` is needed only by the tasks with liquid (t4 to t7), `imageio` only by `--video`.
+
+```bash
+python -m robot_builder kit                                            # the parts catalogue
+python -m robot_builder task t3_lid                                    # one task brief
+python -m robot_builder check reference/t3_lid/design.json --task t3_lid
+python -m robot_builder run reference/t3_lid/design.json reference/t3_lid/controller.py --task t3_lid --seed 0
+```
+
+The last command simulates one episode in about a second, writes `runs/t3_lid_seed0/`
+(`result.json`, `strip.png`, `final.png`), counts the run in `.rbb/ledger.json` (both in the
+current folder; change it with `--workdir`) and prints:
+
+```text
+task t3_lid seed 0: score 1.000  success True  ended controller_done  (6.76 s simulated)
+reached: 8 of 8 (solves)
+```
+
+## The loop a model follows
+
+| Step | Command | What it gives |
+|---|---|---|
+| 1. Read the kit | `python -m robot_builder kit [PART] [--json]` | every part: price, mass, parameters, ports (mounting faces), limits |
+| 2. Read the task | `python -m robot_builder tasks`, `python -m robot_builder task TASK [--json]` | goal, scoring, budget, what the controller is told |
+| 3. Write `design.json` | | see [The design file](#the-design-file) |
+| 4. Check it | `python -m robot_builder check design.json [--task TASK] [--seed N] [--render PNG]` | every error at once, bill of materials, where each part, port and joint axis ended up; with `--task`: budget and start-pose overlaps; `--render`: a four-view picture |
+| 5. Verify the hardware | `python -m robot_builder verify design.json [--payload KG] [--at PART[.PORT]] [--poses N] [--seed N] [--json]` | PASS, WARN or FAIL for joint loads, flex, stress, natural frequency, tip-over; no simulation, not counted. See [Hardware verification](#hardware-verification) |
+| 6. Write `controller.py`, practise | `python -m robot_builder run design.json controller.py --task TASK [--seed N] [--video] [--out DIR] [--no-pictures] [--workdir DIR]` | one episode on a practice seed (0 to 4): score, rung, events, a ground-truth trace once per simulated second, pictures. At most 30 simulated runs per task |
+| 7. Submit | `python -m robot_builder submit design.json controller.py --task TASK [--seeds N] [--out FILE] [--workdir DIR]` | mean score with a 95 % interval on 20 held-out seeds, written to `submission_TASK.json` |
+
+`run --no-ledger` does not count the run and accepts any seed (for maintainers).
+`python -m robot_builder docs` regenerates `docs/` (kit and task briefs) from the code.
+
+The controller is one Python file. It may import `math`, `numpy` and a few standard-library
+modules, and it is called every 20 ms of simulated time (physics runs at 500 Hz):
+
+```python
+def setup(info):      # optional, once: info["task"] is the brief as data, info["robot"] the assembled design
+    ...
+def step(obs):        # obs["t"], obs["joints"][part_id], obs["sensors"][part_id]
+    return {"lift": 0.05, "cup": 1}      # one number per actuated part, by part id; add "done": True to stop
+```
+
+Rungs, reported with every result: 0 unreadable, 1 parses, 2 assembles, 3 within budget, 4 stands
+on the bench, 5 controller loads, 6 runs to the end, 7 scores above zero, 8 solves the task. A
+design over budget stops at rung 2 and is not simulated.
+
+## The kit
+
+24 part types in six families. `python -m robot_builder kit` prints the full catalogue and
+`python -m robot_builder kit servo_m` one part; that output is the source of truth. Lengths are in
+metres, prices in notional US dollars.
+
+| Family | Parts | Main figures |
+|---|---|---|
+| Structure | `base_plate`, `chassis`, `beam`, `plate`, `printed` | T-slot beam in 20, 30 or 40 mm section, cut to 0.03 to 1 m ($3 + $20/m, $4 + $32/m, $5 + $48/m); plate and chassis cut to size; steel base plate $20 |
+| Actuators | `servo_s`, `servo_m`, `servo_l`, `servo_xl`, `turntable`, `linear_stage` | servos 1.5, 4, 10, 30 N m stall at $22, $70, $190, $480; linear stage 80 N, 0.30 m/s, travel 0.05 to 0.8 m, $80 + $260/m; turntable 8 N m, continuous |
+| Passive joint | `hinge` | free bearing with optional damping, travel limits and return spring |
+| End effectors | `gripper_s`, `gripper_w`, `finger_flat`, `finger_vee`, `vacuum_cup` | jaw gap 0 to 70 mm at 30 N per jaw, or 30 to 140 mm at 10 N; grippers are sold without fingers; the cup holds 6 N |
+| Locomotion | `wheel_drive`, `caster` | gearmotor with a 70 mm wheel, 0.8 N m, 15 rad/s |
+| Sensors | `camera`, `load_cell`, `scale`, `distance`, `bumper` | tracking camera (positions of tagged labware, 10 Hz, about 1 mm noise); load cell (50 N, 1 gram-force noise); balance (2 kg, 0.01 g steps); range sensor (10 mm to 1 m, 1 mm noise); contact switch |
+
+**Printed parts** (`printed`) can have any shape: up to 16 solids per part, each a box, cylinder,
+sphere, convex hull of 4 to 32 points, extruded outline (concave allowed) or profile revolved about
+Z. The material is PLA (rigid, friction 0.4, $0.12 per cm3) or TPU (rubbery, friction 1.0, $0.20
+per cm3), plus $2 per part, with up to 6 extra ports where you put them. Walls under 1.5 mm are
+refused. Use them for fingers, hooks, scoops, cradles and funnels.
+
+**Limits per robot:** 64 parts, 16 actuated parts, 8 sensors, 10 printed parts. The robot must
+start within 0.15 m of the bench edges (bench 0.70 x 1.40 m) and below 1.2 m. A dish or lid
+squeezed or struck with more than 15 N cracks, a flask hit with more than 150 N breaks; both are
+scored.
+
+## The design file
+
+A design is a tree of kit parts. Each part is either mounted on the bench or attached by one of
+its ports to a port of another part. A **port** is a mounting face: a point, an outward normal and
+a reference direction. This is the shipped lid lifter, `reference/t3_lid/design.json`, complete:
+
+```json
+{
+  "name": "reference lid lifter",
+  "parts": [
+    {"id": "base", "type": "base_plate", "mount": {"xy": [0.30, -0.185], "yaw": 0}},
+    {"id": "lift", "type": "linear_stage", "travel": 0.10, "attach": {"to": "base.top", "with": "end_a", "roll": 90}, "init": 0.05},
+    {"id": "boom", "type": "beam", "length": 0.17, "attach": {"to": "lift.carriage"}},
+    {"id": "cup", "type": "vacuum_cup", "attach": {"to": "boom.-x", "offset": [0.0730, 0.0]}}
+  ]
+}
+```
+
+| Key | Meaning |
 |---|---|
-| `wetlab_arena/` | The agar-plate pouring task for NVIDIA Isaac Lab-Arena: labware, bench layout, a reduced-order liquid model used as scoring ground truth, task and metrics |
-| `wetlab_arena/assets/lab_room.py` | A full teaching microbiology lab as a USD stage, built from NVIDIA SimReady assets referenced by URL, laid out after a real reference photo |
-| `scripts/` | Kit-less Newton runs, a Cycles path-trace preview of the USD stage, replay export |
-| `tests/` | Liquid-model, asset and offline Arena tests |
-| `results/` | Raw results of the runs listed below |
+| `id` | your name for the part (lower-case letters, digits, underscores). Commands and readings use it |
+| `type` and parameters | a kit part and its cut-to-size parameters, here `travel` and `length` |
+| `mount` | `{"xy": [x, y], "yaw": degrees}` puts a root part on the bench. Roots are `base_plate` and `scale` (bolted down) and `chassis` (free to move). A design needs at least one |
+| `attach.to` | `"<parent id>.<port>"`: the parent's port this part goes on |
+| `attach.with` | which of this part's own ports meets it; `base` if omitted. The two normals end up opposed |
+| `attach.roll` | degrees about the parent port's normal. At 0 the two ports' reference directions line up |
+| `attach.offset` | `[u, v]` in metres: slides the mate along the parent port, within the span the kit lists (a beam's side faces accept an offset along the beam). `with_offset` does the same on the child's port |
+| `init` | start position of an actuated part: metres for a stage, radians for a servo, gap for a gripper |
 
-## What is verified
+Here the stage is mounted by its `end_a` port, so the rail stands on end; the beam grows out of
+the carriage; the cup hangs from the beam's underside 73 mm from the middle of that face. Positions
+are in the bench frame: origin on the bench top at the middle of the near edge, +X away from you,
++Y to the left, +Z up. `check` shows where everything ended up (output trimmed: the list of port
+positions is left out):
 
-- `pytest`: 51 passed, 5 skipped (the skipped ones need a running simulator).
-- Kit-less Isaac Lab with the Newton solver, on a laptop: six plates idle on the bench stay put;
-  the scripted reference pours six valid plates of about 20.5 to 20.8 mL with no spill.
-- The same check with the twelve-high stacks from the source video **fails**: the stacks drift.
+```text
+$ python -m robot_builder check reference/t3_lid/design.json --task t3_lid
 
-Not verified: anything in Isaac Sim, PhysX or the RTX renderer; the Franka and DROID placements;
-the static-scenery overrides on the NVIDIA assets inside Isaac Sim.
+reference lid lifter: 4 parts, 1.635 kg, $172.40
 
-## Credits and licences of things referenced
+bill of materials
+  base             base_plate     $   20.00    900.0 g
+  lift             linear_stage   $  106.00    610.0 g  travel=0.1
+  boom             beam           $    6.40     85.0 g  length=0.17
+  cup              vacuum_cup     $   40.00     40.0 g
+
+part             type           origin (x, y, z)           +Z axis             +X axis
+base             base_plate     [0.3, -0.185, 0.0]         [0.0, 0.0, 1.0]     [1.0, 0.0, 0.0]
+lift             linear_stage   [0.3, -0.2, 0.098]         [0.0, 1.0, 0.0]     [-0.0, 0.0, 1.0]
+boom             beam           [0.3, -0.158, 0.048]       [0.0, 1.0, 0.0]     [-0.0, 0.0, 1.0]
+cup              vacuum_cup     [0.3, -0.0, 0.038]         [0.0, -0.0, -1.0]   [0.0, 1.0, 0.0]
+
+joints (bench frame): axis, a point on it, limits, command range
+  lift: prismatic axis [-0.0, 0.0, 1.0] through [0.3, -0.2, 0.098] limits [0.0, 0.1] | command position [0.0, 0.1]
+
+against t3_lid: budget $500, design $172.40 -> within budget
+start pose: inside the workspace, nothing overlapping.
+```
+
+A wrong design gets every problem listed, for example
+`error (assembly): [boom] linear_stage "lift" has no port "slider"; its ports are: base, end_a, end_b, carriage`.
+
+## The tasks
+
+Seven tasks at one bench, each scored 0 to 1 with partial credit. `python -m robot_builder tasks`
+prints the goals and scoring rules; `python -m robot_builder task t5_pour` adds what the controller
+is told.
+
+| Task | What | Budget | Time limit |
+|---|---|---|---|
+| `t1_reach` | Bring-up: touch three points | $400 | 30 s |
+| `t2_push` | Move a closed dish into a zone | $400 | 40 s |
+| `t3_lid` | Lift a lid, hold it as a shield, put it back | $500 | 40 s |
+| `t4_carry` | Carry a flask of hot agar over a sill | $1200 | 60 s |
+| `t5_pour` | Pour 20 mL into an open dish | $1500 | 90 s |
+| `t6_plate` | Pour one plate, start to finish | $2000 | 120 s |
+| `t7_protocol` | The whole protocol: six plates, antibiotic in the second half | $4000 | 600 s |
+
+The controller is told nominal object positions; the real ones are shifted per seed (up to 5 mm
+per axis in `t5_pour`). Liquid is a reduced-order model (`LiquidSim` in `wetlab_arena`, also used
+by the bench on `main`): it computes volumes, outflow and spills from how the vessels are held and
+tilted. It is not a fluid simulation.
+
+## Hardware verification
+
+The simulation treats every part as rigid, so a thin beam and a thick one behave the same there.
+`verify` asks the separate question: would this machine hold up as hardware? It runs statics and a
+small frame analysis on the design. It simulates nothing, takes a fraction of a second and does
+not count against the 30 practice runs. `--payload` is the mass carried, `--at` where it hangs
+(default: the design's gripper or vacuum cup), `--poses` how many random poses within the joint
+limits are checked besides the start pose (default 64).
+
+| Check | How it is computed | WARN / FAIL |
+|---|---|---|
+| 1 Joint holding loads | statics of the compiled MuJoCo model at rest: gravity plus payload at every joint, against the actuator's limit | above 60 % / 100 % of the limit |
+| 2 Frame stiffness and strength | beam-element frame analysis (finite elements, FEA): beams flex, other parts are rigid, every joint is a spring. Gives the droop of the load point, bending stress and the safety factor against yield | droop above 2 mm / 10 mm; safety factor below 4 / 1.5 |
+| 3 First natural frequency | the same model with its masses | below 8 Hz / 3 Hz |
+| 4 Tip-over | centre of mass against the support polygon of a free root; overturning moment at a bolted base (reported, not judged) | margin below 20 mm / 0 mm |
+| 5 Printed parts | rough stress estimate on sliced cross-sections | safety factor below 4 / 1.5 |
+| 6 End effector hold | payload weight against what the cup's seal or the grip friction holds | above 60 % / 100 % |
+
+The pour reference carrying 0.35 kg (the flask with 150 mL of agar), output trimmed:
+
+```text
+$ python -m robot_builder verify reference/t5_pour/design.json --payload 0.35
+
+hardware check of "reference pourer": 9 parts, 2.818 kg, payload 0.35 kg
+load point: `hand` (grasp centre, carried by the palm); picked: the design's end effector
+
+[PASS] 1 joint holding loads: highest use 11 % at `lift`
+    lift           linear_stage       8.52 N      8.52 N      80 N   11 %  PASS
+[PASS] 2 frame stiffness and strength: load point moves 0.465 mm at worst (limit 2 mm warn, 10 mm fail)
+      `hand` under self-weight + 0.35 kg: moves 0.465 mm (0.459 mm down); beams alone, joints locked: 0.0201 mm
+      beam `boom` 20 mm x 0.1 m: peak stress 1.48 MPa, safety factor 98.2 against yield  PASS
+[PASS] 3 first natural frequency: 19.2 Hz with joint give, 64.5 Hz with joints locked, payload on board
+[PASS] 4 tip-over: bolted base; bolt strength is not judged (the kit has no bolt data)
+[PASS] 5 printed parts (rough estimate): no printed part carries load
+[PASS] 6 end effector hold: `hand`: 3.43 N of 60 N (6 %)
+
+VERDICT: PASS
+```
+
+A WARN or FAIL comes with a `fix:` line. The three-servo arm in `reference/t1_reach` with the same
+payload gets `VERDICT: FAIL (frame)`: its load point moves 16 mm at the hardest sampled pose and
+its first natural frequency is 4.12 Hz. Nearly all of that is the servos giving way under load,
+which the report says, with the joint to upsize.
+
+## Detailed part models
+
+Each of the 24 part types has a detailed visual model in `robot_builder/cad/`, modelled on real
+hardware of its class (T-slot extrusion, smart servo, belt stage, S-beam load cell, lab balance).
+The models are drawn over the simple shapes that collide and have mass, and looks never change
+physics: the tests compare bodies, joints, masses, inertias, colliders and the reference robots'
+scores with the models on and off. `RBB_CAD=0` in the environment turns the models off.
+
+```bash
+python -m robot_builder.cad.preview servo_l out.png                # one part, four views, ports marked
+python -m robot_builder.cad.preview servo_l out.png --plain        # its collision shapes instead
+python -m robot_builder.cad.preview --design reference/t5_pour/design.json out.png
+python -m robot_builder.cad.preview --all out_dir                  # every part type, one picture each
+```
+
+A part's parameters go in `--params '{"length": 0.3}'`. The single-part preview also prints how far
+the model sticks out of its collision shapes (the tests allow 2.5 mm) and its triangle count.
+
+## Reference robots
+
+Two shipped machines have working controllers. Numbers are from `run` (seed 0) and `submit`
+(20 held-out seeds) with the current kit.
+
+| Folder | Machine | Cost of budget | Seed 0 | 20 held-out seeds |
+|---|---|---|---|---|
+| `reference/t5_pour` | two linear stages, servo wrist, gripper with V fingers, load cell; 9 parts, 2.818 kg | $533.00 of $1500 | 19.85 mL in the dish, 0 mL spilled, score 1.000 | mean score 1.000, 20 of 20 solved, 18.96 to 20.31 mL in the dish, 0 mL spilled |
+| `reference/t3_lid` | vertical stage, beam, vacuum cup; 4 parts, 1.635 kg | $172.40 of $500 | lid held 3.9 s, lifted 66 mm, reseated, score 1.000 | mean score 1.000, 20 of 20 solved |
+
+The pourer meters by weight: its load cell carries the wrist, gripper and flask, and the controller
+tips back when 20 g have left the flask. The lid lifter uses only the stage encoder and the cup's
+vacuum switch. One `t5_pour` episode (38 simulated seconds) took about 10 s on a laptop CPU, the
+20-seed `submit` about 2 minutes. To reproduce, use the Quick start commands with `t5_pour`, then
+`submit` with the same arguments (without `--seed`).
+
+![The same machines at the lab bench](media/robot_builder/robots_lab.jpg)
+
+The other machines in the pictures are showcase designs made from the same kit (six-axis arm,
+SCARA, gantry, two-arm cell, carousel, weighing station, turntable tower, printed end effectors).
+Each assembles and passes the start-pose check on the empty bench of `t1_reach`. None has a
+controller and none has been scored. Their design files are in `examples/showcase/` (plus a
+wheeled rover that is not in the bench pictures); `tests/test_robot_builder_showcase.py` checks
+that each still assembles.
+
+## Tests
+
+```bash
+python -m pytest tests/test_robot_builder*.py -q
+```
+
+Use `python -m pytest` from the repository root; plain `pytest` does not find `robot_builder`
+because the package is not installed. The tests cover:
+
+- every part type has a detailed model that stays within 2.5 mm of its collision shapes;
+- models on or off: same bodies, joints, masses, inertias, colliders and joint positions after 200
+  physics steps for the three designs in `reference/`, and the same score and metrics for the two
+  reference robots, which both solve their task on seed 0;
+- beam sections weigh and cost more as they get bigger; an unused beam end is capped inside its
+  envelope;
+- printed parts: mass and price by volume, concave outlines cut into convex pieces that add up,
+  unprintable shapes refused with the reason, a printed cup is hollow for collisions too;
+- `verify`: the frame analysis against closed-form answers (cantilever, L-frame, first natural
+  frequency), servo holding torque, joint give against MuJoCo, tip-over margin, a printed jaw as a
+  cantilever, and that it never touches the simulation allowance.
+
+## What is and is not verified
+
+Verified by running the code: the two reference robots (numbers in the table above); part models
+change looks only (the tests above); the showcase designs assemble with the current kit.
+
+Not verified, or known limits:
+
+- **Simulation only.** No machine from this kit has been built. Prices are notional: ordered like
+  real components, not quotes.
+- **No model has been run through this track yet.** This branch has no model runner and no model
+  results. The 30-run allowance is a counter in a local file, and the controller sandbox stops
+  accidents and casual shortcuts; it is not a security boundary.
+- **Only t3_lid and t5_pour have a working reference.** `reference/t1_reach` costs $493.40 against
+  the $400 budget of `t1_reach`, so `run` rejects it before simulation. For t1, t2, t4, t6 and t7
+  nothing here shows that the task can be solved within its budget.
+- **Rigid bodies.** Beam section and print material change mass, price and friction in simulation,
+  not stiffness. `verify` is a separate calculation and does not feed the score.
+- **`verify` rests on assumptions.** Joint loads, reactions and tip-over are rigid-body statics;
+  beam flex and stress are linear beam theory. The bearing stiffness of every joint off its driven
+  axis is an assumed value, not kit data. Plates, brackets and printed parts are rigid in the
+  frame. Bolts and port faces are not checked. Printed-part stress is a rough estimate (no
+  infill, layer direction or stress concentration). Nothing has been compared with a measurement.
+- **Simplified sensing, liquid and suction.** The camera reports noisy positions of tagged
+  labware, not images. Liquid is the reduced-order model above. A suction seal is a weld that
+  forms within 1 mm and 10 degrees of a flat face and breaks above 6 N or 0.04 N m.
+- **Test coverage is narrow.** The tests cover part models, printed shapes and `verify`. The
+  design loader, the task scoring and the sandbox are exercised only through the two reference
+  robots.
+
+## Credits
 
 - Lab scene assets: NVIDIA SimReady and Isaac assets, referenced by URL and not redistributed
   here, under the NVIDIA Omniverse licence.
 - Reference photo: "Foothill-microbiology-01.jpg", Wikimedia Commons, public domain.
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) to take part.
