@@ -17,7 +17,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import platform
 import sys
 from pathlib import Path
 
@@ -30,6 +32,25 @@ from robot_builder.tasks import TASKS, get_task
 
 def _print(text: str = "") -> None:
     sys.stdout.write(text + "\n")
+
+
+def provenance(submission, task) -> dict:
+    """What a result was made from, so that it can be reproduced and told apart from another:
+    kit version, task, cost, and hashes of the design (as data: key order and white space do not
+    matter) and of the controller file (its bytes)."""
+    import mujoco
+    import numpy
+
+    design, source = submission.design, submission.controller_source
+    return {
+        "kit_version": KIT_VERSION,
+        "task": task.id,
+        "budget": task.budget,
+        "design_cost": None if design is None else round(design.cost, 2),
+        "design_sha256": None if design is None else hashlib.sha256(json.dumps(design.source, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
+        "controller_sha256": None if source is None else hashlib.sha256(source.encode()).hexdigest(),
+        "versions": {"python": platform.python_version(), "mujoco": mujoco.__version__, "numpy": numpy.__version__},
+    }
 
 
 def cmd_kit(args) -> int:
@@ -80,13 +101,18 @@ def _pose_table(design) -> str:
     return "\n".join(lines)
 
 
+def _over_budget(design, task) -> str:
+    dear = sorted(bill_of_materials(design), key=lambda row: -row["cost"])[:3]
+    return f"over budget by ${design.cost - task.budget:.2f}; the dearest parts are " + ", ".join(f"`{row['id']}` ({row['type']}, ${row['cost']:.2f})" for row in dear) + ": use smaller or fewer of them (the price list: rbb kit)"
+
+
 def cmd_check(args) -> int:
     submission = load_submission(args.design, None)
     for issue in submission.design_issues:
         _print(str(issue))
     design = submission.design
     if design is None:
-        _print("\nThe design could not be read; nothing was assembled.")
+        _print("\nThe design has errors (above) and was not assembled. Fix the lines that start with 'error'; a 'note' lists what an error leaves unplaced.")
         return 1
     _print(f"\n{design.name or 'design'}: {len(design.parts)} parts, {design.mass:.3f} kg, ${design.cost:.2f}")
     _print("\nbill of materials")
@@ -100,6 +126,8 @@ def cmd_check(args) -> int:
         task = get_task(args.task)
         rung, reasons = static_rung(submission, task)
         _print(f"\nagainst {task.id}: budget ${task.budget:g}, design ${design.cost:.2f} -> " + ("within budget" if design.cost <= task.budget else "OVER BUDGET"))
+        if design.cost > task.budget:
+            _print(_over_budget(design, task))
         if rung >= 3:
             from robot_builder.episode import Episode
 
@@ -194,9 +222,12 @@ def cmd_run(args) -> int:
     for issue in submission.design_issues:
         _print(str(issue))
     _print(_feedback(result, rung, reasons, task, submission.design))
+    if rung == 2 and submission.design is not None and submission.design.cost > task.budget:
+        _print(_over_budget(submission.design, task))
     _print(_trace_text(result.trace))
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "result.json").write_text(json.dumps({**result.to_dict(), "rung": rung, "rung_name": RUNGS[rung], "reasons": reasons, "cost": None if submission.design is None else round(submission.design.cost, 2)}, indent=1))
+    record = {**result.to_dict(), "rung": rung, "rung_name": RUNGS[rung], "reasons": reasons, "cost": None if submission.design is None else round(submission.design.cost, 2), **provenance(submission, task)}
+    (out_dir / "result.json").write_text(json.dumps(record, indent=1))
     if recorder is not None and recorder.frames:
         episode = getattr(result, "episode", None)
         moments = [e["t"] for e in result.events[:4]]
@@ -223,7 +254,7 @@ def cmd_submit(args) -> int:
     submission = load_submission(args.design, args.controller)
     seeds = held_out_seeds(args.seeds)
     summary = evaluate(submission, task, seeds)
-    summary["kit_version"] = KIT_VERSION
+    summary.update({key: value for key, value in provenance(submission, task).items() if key not in ("task", "budget")})
     summary["simulations_used"] = Ledger(args.workdir).used(task.id)
     out = Path(args.out or Path(args.workdir) / f"submission_{task.id}.json")
     out.parent.mkdir(parents=True, exist_ok=True)
