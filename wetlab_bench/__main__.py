@@ -9,6 +9,10 @@
     eval     run a policy file and judge the plate it makes
     lint     check that a policy file loads and returns a well-formed action (no physics)
     contest  set up a folder (brief, wrapper, prompt) for a model that is to write a policy
+    harness  put a vision-language-action model in the loop, with code that checks it and takes over
+
+``--backdrop lab`` on run, demo, eval and harness puts the pictures of the lab room around the bench
+(what the cameras see; the physics and the rules do not change). ``WETLAB_BACKDROP=lab`` does the same.
 """
 
 from __future__ import annotations
@@ -283,7 +287,15 @@ def main(argv=None) -> int:
     harness.set_defaults(run=harness_module.main)
     for command in (run, check, demo, brief, evaluate, lint, contest):
         command.add_argument("--robot", default="panda", choices=sorted(BODIES), help="which arm body both arms are")
+    from wetlab_bench.workcell import BACKDROPS
+
+    for command in (run, demo, evaluate, harness):
+        command.add_argument("--backdrop", choices=sorted(BACKDROPS), help="what the cameras see around the bench; default: WETLAB_BACKDROP, else this branch's default")
     args = parser.parse_args(argv)
+    if getattr(args, "backdrop", None):
+        import os
+
+        os.environ["WETLAB_BACKDROP"] = args.backdrop  # every bench built from here on, in this process and its workers
     return args.run(args)
 
 

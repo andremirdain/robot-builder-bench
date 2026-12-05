@@ -133,7 +133,6 @@ def test_reference_keeps_every_rule(seed):
 
 
 @needs_robot
-@needs_robot
 @pytest.mark.parametrize("agar_ml, flask_ml", [(250.0, 500), (100.0, 250)])
 def test_reference_follows_the_flask_it_is_given(agar_ml, flask_ml):
     """Another fill, or the smaller flask the bench picks for 100 mL: the waiting tilts move with the tilt at which that flask starts to pour."""
@@ -390,3 +389,23 @@ def test_a_vla_s_end_effector_steps_move_one_arm_and_nothing_else():
     assert after["pour"]["tool_pos"][2] - before["pour"]["tool_pos"][2] > 0.05, "the pour hand should have risen"
     assert np.linalg.norm(after["lid"]["tool_pos"] - before["lid"]["tool_pos"]) < 0.002, "the other arm was not asked to move"
     assert report["ended"] == "policy_finished"
+
+
+@needs_robot
+def test_the_lab_backdrop_changes_what_cameras_see_and_nothing_else():
+    """Same seed, same controller: the plate and every number measured on it are identical; the pictures are not."""
+    from wetlab_bench.policy import run_policy
+
+    reports, pictures, sizes = {}, {}, {}
+    for backdrop in ("plain", "lab"):
+        cell = Workcell(seed=1, backdrop=backdrop)
+        sizes[backdrop] = (cell.model.nq, cell.model.nv, cell.model.nu, cell.model.nbody)
+        reports[backdrop] = run_policy(scripted.Scripted(), 1, cell=cell)
+        pictures[backdrop] = cell.render("front", (96, 128))
+    assert sizes["plain"] == sizes["lab"]
+    assert reports["plain"]["passed"] and reports["lab"]["passed"]
+    assert reports["plain"]["measured"] == reports["lab"]["measured"]
+    assert reports["plain"]["broken"] == reports["lab"]["broken"]
+    assert np.abs(pictures["plain"].astype(int) - pictures["lab"].astype(int)).mean() > 5
+    with pytest.raises(ValueError):
+        Workcell(seed=1, backdrop="nowhere")

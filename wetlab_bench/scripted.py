@@ -139,6 +139,7 @@ class Scripted:
     def bind(self, cell: Workcell) -> None:
         """Attach to a workcell. The reference reads the simulator directly; see the module docstring."""
         self.cell = cell
+        self._routines = None  # a new bench is a new episode
         flask = cell.spec.flask
         self.grip_z = flask.shoulder_z_m + self.GRIP_ABOVE_SHOULDER
         self.dish = np.array(cell.dish_xy)

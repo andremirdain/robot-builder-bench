@@ -30,6 +30,7 @@ include = ["wetlab_arena*", "wetlab_bench*"]
 
 [tool.setuptools.package-data]
 wetlab_arena = ["assets/usd/*.usda"]
+wetlab_bench = ["backdrops/*/*.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
