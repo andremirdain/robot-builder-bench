@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Media aspiration videos · Robot Builder Bench</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; color: #edf1ed; background: #101815; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(1440px, 100%); margin: auto; padding: clamp(18px, 4vw, 60px); }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 24px; border-bottom: 1px solid #39453f; padding-bottom: 18px; }
+    header strong { font-size: 1rem; }
+    header span, footer, .duration { color: #b2c2ba; }
+    h1 { margin: 30px 0 22px; font-size: clamp(2rem, 4vw, 3.75rem); font-weight: 600; letter-spacing: -.05em; line-height: 1.08; }
+    .layout { display: grid; grid-template-columns: minmax(0, 2.6fr) minmax(218px, 1fr); gap: clamp(20px, 3vw, 48px); }
+    video { display: block; width: 100%; aspect-ratio: 16/9; background: #040806; border: 1px solid #39453f; border-radius: 6px; }
+    h2 { margin: 16px 0 3px; font-size: 1.35rem; line-height: 1.4; }
+    p { color: #c5d0c9; line-height: 1.55; margin: 0 0 8px; }
+    a { color: #a9e6c9; text-underline-offset: .2em; }
+    a:focus-visible, video:focus-visible { outline: 3px solid #b7f8d7; outline-offset: 3px; }
+    nav section + section { margin-top: 20px; }
+    nav h2 { margin: 0 0 6px; color: #a4b8ad; font-size: .78rem; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; }
+    nav a { display: grid; grid-template-columns: 58px 1fr auto; align-items: center; gap: 10px; min-height: 48px; padding: 7px 12px; border-left: 3px solid transparent; text-decoration: none; border-radius: 3px; color: #edf1ed; }
+    nav img { width: 58px; height: 34px; object-fit: cover; border-radius: 2px; }
+    nav a:hover { background: #1c2923; }
+    nav a[aria-current] { background: #23382d; border-left-color: #a9e6c9; }
+    .duration { font-size: .83rem; font-variant-numeric: tabular-nums; }
+    footer { margin-top: 30px; padding-top: 14px; border-top: 1px solid #39453f; line-height: 1.5; font-size: .9rem; }
+    footer a { white-space: nowrap; }
+    @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } h1 { margin-top: 22px; } nav a { min-height: 44px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header><strong>Robot Builder Bench</strong><span>Isaac Sim 6.2 · Wet lab</span></header>
+    <h1>Glass pipette aspiration</h1>
+    <div class="layout">
+      <section aria-label="Video player">
+        <video id="player" controls playsinline preload="metadata" poster="media/aspiration_demo_preview.jpg" aria-labelledby="clip-title" src="media/aspiration_demo.mp4"></video>
+        <div aria-live="polite">
+          <h2 id="clip-title">Hackathon demo</h2>
+          <p id="description">Watch two Franka arms remove media from a dish, then see the three mistakes the benchmark catches.</p>
+        </div>
+        <a id="download" href="media/aspiration_demo.mp4" download>Download MP4</a>
+      </section>
+      <nav aria-label="Choose a video">
+        <section>
+          <h2>Overview and passing trial</h2>
+          <a href="media/aspiration_demo.mp4" data-key="demo" aria-current="true" data-summary="Watch two Franka arms remove media from a dish, then see the three mistakes the benchmark catches."><img src="media/aspiration_demo_preview.jpg" alt="" width="58" height="34"><span>Hackathon demo</span><span class="duration">0:41</span></a>
+          <a href="media/aspiration_front_pov.mp4" data-key="front" data-summary="See both arms through the cabinet sash from standing eye height. Aspiration starts around 0:19. The dish returns to level around 0:28."><img src="media/aspiration_front_pov.jpg" alt="" width="58" height="34"><span>Human front POV</span><span class="duration">0:36</span></a>
+          <a href="media/aspiration_pass.mp4" data-key="pass" data-summary="The workcell and dish cameras follow the full trial. The robot transfers 13.69 mL of media to waste and returns the empty dish to its support."><img src="media/aspiration_pass_preview.jpg" alt="" width="58" height="34"><span>Workcell and dish close-up</span><span class="duration">0:36</span></a>
+        </section>
+        <section>
+          <h2>Failure cases</h2>
+          <a href="media/aspiration_scrape.mp4" data-key="scrape" data-summary="At 0:20 the grader detects a scrape. The pipette travels about 22 mm along the floor of the dish."><img src="media/aspiration_scrape_preview.jpg" alt="" width="58" height="34"><span>Dish floor scrape</span><span class="duration">0:41</span></a>
+          <a href="media/aspiration_spill.mp4" data-key="spill" data-summary="At 0:14 the dish tilts too far. The robot spills 9.94 mL of media over the rim."><img src="media/aspiration_spill_preview.jpg" alt="" width="58" height="34"><span>Media spill</span><span class="duration">0:35</span></a>
+          <a href="media/aspiration_tip_contact.mp4" data-key="lid" data-summary="At 0:15 the glass tip touches the parked lid while suction is off. The grader flags contact even though the robot later recovers all the media."><img src="media/aspiration_tip_contact_preview.jpg" alt="" width="58" height="34"><span>Tip touches lid</span><span class="duration">0:38</span></a>
+        </section>
+      </nav>
+    </div>
+    <footer>From the original pouring benchmark · <a href="media/lab_cameras.mp4">Front, top and both wrist cameras</a> · <a href="https://github.com/kadenpriebe/robot-builder-bench/tree/kaden/hackathon">Project on GitHub</a></footer>
+  </main>
+  <script>
+    const clips = Array.from(document.querySelectorAll('nav a'));
+    const player = document.querySelector('#player');
+    const title = document.querySelector('#clip-title');
+    const description = document.querySelector('#description');
+    const download = document.querySelector('#download');
+
+    function show(clip) {
+      if (clip.hasAttribute('aria-current')) return;
+      for (const item of clips) item.removeAttribute('aria-current');
+      clip.setAttribute('aria-current', 'true');
+      const source = clip.getAttribute('href');
+      player.poster = clip.querySelector('img').getAttribute('src');
+      player.src = source;
+      title.textContent = clip.querySelector('span').textContent;
+      description.textContent = clip.dataset.summary;
+      download.href = source;
+    }
+
+    function showFromUrl() {
+      show(clips.find(clip => clip.dataset.key === location.hash.slice(1)) || clips[0]);
+    }
+
+    for (const clip of clips) {
+      clip.addEventListener('click', event => {
+        if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+        event.preventDefault();
+        show(clip);
+        location.hash = clip.dataset.key;
+        player.play().catch(() => {}); // Native controls remain available if playback needs another gesture.
+      });
+    }
+    window.addEventListener('hashchange', showFromUrl);
+    showFromUrl();
+  </script>
+</body>
+</html>
