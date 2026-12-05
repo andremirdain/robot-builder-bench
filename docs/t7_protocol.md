@@ -174,12 +174,30 @@ def step(obs):        # every 20 ms of simulated time
 
 * `info["dt"]`: 0.02. `info["task"]`: this brief as data (targets, nominal object positions,
   labware dimensions). `info["robot"]`: where every part, port and joint of your design is at the
-  zero configuration, in the bench frame.
+  zero configuration, in the bench frame: `info["robot"]["parts"]` is a list of
+  `{"id", "type", "origin", "x_axis", "z_axis", "ports": {name: {"pos", "normal", "x"}}}`, with
+  `"joints": [{"name", "kind", "axis", "through", "limits"}]` and
+  `"command": {"kind", "range", "max_force", "max_speed", "max_accel"}` on an actuated part and
+  `"sensor": {"kind", "pos", "axis"}` on a sensor.
 * `obs["t"]`: seconds since the start. `obs["joints"][part_id]`: encoder reading of each actuated
   part (position, gap, wheel speed, or 1/0 for a vacuum cup's seal). `obs["sensors"][part_id]`:
-  one reading per sensor in the design.
+  one reading per sensor in the design, and nothing for a sensor the design does not have.
+  Asking for an id that is not there raises an error that lists the ids that are.
 * Return `{"done": True}` along with the commands to end the episode early.
-* Missing commands keep their last value. Commands are clipped to the part's range.
+* Missing commands keep their last value. A command outside the part's range is held at the
+  nearest limit and reported once as a `command_clipped` event; a command for an id that is not
+  an actuated part is ignored and reported once as `unknown_command`; a command that is not a
+  finite number ends the episode with `controller_error`.
+
+| actuated part | command | `obs["joints"][id]` |
+|---|---|---|
+| `servo_s`, `servo_m`, `servo_l`, `servo_xl`, `turntable`, `joint_s`, `joint_m`, `joint_l`, `joint_xl`, `linear_stage` | angle [rad], or carriage position [m] for a `linear_stage` | the angle or position now, in the same unit |
+| `gripper_s`, `gripper_w` | gap between the jaw ports [m] | the gap now [m] |
+| `vacuum_cup` | 1 = on, 0 = off | 1 while sealed to something, else 0 |
+| `wheel_drive` | wheel speed [rad/s] | the wheel's speed now [rad/s] |
+
+Ranges, steps, speeds and what each sensor reads (type, unit, noise, refresh) are listed part by
+part in `docs/kit.md` and as data in `docs/kit.json` (`rbb kit <part>`, `rbb kit --json`).
 
 ## The bench frame
 
