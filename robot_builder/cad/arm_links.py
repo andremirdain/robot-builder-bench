@@ -1,15 +1,18 @@
-"""What the structural parts of the industrial arm look like: ``arm_link`` and ``tube``.
+"""What the structural part of the industrial arm looks like: ``arm_link``.
 
-* ``arm_link``: the upper arm or forearm of a collaborative robot. Each joint seat is a satin white
-  powder-coated aluminium casting, a short drum across the link: its two flat faces are machined
-  mounting faces (a register, a cable bore and a circle of counterbored screw holes, all cut in), a
-  face nothing is bolted to carries a graphite cover cap held by three screws, and the rim in line
-  with the tube carries a small machined pad. The casting runs into a neck around the tube with a
-  cast fillet, ending in a split clamp ring with two clamp screws and a graphite wiper ring. The
-  tube between the seats is satin clear-anodised aluminium with a laser-etched part mark.
-* ``tube``: a pedestal column. Two machined flanges, each with a circle of cap screws sunk in
-  counterbores on the side of the column, a filleted joint to the powder-coated column, a rubber
-  cable grommet near the foot and the family's slim orange anodised ring under the top flange.
+The upper arm or forearm of a collaborative robot, all satin white, drawn as few, large, calm
+surfaces:
+
+* Each joint seat is one casting: a drum across the link that sweeps into the tube. Sweep and drum
+  wall are ONE smooth skin; the sweep is a curvature-continuous (G2) blend per direction around
+  the tube: a full saddle on the flanks of the drum, a small concave foot beside a face something
+  is bolted to, and an S that draws the casting in clear of a lid.
+* A drum face something is bolted to is a plain flat face with a fine G2 edge break (0.8 mm along
+  the wall, 0.5 mm on the face), so a joint barrel of the same diameter reads as one cylinder with
+  an even V seam. A drum face nothing is bolted to is closed by a white lid that is close to a
+  soft dome, a part of its own behind a 0.4 mm shadow gap that runs all the way round. No screws.
+* The tube is the same white and meets each casting flush, at a hairline. It carries one tiny
+  tone-on-tone mark.
 
 Everything is sized from the collision shapes the kit made (``build.geoms``), so it follows every
 size and length; every port face stays flat where the kit puts it.
@@ -22,26 +25,19 @@ import math
 import numpy as np
 
 from robot_builder.cad import model
-from robot_builder.cad.mesh import MATERIALS, PBR, Mesh, lathe
-from robot_builder.cad.structure import _cap_screw, _circle, _ring
+from robot_builder.cad.mesh import MATERIALS, PBR, Mesh, g2_corner, lathe
 
-# The house materials of the arm family (the joint modules declare the same values).
-MATERIALS.setdefault("cast_white", ((0.93, 0.93, 0.91, 1.0), 0.30, 0.40, 0.02))  # satin white powder coat on a casting
+# The house materials of the arm family (the joint modules and the column declare the same values).
+MATERIALS.setdefault("cast_white", ((0.93, 0.93, 0.91, 1.0), 0.30, 0.40, 0.02))  # satin white powder coat
 PBR.setdefault("cast_white", (0.0, 0.42))
-MATERIALS.setdefault("accent_orange", ((0.84, 0.36, 0.12, 1.0), 0.70, 0.70, 0.10))  # orange anodised ring
-PBR.setdefault("accent_orange", (1.0, 0.35))
-MATERIALS.setdefault("cap_graphite", ((0.16, 0.17, 0.19, 1.0), 0.25, 0.35, 0.02))  # moulded cover caps and seals
-PBR.setdefault("cap_graphite", (0.0, 0.50))
-MATERIALS.setdefault("extrusion_anodised", ((0.60, 0.615, 0.635, 1.0), 0.90, 0.80, 0.18))
-PBR.setdefault("extrusion_anodised", (1.0, 0.40))
-MATERIALS.setdefault("aluminium_milled", ((0.60, 0.61, 0.63, 1.0), 0.65, 0.60, 0.14))
-PBR.setdefault("aluminium_milled", (1.0, 0.34))
-MATERIALS.setdefault("laser_etch", ((0.27, 0.28, 0.30, 1.0), 0.10, 0.20, 0.0))  # laser marking on clear anodising
-PBR.setdefault("laser_etch", (0.0, 0.75))
+MATERIALS.setdefault("bore_shadow", ((0.02, 0.02, 0.022, 1.0), 0.05, 0.10, 0.0))  # inside shadow gaps
+PBR.setdefault("bore_shadow", (0.0, 0.95))
+MATERIALS.setdefault("mark_tone", ((0.80, 0.795, 0.775, 1.0), 0.10, 0.20, 0.0))  # a tone-on-tone mark on the white
+PBR.setdefault("mark_tone", (0.0, 0.60))
 
 MM = 0.001
-SEG = 72  # facets around every large round; a multiple of 3, 4, 6 and 8 so bolt circles land on them
-CAST, MILLED, ANODISED, GRAPHITE, DARK, ETCH = "cast_white", "aluminium_milled", "extrusion_anodised", "cap_graphite", "steel_dark", "laser_etch"
+SEG = 72  # facets around every large round
+CAST, SHADOW, ETCH = "cast_white", "bore_shadow", "mark_tone"
 
 
 # -- surfaces --------------------------------------------------------------------------------------
@@ -65,45 +61,6 @@ def _turn(profile, material: str, segments: int = SEG) -> Mesh:
     """A profile ``(radius, z)`` turned about Z as one smooth skin (a fillet, a long tube)."""
     angles = 2 * math.pi * np.arange(segments) / segments
     return _sheet([np.column_stack([r * np.cos(angles), r * np.sin(angles), np.full(segments, z)]) for r, z in profile], material)
-
-
-def _drilled_ring(r_in: float, r_out: float, hole: float, bolt: float, count: int, z: float, material: str, segments: int = SEG, hole_segments: int = 16, start: int = 0):
-    """The flat ring between two radii at height z, facing up, with ``count`` round holes of radius
-    ``hole`` on the bolt circle ``bolt``. Its rims use the points ``lathe`` uses, so it joins a
-    turned part without a seam. Returns the meshes and the hole centres."""
-    step = 2 * math.pi / segments
-    per = segments // count
-    limit = math.acos(min(1.0, r_in / bolt)) if r_in > 1e-9 else 0.5 * math.pi
-    half = int(np.clip(int(0.85 * limit / step), 1, per // 2))
-
-    def at(radius: float, index: int) -> tuple:
-        return (radius * math.cos(index * step), radius * math.sin(index * step))
-
-    meshes, centres, vertices, faces = [], [], [], []
-    for k in range(count):
-        c = start + k * per
-        centre = np.array(at(bolt, c))
-        outline = [at(r_out, i) for i in range(c - half, c + half + 1)]
-        outline += [at(r_in, i) for i in range(c + half, c - half - 1, -1)] if r_in > 1e-9 else [(0.0, 0.0)]
-        meshes.append(_ring(_circle(hole, hole_segments) + centre, np.array(outline), z, material, centre=centre))
-        centres.append(centre)
-        for i in range(c + half, c + per - half):  # the plain band up to the next hole
-            base = len(vertices)
-            if r_in > 1e-9:
-                vertices += [(*at(r_in, i), z), (*at(r_out, i), z), (*at(r_out, i + 1), z), (*at(r_in, i + 1), z)]
-                faces += [(base, base + 1, base + 2), (base, base + 2, base + 3)]
-            else:
-                vertices += [(0.0, 0.0, z), (*at(r_out, i), z), (*at(r_out, i + 1), z)]
-                faces += [(base, base + 1, base + 2)]
-    if faces:
-        meshes.append(Mesh(np.asarray(vertices, dtype=float), np.asarray(faces, dtype=int), material))
-    return meshes, centres
-
-
-def _radial(mesh: Mesh, distance: float, z: float, around: float) -> Mesh:
-    """A mesh built about +Z set on a cylinder about Z: its axis along the radius at the angle
-    ``around`` (from +Y towards +X), its origin ``distance`` from the axis at height z."""
-    return mesh.moved((0.0, distance, z), (-90.0, 0.0, 0.0)).moved(euler=(0.0, 0.0, -math.degrees(around)))
 
 
 def _decal(quads, radius: float, around: float, material: str) -> Mesh | None:
@@ -166,140 +123,250 @@ def _etch(text: str, height: float, z_mid: float, radius: float, around: float =
     return _decal(quads, radius + 0.04 * MM, around, ETCH)
 
 
-# -- machine elements ------------------------------------------------------------------------------
+# -- one skin ---------------------------------------------------------------------------------------
 
 
-def _mount_face(rm: float, R: float) -> list[Mesh]:
-    """A machined mounting face inside the radius rm, lying on z = 0 and facing up: a shallow
-    register, the cable bore, and a circle of counterbored screw holes."""
-    register, bore = 0.46 * R, 0.26 * R
-    count = 6 if R < 36 * MM else 8
-    sink, mouth, depth = 0.105 * R, 0.2 * MM, 0.12 * R
-    through = 0.55 * sink
-    out, centres = _drilled_ring(register, rm, sink + mouth, 0.5 * (register + rm), count, 0.0, MILLED)
-    hole = lathe([(sink + mouth, 0.0), (sink, -mouth), (sink, -depth), (through, -depth), (through, -depth - 2.5 * MM)], 16, MILLED)
-    floor = lathe([(through, -depth - 2.5 * MM), (0.0, -depth - 2.5 * MM)], 16, DARK)
-    for x, y in centres:
-        out += [hole.moved((x, y, 0.0)), floor.moved((x, y, 0.0))]
-    out.append(lathe([(register, 0.0), (register, -0.6 * MM), (bore + 0.4 * MM, -0.6 * MM), (bore, -1.0 * MM), (bore, -0.3 * R)], SEG, MILLED))
-    out.append(lathe([(bore, -0.3 * R), (0.0, -0.3 * R)], SEG, GRAPHITE))
-    return out
+def _outward(mesh: Mesh, ref=(0.0, 0.0, 0.0)) -> Mesh:
+    """The mesh wound so that its faces look away from ``ref`` (taken over the whole mesh)."""
+    v, f = mesh.vertices, mesh.faces
+    normal = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    if float(np.sum(normal * (v[f].mean(axis=1) - np.asarray(ref, dtype=float)))) < 0.0:
+        return Mesh(v, f[:, ::-1].copy(), mesh.material)
+    return mesh
 
 
-def _cover(rm: float, R: float, rim: str = CAST) -> list[Mesh]:
-    """A moulded graphite cover cap over everything inside the radius rm of a face on z = 0: it
-    stands 1 mm proud in a shadow gap, with a moulded dimple and three small screws sunk in it."""
-    proud, gap, c = 1.0 * MM, 0.5 * MM, 0.4 * MM
-    rc = rm - 0.5 * MM
-    out = [lathe([(rm, 0.0), (rm, -gap), (rc - 0.3 * MM, -gap)], SEG, rim)]
-    out.append(lathe([(rc, -gap), (rc, proud - c), (rc - c, proud)], SEG, GRAPHITE))
-    dimple, sink = 0.30 * rc, max(0.085 * R, 1.5 * MM)
-    top, centres = _drilled_ring(dimple, rc - c, sink, 0.68 * rc, 3, proud, GRAPHITE)
-    out += top
-    out.append(lathe([(dimple, proud), (dimple - 0.4 * MM, proud - 0.4 * MM), (0.0, proud - 0.4 * MM)], SEG, GRAPHITE))
-    pocket = lathe([(sink, proud), (sink, proud - 1.1 * MM), (0.0, proud - 1.1 * MM)], 16, GRAPHITE)
-    screw = _cap_screw(sink - 0.25 * MM, 0.9 * MM, 0.95 * (sink - 0.25 * MM), "screw", 16)
-    for x, y in centres:
-        out.append(pocket.moved((x, y, 0.0)))
-        out += [m.moved((x, y, proud - 1.08 * MM)) for m in screw]
-    return out
+def _grid(points, material: str) -> Mesh:
+    """An open smooth skin through a rows x columns grid of 3D points."""
+    points = np.asarray(points, dtype=float)
+    rows, cols = points.shape[:2]
+    faces = []
+    for a in range(rows - 1):
+        for i in range(cols - 1):
+            p, q, r, s = a * cols + i, a * cols + i + 1, (a + 1) * cols + i + 1, (a + 1) * cols + i
+            faces += [(p, q, r), (p, r, s)]
+    return Mesh(points.reshape(-1, 3), np.asarray(faces, dtype=int), material)
 
 
-def _pad(R: float) -> list[Mesh]:
-    """The machined pad on the rim of a seat, its face on z = 0 looking up: four tapped holes
-    around a dowel bore. It rises out of the drum of radius R, whose axis lies below it."""
-    p = math.sqrt(2.0 * R * 1.5 * MM)
-    sag, c = R - math.sqrt(R * R - p * p), 0.3 * MM
-    out = [lathe([(p, -sag - 0.5 * MM), (p, -c), (p - c, 0.0)], 48, CAST)]
-    dowel, tap, mouth = 0.24 * p, max(0.12 * p, 0.9 * MM), 0.15 * MM
-    face, centres = _drilled_ring(dowel, p - c, tap + mouth, 0.62 * p, 4, 0.0, MILLED, segments=48, hole_segments=12, start=6)
-    out += face
-    hole = lathe([(tap + mouth, 0.0), (tap, -mouth), (tap, -2.0 * MM)], 12, MILLED)
-    floor = lathe([(tap, -2.0 * MM), (0.0, -2.0 * MM)], 12, DARK)
-    for x, y in centres:
-        out += [hole.moved((x, y, 0.0)), floor.moved((x, y, 0.0))]
-    out.append(lathe([(dowel, 0.0), (dowel, -1.2 * MM)], 48, MILLED))
-    out.append(lathe([(dowel, -1.2 * MM), (0.0, -1.2 * MM)], 48, DARK))
-    return out
+def _weld(meshes, material: str, quantum: float = 1e-6) -> Mesh:
+    """Several skins as one: vertices at the same place become one vertex, so the surface shades
+    smoothly across the seams between them. Faces that collapse are dropped."""
+    vertices, faces, offset = [], [], 0
+    for m in meshes:
+        vertices.append(m.vertices)
+        faces.append(m.faces + offset)
+        offset += len(m.vertices)
+    vertices, faces = np.concatenate(vertices), np.concatenate(faces)
+    keys = np.floor(vertices / quantum + 0.637).astype(np.int64)
+    _, first, inverse = np.unique(keys, axis=0, return_index=True, return_inverse=True)
+    faces = inverse.reshape(-1)[faces]
+    keep = (faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 0] != faces[:, 2])
+    return Mesh(vertices[first], faces[keep], material)
 
 
-def _seat(R: float, w: float, rt: float, neck: float, capped: tuple) -> tuple[list[Mesh], float]:
-    """A joint seat in its own frame: the drum about X centred on the origin, the tube leaving
-    along +Z. ``capped`` says whether the +X and the -X face carry a cover cap. Returns the meshes
-    and the height at which the bare tube begins."""
+def _about_x(mesh: Mesh, sign: float) -> Mesh:
+    """A mesh turned about +Z laid along +X (sign 1) or -X (sign -1)."""
+    return mesh.moved(euler=(0.0, 90.0 * sign, 0.0))
+
+
+def _quintic(control, points: int) -> np.ndarray:
+    """``points + 1`` points along the quintic Bezier of six control points (or six arrays of them)."""
+    control = np.asarray(control, dtype=float)
+    t = np.linspace(0.0, 1.0, points + 1).reshape((-1,) + (1,) * (control.ndim - 1))
+    return sum(w * (1.0 - t) ** (5 - k) * t**k * control[k] for k, w in enumerate((1.0, 5.0, 10.0, 10.0, 5.0, 1.0)))
+
+
+def _soft(value, width: float):
+    """max(value, 0) with its corner rounded over ``width``."""
+    return 0.5 * (value + np.sqrt(value * value + width * width))
+
+
+# -- the joint seat ---------------------------------------------------------------------------------
+
+EDGE_WALL, EDGE_FACE = 0.8 * MM, 0.5 * MM  # the edge break of a face something is bolted to
+LID_WALL, LID_FACE = 0.42, 0.65  # the round of a lid, in drum radii: along the wall, in across the face
+GAP, GAP_DEPTH = 0.4 * MM, 0.8 * MM  # the shadow gap between casting and lid
+SEAM = 0.3 * MM  # the hairline where the tube meets the casting
+SUPPORT = 0.35 * MM  # a ring this far into a flat face keeps a blend's shading off the flat
+ROUND = 5  # the angle step of the drum in degrees (SEG = 360 / ROUND)
+POWER = 2.2  # the oval the sweep stands on: 2 an ellipse, more is squarer
+FLANK = 75.0  # how far down the flanks of the drum the sweep may reach, in degrees from the crest
+
+
+def _seat(R: float, h: float, rt: float, rise: float, lids: tuple, land: bool, seam: bool = True) -> list[Mesh]:
+    """A joint seat in its own frame: the drum about X centred on the origin (radius R, flat faces
+    at x = +-h), the tube of radius rt leaving along +Z; the casting ends flush with the tube
+    ``rise`` above the drum. ``lids`` says whether the +X and the -X face are closed by a lid
+    (nothing is bolted there); ``land`` whether the rim opposite the tube carries a mounting land;
+    ``seam`` whether the hairline above the casting is drawn here."""
     out: list[Mesh] = []
-    h, e = w / 2, 0.8 * MM
-    rm = R - min(2.4 * MM, 0.1 * R)  # inside this the face is machined; outside it is the painted rim
-    arc = [(R - e + e * math.sin(a), e - e * math.cos(a)) for a in np.linspace(0.0, math.pi / 2, 5)]
-    line = h - 3.0 * MM  # a fine register groove around the drum near each face
-    profile = [(rm, -h)] + [(r, -h + dz) for r, dz in arc]
-    profile += [(R, -line - 0.45 * MM), (R - 0.45 * MM, -line), (R, -line + 0.45 * MM), (R, line - 0.45 * MM), (R - 0.45 * MM, line), (R, line + 0.45 * MM)]
-    profile += [(r, h - dz) for r, dz in reversed(arc)] + [(rm, h)]
-    out.append(lathe(profile, SEG, CAST).moved(euler=(0.0, 90.0, 0.0)))
-    for sign, cap in ((1.0, capped[0]), (-1.0, capped[1])):
-        face = _cover(rm, R) if cap else _mount_face(rm, R)
-        out += [m.moved((sign * h, 0.0, 0.0), (0.0, 90.0 * sign, 0.0)) for m in face]
-    out += [m.moved((0.0, 0.0, -R), (180.0, 0.0, 0.0)) for m in _pad(R)]
+    step = math.radians(ROUND)
+    turn = step * np.arange(SEG)  # around the drum, from +Z towards +Y
 
-    # the neck around the tube: cast fillet, split clamp ring, wiper ring
-    rc, top, c = rt + 1.6 * MM, R + neck, 0.5 * MM
-    rg, hg = rt + 0.9 * MM, min(2.2 * MM, 0.3 * neck)
-    split = top - 0.55 * neck
-    sunk = math.sqrt(R * R - rc * rc) - 1.0 * MM
-    profile = [(rc, sunk)]
-    if neck >= 6.0 * MM:
-        profile += [(rc, split - 0.4 * MM), (rc - 0.45 * MM, split), (rc, split + 0.4 * MM)]
-    profile += [(rc, top - c), (rc - c, top), (rg - 0.2 * MM, top)]
-    out.append(lathe(profile, SEG, CAST))
-    out.append(lathe([(rg, top - 0.3 * MM), (rg, top + hg - 0.3 * MM), (rg - 0.3 * MM, top + hg), (rt - 0.2 * MM, top + hg)], SEG, GRAPHITE))
-    fx, fy = 1.8 * MM, max(min(4.5 * MM, 0.16 * R, 0.92 * R - rc), 0.5 * MM)
-    angles = 2 * math.pi * np.arange(SEG) / SEG
-    fillet = fx * np.cos(angles) ** 2 + fy * np.sin(angles) ** 2
-    rings = []
-    for t in np.linspace(1.0, 0.0, 7):  # from the foot on the drum up to the neck
-        radius = rc + fillet * (1.0 - math.cos(t * math.pi / 2))
-        z = np.sqrt(np.maximum(R * R - (radius * np.sin(angles)) ** 2, 0.0)) - 0.15 * MM + fillet * (1.0 - math.sin(t * math.pi / 2))
-        rings.append(np.column_stack([radius * np.cos(angles), radius * np.sin(angles), z]))
-    out.append(_sheet(rings, CAST))
-    # the slit of the clamp ring and its two screws, on the -Y side
-    low = split + 0.4 * MM if neck >= 6.0 * MM else top - 0.5 * neck
-    out.append(_decal([((low, -0.35 * MM), (top - c, -0.35 * MM), (top - c, 0.35 * MM), (low, 0.35 * MM))], rc + 0.03 * MM, math.pi, DARK))
-    head = min(0.30 * (top - low), 2.0 * MM)
-    if head >= 0.7 * MM:
-        pocket = lathe([(0.0, 0.0), (head + 0.4 * MM, 0.0)], 20, DARK)
-        screw = _cap_screw(head, 0.4 * MM, 1.0 * head, "screw", 16)
-        for side in (-1.0, 1.0):
-            around = math.pi + side * (head + 2.6 * MM) / rc
-            height = 0.5 * (low + top - c)
-            out.append(_radial(pocket, rc + 0.03 * MM, height, around))
-            out += [_radial(m, rc + 0.03 * MM, height, around) for m in screw]
-    return out, top + hg - 0.3 * MM
+    # where the drum wall of the casting ends on each side
+    # (two lids leave the casting a band of wall at least 1.6 tube radii wide to stand on,
+    # and on a short link a lid is cut back so the casting need not lean in further than it is tall)
+    most = min(0.62 * h, h - 0.8 * rt) if all(lids) else 0.62 * h
+    most = min(most, max(h - rt + 1.2 * rise, 0.2 * R))
+    edge = [h - (min(LID_WALL * R, most) if lid else EDGE_WALL) for lid in lids]
+
+    # -- the sweep from the tube into the drum: rings around the tube, from the seam down
+    top = R + rise
+    za = top - min(0.04 * R, 0.1 * rise)  # the sweep leaves the line of the tube here
+    JS = 17  # the skin of the sweep reaches JS steps around the drum each way
+    S = R * step * JS
+    # The foot of the sweep is an oval on the drum wall (unrolled: x across, s around): it stays
+    # clear of a lid's shadow gap and just short of an edge break, so beside a lid it is drawn in
+    # and its centre moves towards the other face: the casting leans away from the lid, an elbow.
+    reach = [edge[k] - (1.0 * MM if lids[k] else SUPPORT) for k in (0, 1)]
+    xc, wide = 0.5 * (reach[0] - reach[1]), 0.5 * (reach[0] + reach[1])
+    power = POWER
+
+    def foot(angle: float, psi):
+        """The sweep when its foot reaches ``angle`` down the flanks, in the directions ``psi``
+        from the centre of the oval. Every profile of the sweep lies in a plane through the upright
+        line at x = xc: where it leaves the tube (a), where it lands (b), the direction it lands in
+        (down the drum, away from that line), how far the foot lies beyond the line of the tube,
+        the same never negative, and how high the drum's tangent meets the line of the tube."""
+        cp, sp = np.cos(psi), np.sin(psi)
+        deep = R * angle
+        rho = ((np.abs(cp) / wide) ** power + (np.abs(sp) / deep) ** power) ** (-1.0 / power)
+        ux, us = rho * cp, rho * sp
+        by, bz = R * np.sin(us / R), R * np.cos(us / R)
+        far = np.hypot(ux, by)
+        cb, sb = ux / far, by / far
+        near = -xc * cb + np.sqrt(rt * rt - (xc * sb) ** 2)
+        slope = by * sb / bz  # how steeply the drum falls away along the profile's plane
+        norm = np.sqrt(1.0 + slope * slope)
+        past = _soft(far - near, 0.1 * R)
+        a = np.column_stack([xc + near * cb, near * sb, np.full(len(psi), za)])
+        b = np.column_stack([xc + ux, by, bz])
+        along = np.column_stack([cb / norm, sb / norm, -slope / norm])
+        return a, b, along, far - near, past * norm, bz + past * slope
+
+    trial = np.linspace(0.0, math.pi, 91)
+    low, high = math.radians(20.0), min(math.radians(FLANK), 2.2 * wide / R)  # an oval no longer than 2.2 x its width
+    low = min(low, high)
+    limit = za - 0.25 * (za - R)  # the drum's tangent must meet the line of the tube below this
+    for _ in range(14):
+        if float(np.max(foot(high, trial)[5])) <= limit:
+            break
+        middle = 0.5 * (low + high)
+        if float(np.max(foot(middle, trial)[5])) <= limit:
+            low = middle
+        else:
+            high = middle
+    else:
+        high = low
+    # The directions of the profiles: towards every step of the drum's roundness on the two ends of
+    # the patch of wall the skin runs out to (x to the ends of the wall, s to +-S), so the wall
+    # stays as round as the rest of the drum; and evenly around the tube, so the tube stays round.
+    upto = np.arange(JS + 1)
+    needed = np.concatenate([np.arctan2(step * R * upto, edge[0] - xc), np.arctan2(step * R * upto, -edge[1] - xc)])
+    corners = [float(needed[JS]), float(needed[2 * JS + 1])]
+    dense = np.linspace(0.0, math.pi, 1441)
+    around = foot(high, dense)[0]
+    even = np.interp(np.linspace(0.0, math.pi, 37), np.arctan2(around[:, 1], around[:, 0]), dense)
+    room = 0.3 * np.minimum(np.diff(even, prepend=even[0] - 1.0), np.diff(even, append=even[-1] + 1.0))
+    even = even[np.min(np.abs(even[:, None] - needed[None, :]), axis=1) > room]
+    half = np.sort(np.concatenate([needed, even]))
+    psi = np.concatenate([half, -half[-2:0:-1]])
+    a, b, along, beyond, past, _ = foot(high, psi)
+
+    # A quintic that leaves the tube straight down and lands on the drum along its tangent, with no
+    # curvature at either end. Where the foot lies outside the tube this is the G2 corner blend
+    # (a concave saddle); where a lid draws the foot inside the line of the tube it is an S.
+    inside = np.clip(-beyond / (0.3 * R), 0.0, 1.0)
+    lead = 0.4 - 0.22 * inside * inside * (3.0 - 2.0 * inside)
+    l1 = (lead * (za - b[:, 2] + past * along[:, 2]))[:, None]
+    l2 = np.hypot(0.4 * past, 0.4 * min(0.22 * R, 0.6 * (za - R)))[:, None]
+    down = np.array([0.0, 0.0, -1.0])
+    control = [a, a + l1 * down, a + 2.0 * l1 * down, b - 2.0 * l2 * along, b - l2 * along, b]
+    rings = [a + np.array([0.0, 0.0, top - za])] + list(_quintic(control, 16))
+    # on over the drum wall to the outline of the patch, so sweep and wall are one skin
+    cp, sp = np.cos(psi), np.sin(psi)
+    tx = np.where(cp > 0.0, (edge[0] - xc) / np.maximum(cp, 1e-12), (-edge[1] - xc) / np.minimum(cp, -1e-12))
+    ts = S / np.maximum(np.abs(sp), 1e-12)
+    sides = np.where(cp > 0.0, edge[0], -edge[1])
+    is_corner = np.isin(np.abs(psi), corners)
+    on_side = (tx <= ts) | is_corner  # this direction ends on an end of the wall
+    on_top = (ts <= tx) | is_corner
+    bx = np.where(on_side, sides, xc + ts * cp)
+    bs = np.where(on_top, np.sign(sp) * S, tx * sp)
+    fx, fs = b[:, 0], R * np.arctan2(b[:, 1], b[:, 2])
+    for t in np.linspace(0.0, 1.0, 5)[1:]:
+        wx, ws = fx + t * (bx - fx), fs + t * (bs - fs)
+        rings.append(np.column_stack([wx, R * np.sin(ws / R), R * np.cos(ws / R)]))
+    skin = [_sheet(rings[::-1], CAST)]
+
+    # -- the rest of the drum wall, and the edge breaks of the faces something is bolted to
+    across = bx[on_top & (sp > 0.0)]  # from the +X end of the wall to the -X end
+    rest = step * np.arange(JS, SEG - JS + 1)
+    skin.append(_outward(_grid([[(xx, R * math.sin(t), R * math.cos(t)) for xx in across] for t in rest], CAST)))
+    for k, sign in enumerate((1.0, -1.0)):
+        if lids[k]:  # a lid: the same white, a part of its own behind a shadow gap
+            groove = [(R, edge[k]), (R - GAP_DEPTH, edge[k]), (R - GAP_DEPTH, edge[k] + GAP), (R, edge[k] + GAP)]
+            out.append(_about_x(lathe(groove, SEG, SHADOW), sign))
+            flat = max(R - LID_FACE * R, 0.2 * R)
+            dome = [(r, xx) for xx, r in g2_corner((edge[k] + GAP, R), (h, R), (h, flat), 14)] + [(flat - SUPPORT, h)]
+            face = lathe([(flat - SUPPORT, h), (0.0, h)], SEG, CAST)
+            out.append(_weld([_about_x(_turn(dome, CAST), sign), _about_x(face, sign)], CAST))
+        else:
+            # The edge break takes every point the sweep's skin ends on along this end of the wall,
+            # and the flat face is a fan from the same ring: one closed skin, no pinholes at the rim.
+            ends = bs[on_side & ((cp > 0.0) if k == 0 else (cp <= 0.0))] / R
+            angles = np.sort(np.concatenate([turn, ends % math.tau]))
+            angles = angles[(np.diff(angles, prepend=-1.0) > 1e-7) & (angles < math.tau - 1e-7)]
+            profile = list(g2_corner((edge[k], R), (h, R), (h, R - EDGE_FACE), 5)) + [(h, R - EDGE_FACE - SUPPORT)]
+            loops = [np.column_stack([np.full(len(angles), sign * xx), r * np.sin(angles), r * np.cos(angles)]) for xx, r in profile]
+            skin.append(_outward(_sheet(loops, CAST)))
+            count = len(angles)
+            fan = [(i, (i + 1) % count, count) for i in range(count)]
+            skin.append(_outward(Mesh(np.vstack([loops[-1], [(sign * h, 0.0, 0.0)]]), np.asarray(fan, dtype=int), CAST)))
+    out.append(_weld(skin, CAST))
+
+    # -- the hairline the tube meets the casting at
+    if seam:
+        out.append(lathe([(rt, top), (rt - 0.6 * MM, top), (rt - 0.6 * MM, top + SEAM), (rt, top + SEAM)], SEG, SHADOW))
+
+    # -- a flat land on the rim opposite the tube, when something is mounted there
+    if land:
+        p = math.sqrt(2.0 * R * 1.2 * MM)
+        sag = R - math.sqrt(R * R - p * p)
+        side = g2_corner((p, -sag - 0.4 * MM), (p, 0.0), (p - 0.7 * MM, 0.0), 4)
+        pad = [_turn([(r, zz) for r, zz in side] + [(p - 0.7 * MM - SUPPORT, 0.0)], CAST), lathe([(p - 0.7 * MM - SUPPORT, 0.0), (0.0, 0.0)], SEG, CAST)]
+        out.append(_weld(pad, CAST).moved((0.0, 0.0, -R), (180.0, 0.0, 0.0)))
+    return out
 
 
-# -- the parts -------------------------------------------------------------------------------------
+# -- the part --------------------------------------------------------------------------------------
 
 
 @model("arm_link")
 def arm_link(part_type: str, params: dict, build, free=()) -> dict:
-    """Modelled on the upper arm of a collaborative robot: cast, powder-coated joint seats clamped
-    on a clear-anodised aluminium tube. A seat face nothing is bolted to (``free``) gets its cover."""
+    """Modelled on the upper arm of a collaborative robot, all satin white: two cast joint seats
+    that sweep into the tube between them. A seat face nothing is bolted to (``free``) is closed
+    by a domed lid; a rim something is mounted on gets a flat land."""
     shaft, near, far = build.geoms[0], build.geoms[1], build.geoms[2]
     rt, length = float(shaft.size[0]), float(shaft.size[1])
     ra, w, rb = float(near.size[0]), float(near.size[1]), float(far.size[0])
     span = length - ra - rb
+    # Each casting rises one drum radius towards the other where there is room, with the tube
+    # between them; on a short link the two castings share the span and meet at one hairline.
+    rises = [min(R, 0.45 * span) for R in (ra, rb)]
+    joined = span - sum(rises) - 2.0 * SEAM < 10.0 * MM
+    if joined:
+        rises = [(span - SEAM) * R / (ra + rb) for R in (ra, rb)]
     meshes: list[Mesh] = []
-    ends = []
-    for R, names, flip in ((ra, ("a+", "a-"), False), (rb, ("b+", "b-"), True)):
-        neck = min(0.30 * R, 0.36 * span, 11.0 * MM)
-        seat, bare = _seat(R, w, rt, neck, tuple(name in free for name in names))
+    for R, rise, names, rim, flip in ((ra, rises[0], ("a+", "a-"), "base", False), (rb, rises[1], ("b+", "b-"), "end", True)):
+        seat = _seat(R, w / 2, rt, rise, tuple(name in free for name in names), rim not in free, seam=not (joined and flip))
         meshes += [m.mirrored(2).moved((0.0, 0.0, length)) for m in seat] if flip else seat
-        ends.append(length - bare if flip else bare)
-    z0, z1 = ends
-    levels = np.linspace(z0 - 1.0 * MM, z1 + 1.0 * MM, int(np.clip(math.ceil((z1 - z0) / 0.04), 1, 10)) + 1)
-    meshes.append(_turn([(rt, float(z)) for z in levels], ANODISED))
+    z0, z1 = ra + rises[0] + SEAM, length - rb - rises[1] - SEAM
+    if not joined:
+        levels = np.linspace(z0, z1, int(np.clip(math.ceil((z1 - z0) / 0.05), 1, 8)) + 1)
+        meshes.append(_turn([(rt, float(z)) for z in levels], CAST))
     size, other = round(2000 * ra), round(2000 * rb)
     text = f"L-{size} x {round(1000 * length)}" if size == other else f"L-{size}/{other} x {round(1000 * length)}"
-    height = min(0.24 * rt, 7.0 * MM, (z1 - z0 - 8.0 * MM) / (0.95 * len(text)))
-    if height >= 1.8 * MM:
+    height = min(0.085 * rt, 2.4 * MM, (z1 - z0 - 12.0 * MM) / (0.95 * len(text)))
+    if not joined and height >= 1.4 * MM:
         meshes.append(_etch(text, height, 0.5 * (z0 + z1), rt))
     return {shaft.group: [m for m in meshes if m is not None]}

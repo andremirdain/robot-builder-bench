@@ -162,10 +162,12 @@ A joint mounts by its back (`base`: its axis stands on the parent face) or by it
 (`side`: its axis lies along it); a link bolts onto the joint's output by a seat face and carries
 the next joint on its far seat. Six joints, two links and a pedestal make a six-axis arm, in one
 JSON file, and any of them can be swapped for another size. What the extra money buys shows in the
-hardware check: the six-axis arm of joint modules in `tests/test_robot_builder_arm_modules.py`
-passes with 0.3 kg in its gripper (tool sag 1.9 mm at worst, first natural frequency 13.7 Hz),
-where the showcase's servo-and-beam six-axis arm gets a warning (7.4 mm, 6.0 Hz); the two arms
-are not the same size, so read this as the class of result, not a controlled comparison. `verify` bends
+hardware check, on the two six-axis arms in `examples/showcase/`: `six_axis_arm.json`, built of
+joint modules, passes with 0.3 kg in its gripper (tool sag 1.85 mm at worst, first natural
+frequency 14.2 Hz), where `six_axis_arm_servo.json`, the servo-and-beam build, gets a warning
+(7.37 mm, 6.03 Hz); the two arms are not the same size or price ($3,234 against a few hundred
+dollars), so read this as the class of result, not a controlled comparison. The verdict covers the
+start pose and the sampled poses, not every pose the arm can reach. `verify` bends
 arm links and columns as round tubes (closed thin-walled section).
 
 **Sensors chosen for the job.** Six parts answer the questions a plate-pouring robot keeps asking:
@@ -361,11 +363,14 @@ vacuum switch. One `t5_pour` episode (38 simulated seconds) took about 10 s on a
 The other machines in the pictures are showcase designs made from the same kit (six-axis arm,
 SCARA, gantry, two-arm cell, carousel, weighing station, turntable tower, printed end effectors).
 Each assembles and passes the start-pose check on the empty bench of `t1_reach`. None has a
-controller and none has been scored. Their design files are in `examples/showcase/`, with two
-more that are in no picture: a wheeled rover, and `sensing_pour_station.json`, a pour station
-that carries all six of the job sensors (level gauge over the dish, tactile fingers, wrist
-force/torque, IMU on the tilting link, depth camera and lidar on a mast; $1,943, passes `verify`
-with 0.35 kg). `tests/test_robot_builder_showcase.py` checks that each still assembles.
+controller and none has been scored. Their design files are in `examples/showcase/`. The arms there are built of joint modules,
+links and columns; the earlier servo-and-beam builds of the same machines are kept beside them as
+`*_servo.json`. More designs that are in no picture above: a wheeled rover;
+`sensing_pour_station.json`, a pour station that carries all six of the job sensors (level gauge
+over the dish, tactile fingers, wrist force/torque, IMU on the tilting link, depth camera and lidar
+on a mast; $1,943, passes `verify` with 0.35 kg); a long-reach seven-axis arm; a six-axis arm
+riding a linear axis; a mobile manipulator (arm on a wheeled base); and a four-axis desktop
+pick-and-place arm. These four pass `verify` with 0.3 kg. `tests/test_robot_builder_showcase.py` checks that each still assembles.
 
 ## Tests
 

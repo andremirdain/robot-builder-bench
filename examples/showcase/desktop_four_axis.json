@@ -1,0 +1,97 @@
+{
+ "name": "Four-axis desktop pick-and-place",
+ "parts": [
+  {
+   "id": "base",
+   "type": "base_plate",
+   "mount": {
+    "xy": [
+     0.15,
+     0.0
+    ],
+    "yaw": 0
+   }
+  },
+  {
+   "id": "pedestal",
+   "type": "tube",
+   "size": 64,
+   "length": 0.04,
+   "attach": {
+    "to": "base.top"
+   }
+  },
+  {
+   "id": "pan",
+   "type": "joint_m",
+   "attach": {
+    "to": "pedestal.end"
+   },
+   "init": 0.0
+  },
+  {
+   "id": "shoulder",
+   "type": "joint_m",
+   "attach": {
+    "to": "pan.horn",
+    "with": "side",
+    "roll": 90
+   },
+   "init": 0.5
+  },
+  {
+   "id": "upper",
+   "type": "arm_link",
+   "size": 64,
+   "far": 50,
+   "length": 0.16,
+   "attach": {
+    "to": "shoulder.horn",
+    "with": "a-"
+   }
+  },
+  {
+   "id": "elbow",
+   "type": "joint_s",
+   "attach": {
+    "to": "upper.b-"
+   },
+   "init": -1.6
+  },
+  {
+   "id": "fore",
+   "type": "arm_link",
+   "size": 50,
+   "length": 0.15,
+   "attach": {
+    "to": "elbow.horn",
+    "with": "a-"
+   }
+  },
+  {
+   "id": "wrist",
+   "type": "joint_s",
+   "attach": {
+    "to": "fore.b-"
+   },
+   "init": 1.04
+  },
+  {
+   "id": "quill",
+   "type": "arm_link",
+   "size": 50,
+   "length": 0.08,
+   "attach": {
+    "to": "wrist.horn",
+    "with": "a-"
+   }
+  },
+  {
+   "id": "cup",
+   "type": "vacuum_cup",
+   "attach": {
+    "to": "quill.end"
+   }
+  }
+ ]
+}
