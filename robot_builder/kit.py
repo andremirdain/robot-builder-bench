@@ -33,7 +33,14 @@ import numpy as np
 from robot_builder import shapes as free
 from robot_builder import transforms as tf
 
-KIT_VERSION = "0.4"  # 0.3: lidar, depth camera, inertial unit, force/torque, liquid level and tactile finger; 0.2: printed parts of any shape
+KIT_VERSION = "0.5"  # 0.5: the caster is 1 mm shorter than the drive wheel (the wheels keep their grip); 0.4: joint modules, arm links, columns; 0.3: lidar, depth camera, inertial unit, force/torque, liquid level and tactile finger; 0.2: printed parts of any shape
+KIT_CHANGES = {
+    # version: what changed for a design or a controller written against the version before
+    "0.5": "A caster is 69 mm tall, 1 mm shorter than a drive wheel (it was 70 mm): on two wheels and two casters the wheels now keep their grip and the machine moves at wheel radius x wheel speed. Design files are unchanged; a wheeled machine drives faster than under 0.4. Result files record the kit version and hashes of the design and the controller. A joint module wider than the seat or flange it is bolted to draws a warning.",
+    "0.4": "Robot joint modules (joint_s, joint_m, joint_l, joint_xl), arm links and columns.",
+    "0.3": "Lidar, depth camera, inertial unit, force/torque sensor, liquid level sensor and tactile finger.",
+    "0.2": "Printed parts of any shape.",
+}
 
 # -- materials -------------------------------------------------------------------------------------
 
@@ -99,6 +106,7 @@ class PortSpec:
     span: tuple = (0.0, 0.0)  # half-extents along port x and y within which ``offset`` may move the mate
     multi: bool = False  # more than one child may attach
     doc: str = ""
+    fits: int = 0  # diameter [mm] of a round arm-family face (joint module, link seat, column flange); 0 = any part bolts here
 
 
 @dataclass(frozen=True)
@@ -199,7 +207,13 @@ class KitError(ValueError):
 
 BEAM_SECTION_M = 0.020
 PLATE_THICKNESS_M = 0.005
+CHASSIS_THICKNESS_M = 0.006
 ALUMINIUM_KG_M3 = 2700.0
+PLATE_PRICE = (4.0, 300.0)  # a cut [$], per square metre [$]
+CHASSIS_PRICE = (8.0, 300.0)
+STAGE_PRICE = (80.0, 260.0)  # drive, ends and carriage [$], per metre of travel [$]
+STAGE_MASS = (0.35, 1.1, 0.15)  # rail ends and drive [kg], rail per metre of travel [kg/m], carriage [kg]
+PRINT_BASE_PRICE = 2.0  # a print job [$], before material
 
 
 def _base_port(group: str = "body", span=(0.0, 0.0), multi: bool = False) -> PortSpec:
@@ -223,7 +237,7 @@ def build_base_plate() -> PartBuild:
 
 def build_chassis(size=(0.16, 0.12)) -> PartBuild:
     lx, ly = size
-    t = 0.006
+    t = CHASSIS_THICKNESS_M
     return PartBuild(
         "chassis",
         {"body": lx * ly * t * ALUMINIUM_KG_M3},
@@ -232,7 +246,7 @@ def build_chassis(size=(0.16, 0.12)) -> PartBuild:
             PortSpec("top", "body", (0, 0, t), (0, 0, 1), (1, 0, 0), (lx / 2, ly / 2), True, "top face"),
             PortSpec("under", "body", (0, 0, 0), (0, 0, -1), (1, 0, 0), (lx / 2, ly / 2), True, "underside; parts attached here point down"),
         ],
-        cost=8.0 + 300.0 * lx * ly,
+        cost=CHASSIS_PRICE[0] + CHASSIS_PRICE[1] * lx * ly,
         root="free",
     )
 
@@ -290,7 +304,7 @@ def build_plate(size=(0.10, 0.10)) -> PartBuild:
             PortSpec("top", "body", (0, 0, t), (0, 0, 1), (1, 0, 0), (lx / 2, ly / 2), True, "top face"),
             *edges,
         ],
-        cost=4.0 + 300.0 * lx * ly,
+        cost=PLATE_PRICE[0] + PLATE_PRICE[1] * lx * ly,
     )
 
 
@@ -392,7 +406,7 @@ def build_printed(shapes=(), material: str = "pla", ports=()) -> PartBuild:
     volume = sum(g.volume for g in geoms)
     if volume > 1.2e-3:
         raise KitError(f"printed: {volume * 1e6:.0f} cm^3 is more than the 1200 cm^3 a part may use")
-    return PartBuild("printed", {"body": max(volume * density, 0.001)}, geoms, [_base_port(), *extra], cost=2.0 + price * volume * 1e6)
+    return PartBuild("printed", {"body": max(volume * density, 0.001)}, geoms, [_base_port(), *extra], cost=PRINT_BASE_PRICE + price * volume * 1e6)
 
 
 # -- rotary actuators ------------------------------------------------------------------------------
@@ -504,6 +518,9 @@ ARM_SIZES = {
 }
 ARM_SEAT_FILL = 0.25  # a cast joint seat is this much metal of its outline
 ARM_FLANGE_M = 0.008
+ARM_FLANGE_FILL = 0.8  # a column's bolt flange is this much metal of its disc
+ARM_SEAT_MARGIN_M = 0.008  # a seat is this much wider than the tube, flat face to flat face
+TUBE_FLANGES_PRICE = 0.5  # a column's two bolt flanges cost this share of one cast end of its size
 
 
 def tube_section(size: int) -> dict:
@@ -538,6 +555,7 @@ def build_joint(name: str) -> Callable[[], PartBuild]:
 
     def build() -> PartBuild:
         r, hc = diameter / 2, h - JOINT_FLANGE_M
+        mm = round(diameter * 1000)
         reach = r + JOINT_BOSS_M
         boss = min(0.8 * r, hc / 2 - 0.003)
         return PartBuild(
@@ -549,9 +567,9 @@ def build_joint(name: str) -> Callable[[], PartBuild]:
                 GeomSpec("cylinder", (0.86 * r, JOINT_FLANGE_M), (0, 0, hc + JOINT_FLANGE_M / 2), group="horn", material="steel"),
             ],
             [
-                _base_port("case"),
+                PortSpec("base", "case", (0.0, 0.0, 0.0), (0.0, 0.0, -1.0), (1.0, 0.0, 0.0), doc="back of the housing, at the part origin; mounting here stands the rotation axis on the parent face", fits=mm),
                 PortSpec("side", "case", (-reach, 0, hc / 2), (-1, 0, 0), (0, 0, 1), doc="mounting boss on the side of the housing; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)"),
-                PortSpec("horn", "horn", (0, 0, h), (0, 0, 1), (1, 0, 0), doc="output flange; the child turns about this port's normal"),
+                PortSpec("horn", "horn", (0, 0, h), (0, 0, 1), (1, 0, 0), doc="output flange; the child turns about this port's normal", fits=mm),
             ],
             [JointSpec("", "revolute", "case", "horn", (0, 0, 1), (0, 0, 0), (-JOINT_RANGE_RAD, JOINT_RANGE_RAD), armature, 0.02 * torque, 0.01 * torque)],
             ActuatorSpec("position", ("",), torque, speed, math.radians(resolution_deg), (-JOINT_RANGE_RAD, JOINT_RANGE_RAD), JOINT_STIFFNESS_ERROR_RAD, accel),
@@ -574,16 +592,16 @@ def build_arm_link(length: float = 0.25, size: float = 64, far: float = 0) -> Pa
     ra, rb = size / 2000.0, far / 2000.0
     if length < ra + rb + 0.02:
         raise KitError(f"arm_link: length {length:g} m is too short for seats of {size} and {far} mm; at least {ra + rb + 0.02:.3f} m")
-    width = spec["tube"] + 0.008  # across the seat, flat face to flat face
+    width = spec["tube"] + ARM_SEAT_MARGIN_M  # across the seat, flat face to flat face
     section = tube_section(min(size, far))
     mass = section["kg_per_m"] * length + _seat_mass(size, width) + _seat_mass(far, width)
     faces = [
-        PortSpec(name, "body", (sign * width / 2, 0, z), (sign, 0, 0), (0, 0, 1), doc=doc)
-        for name, sign, z, doc in (
-            ("a+", 1, 0.0, "flat face of the near joint seat; a joint bolted here turns about an axis across the link"),
-            ("a-", -1, 0.0, "the opposite face of the near seat"),
-            ("b+", 1, length, "flat face of the far joint seat"),
-            ("b-", -1, length, "the opposite face of the far seat"),
+        PortSpec(name, "body", (sign * width / 2, 0, z), (sign, 0, 0), (0, 0, 1), doc=doc, fits=seat)
+        for name, sign, z, doc, seat in (
+            ("a+", 1, 0.0, "flat face of the near joint seat, on the link's +X side; a joint bolted here turns about an axis across the link", size),
+            ("a-", -1, 0.0, "the opposite face of the near seat, on the link's -X side", size),
+            ("b+", 1, length, "flat face of the far joint seat, on the link's +X side", far),
+            ("b-", -1, length, "the opposite face of the far seat, on the link's -X side", far),
         )
     ]
     return PartBuild(
@@ -609,7 +627,7 @@ def build_tube(length: float = 0.2, size: float = 64) -> PartBuild:
         raise KitError(f"tube: size must be one of {sorted(ARM_SIZES)}")
     spec = ARM_SIZES[size]
     r, t = size / 2000.0, ARM_FLANGE_M
-    flange = math.pi * r * r * t * 0.8 * ALUMINIUM_KG_M3
+    flange = math.pi * r * r * t * ARM_FLANGE_FILL * ALUMINIUM_KG_M3
     return PartBuild(
         "tube",
         {"body": tube_section(size)["kg_per_m"] * length + 2 * flange},
@@ -618,8 +636,11 @@ def build_tube(length: float = 0.2, size: float = 64) -> PartBuild:
             GeomSpec("cylinder", (r, t), (0, 0, t / 2)),
             GeomSpec("cylinder", (r, t), (0, 0, length - t / 2)),
         ],
-        [_base_port(), PortSpec("end", "body", (0, 0, length), (0, 0, 1), (1, 0, 0), doc="far flange")],
-        cost=spec["cut"] + spec["per_m"] * length + 0.5 * spec["end"],
+        [
+            PortSpec("base", "body", (0.0, 0.0, 0.0), (0.0, 0.0, -1.0), (1.0, 0.0, 0.0), doc="near flange, at the part origin", fits=size),
+            PortSpec("end", "body", (0, 0, length), (0, 0, 1), (1, 0, 0), doc="far flange", fits=size),
+        ],
+        cost=spec["cut"] + spec["per_m"] * length + TUBE_FLANGES_PRICE * spec["end"],
     )
 
 
@@ -636,7 +657,7 @@ def build_linear_stage(travel: float = 0.2) -> PartBuild:
     cx, cy, cz = STAGE_CARRIAGE
     return PartBuild(
         "linear_stage",
-        {"rail": 0.35 + 1.1 * travel, "carriage": 0.15},
+        {"rail": STAGE_MASS[0] + STAGE_MASS[1] * travel, "carriage": STAGE_MASS[2]},
         [
             GeomSpec("box", (length, rail_w, rail_h), (0, 0, rail_h / 2), group="rail"),
             GeomSpec("box", (cx, cy, cz), (-travel / 2, 0, rail_h + cz / 2), group="carriage", material="steel"),
@@ -649,7 +670,7 @@ def build_linear_stage(travel: float = 0.2) -> PartBuild:
         ],
         [JointSpec("", "prismatic", "rail", "carriage", (1, 0, 0), (0, 0, 0), (0.0, travel), 0.6, 8.0, 1.0)],
         ActuatorSpec("position", ("",), 80.0, 0.30, 0.00002, (0.0, travel), 0.002, 3.0),
-        cost=80.0 + 260.0 * travel,
+        cost=STAGE_PRICE[0] + STAGE_PRICE[1] * travel,
     )
 
 
@@ -772,7 +793,10 @@ def build_vacuum_cup() -> PartBuild:
 
 WHEEL_RADIUS_M = 0.035
 WHEEL_AXLE_M = 0.035  # axle below the mounting face
+WHEEL_OFFSET_M = 0.027  # the wheel's mid-plane, to the +Y side of the motor
 ROLLING_HEIGHT_M = WHEEL_AXLE_M + WHEEL_RADIUS_M
+CASTER_CLEARANCE_M = 0.001  # a caster is this much shorter than a drive wheel: on four points of equal height the wheels unload and slip
+CASTER_HEIGHT_M = ROLLING_HEIGHT_M - CASTER_CLEARANCE_M
 
 
 def build_wheel_drive() -> PartBuild:
@@ -781,7 +805,7 @@ def build_wheel_drive() -> PartBuild:
         {"motor": 0.11, "wheel": 0.05},
         [
             GeomSpec("box", (0.045, 0.028, 0.045), (0, 0, 0.0225), group="motor", material="housing"),
-            GeomSpec("cylinder", (WHEEL_RADIUS_M, 0.020), (0, 0.027, WHEEL_AXLE_M), (-90.0, 0, 0), group="wheel", material="wheel"),
+            GeomSpec("cylinder", (WHEEL_RADIUS_M, 0.020), (0, WHEEL_OFFSET_M, WHEEL_AXLE_M), (-90.0, 0, 0), group="wheel", material="wheel"),
         ],
         [_base_port("motor")],
         [JointSpec("", "revolute", "motor", "wheel", (0, 1, 0), (0, 0, WHEEL_AXLE_M), None, 0.0002, 0.002, 0.002)],
@@ -796,8 +820,8 @@ def build_caster() -> PartBuild:
         "caster",
         {"body": 0.03},
         [
-            GeomSpec("cylinder", (0.010, ROLLING_HEIGHT_M - ball), (0, 0, (ROLLING_HEIGHT_M - ball) / 2), material="steel"),
-            GeomSpec("sphere", (ball,), (0, 0, ROLLING_HEIGHT_M - ball), material="glide"),
+            GeomSpec("cylinder", (0.010, CASTER_HEIGHT_M - ball), (0, 0, (CASTER_HEIGHT_M - ball) / 2), material="steel"),
+            GeomSpec("sphere", (ball,), (0, 0, CASTER_HEIGHT_M - ball), material="glide"),
         ],
         [_base_port()],
         cost=5.0,
@@ -1163,8 +1187,25 @@ _register(
     "is held rigidly against the cup until the command goes to 0, or the pull exceeds 6 N, or the peeling moment exceeds 0.04 N m (the seal then breaks). "
     "Its reading in obs[\"joints\"] is 1 while sealed and 0 otherwise.",
 )
-_register("wheel_drive", "locomotion", "Gearmotor with a 70 mm rubber wheel, 0.8 N m, 15 rad/s. Command = wheel speed in rad/s.", {}, build_wheel_drive, "The wheel rolls along the part's X. Mounted under a chassis its contact point is 70 mm below the deck.")
-_register("caster", "locomotion", "Ball caster, 70 mm tall to match the drive wheel.", {}, build_caster)
+_register(
+    "wheel_drive",
+    "locomotion",
+    f"Gearmotor with a {2000 * WHEEL_RADIUS_M:g} mm rubber wheel, 0.8 N m, 15 rad/s. Command = wheel speed in rad/s.",
+    {},
+    build_wheel_drive,
+    f"The wheel rolls along the part's X and stands {1000 * WHEEL_OFFSET_M:g} mm to the part's +Y side of the motor. Mounted under a chassis (`deck.under`, the part's +Z pointing down) its contact point is "
+    f"{1000 * ROLLING_HEIGHT_M:g} mm below the deck, and a positive speed drives the machine towards the part's -X at {1000 * WHEEL_RADIUS_M:g} mm per radian: at roll 0 that is the chassis's -X. "
+    "Two drives at roll 0 take the same command to go straight; turn one by roll 180 to put both wheels outboard, and it then takes the opposite sign. "
+    "The wheel speed read back is the speed of the wheel, not of the machine: a wheel that slips or spins in the air still reads its command.",
+)
+_register(
+    "caster",
+    "locomotion",
+    f"Ball caster, {1000 * CASTER_HEIGHT_M:g} mm tall: {1000 * CASTER_CLEARANCE_M:g} mm shorter than the drive wheel, so the wheels keep their grip.",
+    {},
+    build_caster,
+    f"It slides in every direction (friction {MATERIALS['glide'][1]:g}). Two drive wheels and one or two casters make a machine that steers by the difference of its wheel speeds.",
+)
 _register(
     "camera",
     "sensor",
@@ -1270,3 +1311,227 @@ def build_part(type_name: str, params: dict) -> PartBuild:
                 raise KitError(f"{type_name}: {name} must be a list")
         checked[name] = value
     return part_type.build(**checked)
+
+
+# -- what the catalogue says about itself: one source for the docs, the checks and the tests ----------
+
+CONTROL_PERIOD_S = 0.02  # the controller runs, and every sensor is read, once per period
+
+
+def formulas(type_name: str) -> dict | None:
+    """Price [$] and mass [kg] of a part that is cut or printed to size, as Python expressions of its
+    parameters (a parameter left out takes its default) and of the lookup ``tables`` given with
+    them. Built from the constants the builders use; the tests evaluate them against the builders.
+    None for a part with one fixed price and mass."""
+    small = "min(size, far or size)"
+    tube_kg = {size: round(tube_section(size)["kg_per_m"], 6) for size in ARM_SIZES}
+    arm_tables = {
+        "CUT": {size: spec["cut"] for size, spec in ARM_SIZES.items()},
+        "PER_M": {size: spec["per_m"] for size, spec in ARM_SIZES.items()},
+        "END": {size: spec["end"] for size, spec in ARM_SIZES.items()},
+        "TUBE_KG_PER_M": tube_kg,
+        "TUBE_M": {size: spec["tube"] for size, spec in ARM_SIZES.items()},
+    }
+    seat = f"{ARM_SEAT_FILL * ALUMINIUM_KG_M3:g} * pi * (TUBE_M[{small}] + {ARM_SEAT_MARGIN_M:g})"
+    table = {
+        "chassis": {
+            "price": f"{CHASSIS_PRICE[0]:g} + {CHASSIS_PRICE[1]:g} * size[0] * size[1]",
+            "mass": f"{CHASSIS_THICKNESS_M * ALUMINIUM_KG_M3:g} * size[0] * size[1]",
+        },
+        "plate": {
+            "price": f"{PLATE_PRICE[0]:g} + {PLATE_PRICE[1]:g} * size[0] * size[1]",
+            "mass": f"{PLATE_THICKNESS_M * ALUMINIUM_KG_M3:g} * size[0] * size[1]",
+        },
+        "beam": {
+            "price": "CUT[section] + PER_M[section] * length",
+            "mass": "KG_PER_M[section] * length",
+            "tables": {
+                "CUT": {side: spec["cut"] for side, spec in BEAM_SECTIONS.items()},
+                "PER_M": {side: spec["per_m"] for side, spec in BEAM_SECTIONS.items()},
+                "KG_PER_M": {side: spec["kg_per_m"] for side, spec in BEAM_SECTIONS.items()},
+            },
+        },
+        "printed": {
+            "price": f"{PRINT_BASE_PRICE:g} + PER_CM3[material] * volume_cm3",
+            "mass": "max(KG_PER_CM3[material] * volume_cm3, 0.001)",
+            "tables": {
+                "PER_CM3": {name: price for name, (_, price) in PRINT_MATERIALS.items()},
+                "KG_PER_CM3": {name: density * 1e-6 for name, (density, _) in PRINT_MATERIALS.items()},
+            },
+            "note": "volume_cm3 is the summed volume of the shapes; where two shapes overlap the overlap counts twice",
+        },
+        "arm_link": {
+            "price": f"CUT[{small}] + PER_M[{small}] * length + END[size] + END[far or size]",
+            "mass": f"TUBE_KG_PER_M[{small}] * length + {seat} * ((size / 2000) ** 2 + ((far or size) / 2000) ** 2)",
+            "tables": arm_tables,
+            "note": "the tube is that of the smaller seat; each seat is a cast end of its own size",
+        },
+        "tube": {
+            "price": f"CUT[size] + PER_M[size] * length + {TUBE_FLANGES_PRICE:g} * END[size]",
+            "mass": f"TUBE_KG_PER_M[size] * length + {2 * ARM_FLANGE_FILL * ARM_FLANGE_M * ALUMINIUM_KG_M3:g} * pi * (size / 2000) ** 2",
+            "tables": {key: arm_tables[key] for key in ("CUT", "PER_M", "END", "TUBE_KG_PER_M")},
+        },
+        "linear_stage": {
+            "price": f"{STAGE_PRICE[0]:g} + {STAGE_PRICE[1]:g} * travel",
+            "mass": f"{STAGE_MASS[0] + STAGE_MASS[2]:g} + {STAGE_MASS[1]:g} * travel",
+        },
+        "finger_flat": {"price": "5", "mass": "0.008 + 0.25 * length * width / 0.016"},
+        "finger_vee": {"price": "9", "mass": "0.014 + 0.3 * length"},
+        "finger_tactile": {"price": "38", "mass": "0.010 + 0.25 * length * width / 0.016"},
+    }
+    return table.get(type_name)
+
+
+def evaluate_formula(expression: str, params: dict, tables: dict | None = None) -> float:
+    """Evaluate one of the ``formulas`` expressions for a set of parameters."""
+    names = {"pi": math.pi, "min": min, "max": max, **(tables or {}), **params}
+    return float(eval(expression, {"__builtins__": {}}, names))  # noqa: S307 - the kit's own expressions
+
+
+def sensor_reading(kind: str, params: dict) -> dict:
+    """What ``obs["sensors"][part id]`` is for a sensor of ``kind``: the type of the value, its unit,
+    every key of a dict reading, how often it refreshes and its noise (one standard deviation).
+    ``sigma`` holds the noise figures as numbers, by field, for the tests."""
+    period_ms = CONTROL_PERIOD_S * 1000
+    every = f"every control period ({period_ms:g} ms)"
+    frame = lambda: f"every {1000.0 / params['rate_hz']:g} ms ({params['rate_hz']:g} Hz); between frames the last one is repeated with its time `t`"  # noqa: E731
+    mean = f"the mean over the last control period ({period_ms:g} ms)"
+    if kind == "camera":
+        low, high = params["range"]
+        return {
+            "type": "dict",
+            "fields": {
+                "t": "time the frame was taken [s]",
+                "objects": 'one entry per tagged object in view, by name (dish_base_00, dish_lid_00, flask, additive_vessel, ...): {"pos": [x, y, z] of the object\'s origin in the bench frame [m], "up": the object\'s +Z as a unit vector in the bench frame}; an object out of view, out of range or hidden is absent',
+            },
+            "refresh": frame(),
+            "noise": f"{params['noise_m'] * 1000:g} mm + {params['noise_per_m'] * 1000:g} mm per metre of distance, on each axis of pos; up is exact",
+            "limits": f"tags between {low:g} and {high:g} m, within {math.degrees(params['half_angle']):g} degrees of the view axis, with a clear line of sight",
+            "sigma": {},
+        }
+    if kind == "load_cell":
+        return {
+            "type": "number",
+            "unit": "N",
+            "fields": {"": f"axial force between the two faces, positive when the load pulls them apart; {mean}. Its own load-side half ({build_load_cell().groups['out'] * 1000:g} g) counts as load"},
+            "refresh": every,
+            "noise": f"{params['noise_n']:g} N",
+            "limits": f"clipped to +/-{params['range_n']:g} N",
+            "sigma": {"": params["noise_n"]},
+        }
+    if kind == "scale":
+        return {
+            "type": "number",
+            "unit": "g",
+            "fields": {"": f"mass resting on the pan, zeroed at the start of the episode; {mean}"},
+            "refresh": every,
+            "noise": f"{params['noise_g']:g} g, reported in steps of {params['resolution_g']:g} g",
+            "limits": f"clipped to +/-{params['range_g']:g} g",
+            "sigma": {"": params["noise_g"]},
+        }
+    if kind in ("distance", "level"):
+        low, high = params["range"]
+        what = "first surface along the part's +Z" if kind == "distance" else "first surface along its beam; the agar surface inside a dish counts"
+        return {
+            "type": "number",
+            "unit": "m",
+            "fields": {"": f"distance from the sensor to the {what}"},
+            "refresh": every,
+            "noise": f"{params['noise_m'] * 1000:g} mm",
+            "limits": f"reads {high:g} when nothing is within {high:g} m; nearer than {low:g} m reads {low:g}",
+            "sigma": {"": params["noise_m"]},
+        }
+    if kind == "bumper":
+        return {"type": "number", "unit": "0 or 1", "fields": {"": "1 while something presses the paddle, else 0"}, "refresh": every, "noise": "none", "limits": "", "sigma": {}}
+    if kind == "lidar":
+        low, high = params["range"]
+        step = 360.0 / params["rays"]
+        return {
+            "type": "dict",
+            "fields": {
+                "t": "time the scan was taken [s]",
+                "angle_step_deg": f"angle between neighbouring rays: {step:g} degrees",
+                "ranges": f"list of {params['rays']} distances [m]; ranges[k] looks k x {step:g} degrees from the part's +X towards its +Y; 0 = no return",
+            },
+            "refresh": frame(),
+            "noise": f"{params['noise_m'] * 1000:g} mm on each range",
+            "limits": f"returns between {low:g} and {high:g} m",
+            "sigma": {"ranges": params["noise_m"]},
+        }
+    if kind == "depth_camera":
+        low, high = params["range"]
+        return {
+            "type": "dict",
+            "fields": {
+                "t": "time the frame was taken [s]",
+                "columns": f"image width: {params['columns']}",
+                "rows": f"image height: {params['rows']}",
+                "depth": f"{params['rows']} rows of {params['columns']} distances along the view axis [m], row 0 at the top; 0 = no return",
+            },
+            "refresh": frame(),
+            "noise": f"{params['noise_m'] * 1000:g} mm + {params['noise_per_m2'] * 1000:g} mm x (depth in metres) squared, on each pixel",
+            "limits": f"returns between {low:g} and {high:g} m; view {2 * math.degrees(params['half_angle_h']):g} x {2 * math.degrees(params['half_angle_v']):g} degrees",
+            "sigma": {},
+        }
+    if kind == "imu":
+        return {
+            "type": "dict",
+            "fields": {
+                "accel": "[x, y, z] acceleration in the part's own axes, gravity included [m/s^2]",
+                "gyro": "[x, y, z] turn rate about the part's own axes [rad/s]",
+                "up": "which way is up, as a unit vector in the part's own axes",
+                "tilt_deg": "angle between the part's +Z and straight up [degrees]",
+            },
+            "refresh": every,
+            "noise": f"accel {params['accel_noise']:g} m/s^2, gyro {params['gyro_noise']:g} rad/s, up about 0.3 degrees",
+            "limits": f"accel clipped to +/-{params['accel_range']:g} m/s^2, gyro to +/-{params['gyro_range']:g} rad/s",
+            "sigma": {"accel": params["accel_noise"], "gyro": params["gyro_noise"]},
+        }
+    if kind == "force_torque":
+        return {
+            "type": "dict",
+            "fields": {
+                "force": f"[x, y, z] force the load side applies to the sensor, in the part's own axes [N]; {mean}. Its own load-side half ({build_force_torque().groups['out'] * 1000:g} g) counts as load",
+                "torque": "[x, y, z] torque the load side applies, about the middle of the sensor, in the part's own axes [N m]",
+            },
+            "refresh": every,
+            "noise": f"force {params['noise_n']:g} N, torque {params['noise_nm']:g} N m",
+            "limits": f"clipped to +/-{params['range_n']:g} N and +/-{params['range_nm']:g} N m",
+            "sigma": {"force": params["noise_n"], "torque": params["noise_nm"]},
+        }
+    if kind == "tactile":
+        return {
+            "type": "number",
+            "unit": "N",
+            "fields": {"": f"force pressing on the pad; {mean}"},
+            "refresh": every,
+            "noise": f"{params['noise_n']:g} N",
+            "limits": f"0 to {params['range_n']:g} N",
+            "sigma": {"": params["noise_n"]},
+        }
+    raise KitError(f"no reading is described for a sensor of kind {kind!r}")
+
+
+def actuator_interface(spec: ActuatorSpec, joints: list) -> dict:
+    """What the controller sends to, and reads back from, one actuated part: ``obs["joints"][part id]``."""
+    linear = spec.kind == "gripper" or any(j.kind == "prismatic" for j in joints)
+    unit = "m" if linear else "rad"
+    low, high = spec.command
+    if spec.kind == "suction":
+        return {"command": "0 = off, 1 = on (0.5 or more counts as on)", "command_unit": "0 or 1", "reads": "1 while the cup is sealed to something, else 0", "read_unit": "0 or 1", "init": "not used"}
+    if spec.kind == "velocity":
+        return {
+            "command": f"wheel speed, {low:g} to {high:g} rad/s; positive turns the wheel counter-clockwise about the part's +Y, which rolls a machine standing on that wheel towards the part's -X",
+            "command_unit": "rad/s",
+            "reads": "the wheel's speed now, not quantised",
+            "read_unit": "rad/s",
+            "init": "not used",
+        }
+    what = "gap between the two jaw ports" if spec.kind == "gripper" else ("carriage position" if linear else "angle of the output")
+    return {
+        "command": f"{what}, {low:g} to {high:g} {unit}",
+        "command_unit": unit,
+        "reads": f"the {what} now, in steps of {spec.resolution:g} {unit}",
+        "read_unit": unit,
+        "init": f"{what} at the start of the episode [{unit}]; default {(high if spec.kind == 'gripper' else min(max(0.0, low), high)):g}",
+    }

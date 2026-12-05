@@ -1,10 +1,85 @@
 {
- "kit_version": "0.4",
+ "kit_version": "0.5",
  "limits": {
   "parts": 64,
   "actuators": 16,
   "sensors": 8,
   "printed_parts": 10
+ },
+ "control_period_s": 0.02,
+ "workspace": {
+  "bench_x": [
+   0.0,
+   0.7
+  ],
+  "bench_y": [
+   -0.7,
+   0.7
+  ],
+  "margin_m": 0.15,
+  "height_m": 1.2
+ },
+ "labware_limits": {
+  "crush_n": 15.0,
+  "break_n": 150.0
+ },
+ "arm_example": {
+  "name": "three-axis arm of joint modules",
+  "parts": [
+   {
+    "id": "base",
+    "type": "base_plate",
+    "mount": {
+     "xy": [
+      0.1,
+      0.0
+     ],
+     "yaw": 0
+    }
+   },
+   {
+    "id": "column",
+    "type": "tube",
+    "size": 64,
+    "length": 0.1,
+    "attach": {
+     "to": "base.top"
+    }
+   },
+   {
+    "id": "pan",
+    "type": "joint_m",
+    "attach": {
+     "to": "column.end"
+    }
+   },
+   {
+    "id": "shoulder",
+    "type": "joint_m",
+    "attach": {
+     "to": "pan.horn",
+     "with": "side"
+    }
+   },
+   {
+    "id": "upper",
+    "type": "arm_link",
+    "size": 64,
+    "far": 50,
+    "length": 0.25,
+    "attach": {
+     "to": "shoulder.horn",
+     "with": "a-"
+    }
+   },
+   {
+    "id": "elbow",
+    "type": "joint_s",
+    "attach": {
+     "to": "upper.b-"
+    }
+   }
+  ]
  },
  "parts": [
   {
@@ -38,7 +113,8 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     },
     {
      "name": "top",
@@ -63,11 +139,30 @@
      ],
      "many": true,
      "on": "body",
-     "doc": "top face"
+     "doc": "top face",
+     "fits": null
     }
    ],
    "mass_kg": 0.9,
-   "price": 20.0
+   "price": 20.0,
+   "price_formula": "20",
+   "mass_formula": "0.9",
+   "example": {
+    "name": "base_plate example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.3,
+        0.0
+       ],
+       "yaw": 0
+      }
+     }
+    ]
+   }
   },
   {
    "type": "chassis",
@@ -111,7 +206,8 @@
      ],
      "many": true,
      "on": "body",
-     "doc": "top face"
+     "doc": "top face",
+     "fits": null
     },
     {
      "name": "under",
@@ -136,11 +232,34 @@
      ],
      "many": true,
      "on": "body",
-     "doc": "underside; parts attached here point down"
+     "doc": "underside; parts attached here point down",
+     "fits": null
     }
    ],
    "mass_kg": 0.311,
-   "price": 13.76
+   "price": 13.76,
+   "price_formula": "8 + 300 * size[0] * size[1]",
+   "mass_formula": "16.2 * size[0] * size[1]",
+   "example": {
+    "name": "chassis example",
+    "parts": [
+     {
+      "id": "deck",
+      "type": "chassis",
+      "size": [
+       0.16,
+       0.12
+      ],
+      "mount": {
+       "xy": [
+        0.3,
+        0.0
+       ],
+       "yaw": 0
+      }
+     }
+    ]
+   }
   },
   {
    "type": "beam",
@@ -191,7 +310,8 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     },
     {
      "name": "end",
@@ -216,7 +336,8 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "far end face"
+     "doc": "far end face",
+     "fits": null
     },
     {
      "name": "+x",
@@ -241,7 +362,8 @@
      ],
      "many": true,
      "on": "body",
-     "doc": "side face +x; offset slides along the beam"
+     "doc": "side face +x; offset slides along the beam",
+     "fits": null
     },
     {
      "name": "-x",
@@ -266,7 +388,8 @@
      ],
      "many": true,
      "on": "body",
-     "doc": "side face -x; offset slides along the beam"
+     "doc": "side face -x; offset slides along the beam",
+     "fits": null
     },
     {
      "name": "+y",
@@ -291,7 +414,8 @@
      ],
      "many": true,
      "on": "body",
-     "doc": "side face +y; offset slides along the beam"
+     "doc": "side face +y; offset slides along the beam",
+     "fits": null
     },
     {
      "name": "-y",
@@ -316,11 +440,56 @@
      ],
      "many": true,
      "on": "body",
-     "doc": "side face -y; offset slides along the beam"
+     "doc": "side face -y; offset slides along the beam",
+     "fits": null
     }
    ],
    "mass_kg": 0.1,
-   "price": 7.0
+   "price": 7.0,
+   "price_formula": "CUT[section] + PER_M[section] * length",
+   "mass_formula": "KG_PER_M[section] * length",
+   "formula_tables": {
+    "CUT": {
+     "20": 3.0,
+     "30": 4.0,
+     "40": 5.0
+    },
+    "PER_M": {
+     "20": 20.0,
+     "30": 32.0,
+     "40": 48.0
+    },
+    "KG_PER_M": {
+     "20": 0.5,
+     "30": 0.9,
+     "40": 1.6
+    }
+   },
+   "example": {
+    "name": "beam example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "mast",
+      "type": "beam",
+      "length": 0.2,
+      "section": 20,
+      "attach": {
+       "to": "base.top"
+      }
+     }
+    ]
+   }
   },
   {
    "type": "plate",
@@ -364,7 +533,8 @@
      ],
      "many": true,
      "on": "body",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     },
     {
      "name": "top",
@@ -389,7 +559,8 @@
      ],
      "many": true,
      "on": "body",
-     "doc": "top face"
+     "doc": "top face",
+     "fits": null
     },
     {
      "name": "+x",
@@ -414,7 +585,8 @@
      ],
      "many": true,
      "on": "body",
-     "doc": "edge face +x; offset slides along the edge"
+     "doc": "edge face +x; offset slides along the edge",
+     "fits": null
     },
     {
      "name": "-x",
@@ -439,7 +611,8 @@
      ],
      "many": true,
      "on": "body",
-     "doc": "edge face -x; offset slides along the edge"
+     "doc": "edge face -x; offset slides along the edge",
+     "fits": null
     },
     {
      "name": "+y",
@@ -464,7 +637,8 @@
      ],
      "many": true,
      "on": "body",
-     "doc": "edge face +y; offset slides along the edge"
+     "doc": "edge face +y; offset slides along the edge",
+     "fits": null
     },
     {
      "name": "-y",
@@ -489,11 +663,41 @@
      ],
      "many": true,
      "on": "body",
-     "doc": "edge face -y; offset slides along the edge"
+     "doc": "edge face -y; offset slides along the edge",
+     "fits": null
     }
    ],
    "mass_kg": 0.135,
-   "price": 7.0
+   "price": 7.0,
+   "price_formula": "4 + 300 * size[0] * size[1]",
+   "mass_formula": "13.5 * size[0] * size[1]",
+   "example": {
+    "name": "plate example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "shelf",
+      "type": "plate",
+      "size": [
+       0.1,
+       0.1
+      ],
+      "attach": {
+       "to": "base.top"
+      }
+     }
+    ]
+   }
   },
   {
    "type": "printed",
@@ -544,11 +748,59 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     }
    ],
    "mass_kg": 0.0018,
-   "price": 2.48
+   "price": 2.48,
+   "price_formula": "2 + PER_CM3[material] * volume_cm3",
+   "mass_formula": "max(KG_PER_CM3[material] * volume_cm3, 0.001)",
+   "formula_tables": {
+    "PER_CM3": {
+     "pla": 0.12,
+     "tpu": 0.2
+    },
+    "KG_PER_CM3": {
+     "pla": 0.00045,
+     "tpu": 0.0006
+    }
+   },
+   "formula_note": "volume_cm3 is the summed volume of the shapes; where two shapes overlap the overlap counts twice",
+   "example": {
+    "name": "printed example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "hook",
+      "type": "printed",
+      "shapes": [
+       {
+        "type": "box",
+        "size": [
+         0.04,
+         0.02,
+         0.005
+        ]
+       }
+      ],
+      "material": "pla",
+      "attach": {
+       "to": "base.top"
+      }
+     }
+    ]
+   }
   },
   {
    "type": "servo_s",
@@ -581,7 +833,8 @@
      ],
      "many": false,
      "on": "case",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     },
     {
      "name": "side",
@@ -606,7 +859,8 @@
      ],
      "many": false,
      "on": "case",
-     "doc": "side of the case; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)"
+     "doc": "side of the case; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)",
+     "fits": null
     },
     {
      "name": "horn",
@@ -631,7 +885,8 @@
      ],
      "many": false,
      "on": "horn",
-     "doc": "output face; the child turns about this port's normal"
+     "doc": "output face; the child turns about this port's normal",
+     "fits": null
     },
     {
      "name": "arm",
@@ -656,7 +911,8 @@
      ],
      "many": false,
      "on": "horn",
-     "doc": "output bracket pointing radially; the child swings like a forearm"
+     "doc": "output bracket pointing radially; the child swings like a forearm",
+     "fits": null
     }
    ],
    "mass_kg": 0.06,
@@ -692,6 +948,40 @@
     "command_range": [
      -2.61799,
      2.61799
+    ],
+    "full_force_at_error": 0.03490658503988659,
+    "stiffness": 42.972
+   },
+   "controller": {
+    "command": "angle of the output, -2.61799 to 2.61799 rad",
+    "command_unit": "rad",
+    "reads": "the angle of the output now, in steps of 0.00506145 rad",
+    "read_unit": "rad",
+    "init": "angle of the output at the start of the episode [rad]; default 0"
+   },
+   "price_formula": "22",
+   "mass_formula": "0.06",
+   "example": {
+    "name": "servo_s example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "servo",
+      "type": "servo_s",
+      "attach": {
+       "to": "base.top"
+      }
+     }
     ]
    }
   },
@@ -726,7 +1016,8 @@
      ],
      "many": false,
      "on": "case",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     },
     {
      "name": "side",
@@ -751,7 +1042,8 @@
      ],
      "many": false,
      "on": "case",
-     "doc": "side of the case; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)"
+     "doc": "side of the case; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)",
+     "fits": null
     },
     {
      "name": "horn",
@@ -776,7 +1068,8 @@
      ],
      "many": false,
      "on": "horn",
-     "doc": "output face; the child turns about this port's normal"
+     "doc": "output face; the child turns about this port's normal",
+     "fits": null
     },
     {
      "name": "arm",
@@ -801,7 +1094,8 @@
      ],
      "many": false,
      "on": "horn",
-     "doc": "output bracket pointing radially; the child swings like a forearm"
+     "doc": "output bracket pointing radially; the child swings like a forearm",
+     "fits": null
     }
    ],
    "mass_kg": 0.13,
@@ -837,6 +1131,40 @@
     "command_range": [
      -2.61799,
      2.61799
+    ],
+    "full_force_at_error": 0.03490658503988659,
+    "stiffness": 114.592
+   },
+   "controller": {
+    "command": "angle of the output, -2.61799 to 2.61799 rad",
+    "command_unit": "rad",
+    "reads": "the angle of the output now, in steps of 0.00153589 rad",
+    "read_unit": "rad",
+    "init": "angle of the output at the start of the episode [rad]; default 0"
+   },
+   "price_formula": "70",
+   "mass_formula": "0.13",
+   "example": {
+    "name": "servo_m example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "servo",
+      "type": "servo_m",
+      "attach": {
+       "to": "base.top"
+      }
+     }
     ]
    }
   },
@@ -871,7 +1199,8 @@
      ],
      "many": false,
      "on": "case",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     },
     {
      "name": "side",
@@ -896,7 +1225,8 @@
      ],
      "many": false,
      "on": "case",
-     "doc": "side of the case; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)"
+     "doc": "side of the case; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)",
+     "fits": null
     },
     {
      "name": "horn",
@@ -921,7 +1251,8 @@
      ],
      "many": false,
      "on": "horn",
-     "doc": "output face; the child turns about this port's normal"
+     "doc": "output face; the child turns about this port's normal",
+     "fits": null
     },
     {
      "name": "arm",
@@ -946,7 +1277,8 @@
      ],
      "many": false,
      "on": "horn",
-     "doc": "output bracket pointing radially; the child swings like a forearm"
+     "doc": "output bracket pointing radially; the child swings like a forearm",
+     "fits": null
     }
    ],
    "mass_kg": 0.3,
@@ -982,6 +1314,40 @@
     "command_range": [
      -2.61799,
      2.61799
+    ],
+    "full_force_at_error": 0.03490658503988659,
+    "stiffness": 286.479
+   },
+   "controller": {
+    "command": "angle of the output, -2.61799 to 2.61799 rad",
+    "command_unit": "rad",
+    "reads": "the angle of the output now, in steps of 0.00153589 rad",
+    "read_unit": "rad",
+    "init": "angle of the output at the start of the episode [rad]; default 0"
+   },
+   "price_formula": "190",
+   "mass_formula": "0.3",
+   "example": {
+    "name": "servo_l example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "servo",
+      "type": "servo_l",
+      "attach": {
+       "to": "base.top"
+      }
+     }
     ]
    }
   },
@@ -1016,7 +1382,8 @@
      ],
      "many": false,
      "on": "case",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     },
     {
      "name": "side",
@@ -1041,7 +1408,8 @@
      ],
      "many": false,
      "on": "case",
-     "doc": "side of the case; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)"
+     "doc": "side of the case; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)",
+     "fits": null
     },
     {
      "name": "horn",
@@ -1066,7 +1434,8 @@
      ],
      "many": false,
      "on": "horn",
-     "doc": "output face; the child turns about this port's normal"
+     "doc": "output face; the child turns about this port's normal",
+     "fits": null
     },
     {
      "name": "arm",
@@ -1091,7 +1460,8 @@
      ],
      "many": false,
      "on": "horn",
-     "doc": "output bracket pointing radially; the child swings like a forearm"
+     "doc": "output bracket pointing radially; the child swings like a forearm",
+     "fits": null
     }
    ],
    "mass_kg": 0.85,
@@ -1127,6 +1497,40 @@
     "command_range": [
      -2.61799,
      2.61799
+    ],
+    "full_force_at_error": 0.03490658503988659,
+    "stiffness": 859.437
+   },
+   "controller": {
+    "command": "angle of the output, -2.61799 to 2.61799 rad",
+    "command_unit": "rad",
+    "reads": "the angle of the output now, in steps of 0.000383972 rad",
+    "read_unit": "rad",
+    "init": "angle of the output at the start of the episode [rad]; default 0"
+   },
+   "price_formula": "480",
+   "mass_formula": "0.85",
+   "example": {
+    "name": "servo_xl example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "servo",
+      "type": "servo_xl",
+      "attach": {
+       "to": "base.top"
+      }
+     }
     ]
    }
   },
@@ -1161,7 +1565,8 @@
      ],
      "many": false,
      "on": "case",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     },
     {
      "name": "top",
@@ -1186,7 +1591,8 @@
      ],
      "many": true,
      "on": "top",
-     "doc": "rotating top face"
+     "doc": "rotating top face",
+     "fits": null
     }
    ],
    "mass_kg": 0.9,
@@ -1219,6 +1625,40 @@
     "command_range": [
      -1000.0,
      1000.0
+    ],
+    "full_force_at_error": 0.017453292519943295,
+    "stiffness": 458.366
+   },
+   "controller": {
+    "command": "angle of the output, -1000 to 1000 rad",
+    "command_unit": "rad",
+    "reads": "the angle of the output now, in steps of 0.000872665 rad",
+    "read_unit": "rad",
+    "init": "angle of the output at the start of the episode [rad]; default 0"
+   },
+   "price_formula": "150",
+   "mass_formula": "0.9",
+   "example": {
+    "name": "turntable example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "table",
+      "type": "turntable",
+      "attach": {
+       "to": "base.top"
+      }
+     }
     ]
    }
   },
@@ -1253,7 +1693,8 @@
      ],
      "many": false,
      "on": "case",
-     "doc": "underside, at the part origin"
+     "doc": "back of the housing, at the part origin; mounting here stands the rotation axis on the parent face",
+     "fits": 50
     },
     {
      "name": "side",
@@ -1278,7 +1719,8 @@
      ],
      "many": false,
      "on": "case",
-     "doc": "mounting boss on the side of the housing; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)"
+     "doc": "mounting boss on the side of the housing; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)",
+     "fits": null
     },
     {
      "name": "horn",
@@ -1303,7 +1745,8 @@
      ],
      "many": false,
      "on": "horn",
-     "doc": "output flange; the child turns about this port's normal"
+     "doc": "output flange; the child turns about this port's normal",
+     "fits": 50
     }
    ],
    "mass_kg": 0.36,
@@ -1339,6 +1782,40 @@
     "command_range": [
      -6.28319,
      6.28319
+    ],
+    "full_force_at_error": 0.008726646259971648,
+    "stiffness": 572.958
+   },
+   "controller": {
+    "command": "angle of the output, -6.28319 to 6.28319 rad",
+    "command_unit": "rad",
+    "reads": "the angle of the output now, in steps of 0.000349066 rad",
+    "read_unit": "rad",
+    "init": "angle of the output at the start of the episode [rad]; default 0"
+   },
+   "price_formula": "240",
+   "mass_formula": "0.36",
+   "example": {
+    "name": "joint_s example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "joint",
+      "type": "joint_s",
+      "attach": {
+       "to": "base.top"
+      }
+     }
     ]
    }
   },
@@ -1373,7 +1850,8 @@
      ],
      "many": false,
      "on": "case",
-     "doc": "underside, at the part origin"
+     "doc": "back of the housing, at the part origin; mounting here stands the rotation axis on the parent face",
+     "fits": 64
     },
     {
      "name": "side",
@@ -1398,7 +1876,8 @@
      ],
      "many": false,
      "on": "case",
-     "doc": "mounting boss on the side of the housing; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)"
+     "doc": "mounting boss on the side of the housing; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)",
+     "fits": null
     },
     {
      "name": "horn",
@@ -1423,7 +1902,8 @@
      ],
      "many": false,
      "on": "horn",
-     "doc": "output flange; the child turns about this port's normal"
+     "doc": "output flange; the child turns about this port's normal",
+     "fits": 64
     }
    ],
    "mass_kg": 0.66,
@@ -1459,6 +1939,40 @@
     "command_range": [
      -6.28319,
      6.28319
+    ],
+    "full_force_at_error": 0.008726646259971648,
+    "stiffness": 1604.282
+   },
+   "controller": {
+    "command": "angle of the output, -6.28319 to 6.28319 rad",
+    "command_unit": "rad",
+    "reads": "the angle of the output now, in steps of 0.000174533 rad",
+    "read_unit": "rad",
+    "init": "angle of the output at the start of the episode [rad]; default 0"
+   },
+   "price_formula": "460",
+   "mass_formula": "0.66",
+   "example": {
+    "name": "joint_m example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "joint",
+      "type": "joint_m",
+      "attach": {
+       "to": "base.top"
+      }
+     }
     ]
    }
   },
@@ -1493,7 +2007,8 @@
      ],
      "many": false,
      "on": "case",
-     "doc": "underside, at the part origin"
+     "doc": "back of the housing, at the part origin; mounting here stands the rotation axis on the parent face",
+     "fits": 80
     },
     {
      "name": "side",
@@ -1518,7 +2033,8 @@
      ],
      "many": false,
      "on": "case",
-     "doc": "mounting boss on the side of the housing; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)"
+     "doc": "mounting boss on the side of the housing; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)",
+     "fits": null
     },
     {
      "name": "horn",
@@ -1543,7 +2059,8 @@
      ],
      "many": false,
      "on": "horn",
-     "doc": "output flange; the child turns about this port's normal"
+     "doc": "output flange; the child turns about this port's normal",
+     "fits": 80
     }
    ],
    "mass_kg": 1.2,
@@ -1579,6 +2096,40 @@
     "command_range": [
      -6.28319,
      6.28319
+    ],
+    "full_force_at_error": 0.008726646259971648,
+    "stiffness": 4125.296
+   },
+   "controller": {
+    "command": "angle of the output, -6.28319 to 6.28319 rad",
+    "command_unit": "rad",
+    "reads": "the angle of the output now, in steps of 8.72665e-05 rad",
+    "read_unit": "rad",
+    "init": "angle of the output at the start of the episode [rad]; default 0"
+   },
+   "price_formula": "820",
+   "mass_formula": "1.2",
+   "example": {
+    "name": "joint_l example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "joint",
+      "type": "joint_l",
+      "attach": {
+       "to": "base.top"
+      }
+     }
     ]
    }
   },
@@ -1613,7 +2164,8 @@
      ],
      "many": false,
      "on": "case",
-     "doc": "underside, at the part origin"
+     "doc": "back of the housing, at the part origin; mounting here stands the rotation axis on the parent face",
+     "fits": 100
     },
     {
      "name": "side",
@@ -1638,7 +2190,8 @@
      ],
      "many": false,
      "on": "case",
-     "doc": "mounting boss on the side of the housing; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)"
+     "doc": "mounting boss on the side of the housing; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)",
+     "fits": null
     },
     {
      "name": "horn",
@@ -1663,7 +2216,8 @@
      ],
      "many": false,
      "on": "horn",
-     "doc": "output flange; the child turns about this port's normal"
+     "doc": "output flange; the child turns about this port's normal",
+     "fits": 100
     }
    ],
    "mass_kg": 2.1,
@@ -1699,6 +2253,40 @@
     "command_range": [
      -6.28319,
      6.28319
+    ],
+    "full_force_at_error": 0.008726646259971648,
+    "stiffness": 9167.325
+   },
+   "controller": {
+    "command": "angle of the output, -6.28319 to 6.28319 rad",
+    "command_unit": "rad",
+    "reads": "the angle of the output now, in steps of 8.72665e-05 rad",
+    "read_unit": "rad",
+    "init": "angle of the output at the start of the episode [rad]; default 0"
+   },
+   "price_formula": "1350",
+   "mass_formula": "2.1",
+   "example": {
+    "name": "joint_xl example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "joint",
+      "type": "joint_xl",
+      "attach": {
+       "to": "base.top"
+      }
+     }
     ]
    }
   },
@@ -1764,7 +2352,8 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "rim of the near seat, in line with the tube"
+     "doc": "rim of the near seat, in line with the tube",
+     "fits": null
     },
     {
      "name": "end",
@@ -1789,7 +2378,8 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "rim of the far seat, in line with the tube"
+     "doc": "rim of the far seat, in line with the tube",
+     "fits": null
     },
     {
      "name": "a+",
@@ -1814,7 +2404,8 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "flat face of the near joint seat; a joint bolted here turns about an axis across the link"
+     "doc": "flat face of the near joint seat, on the link's +X side; a joint bolted here turns about an axis across the link",
+     "fits": 64
     },
     {
      "name": "a-",
@@ -1839,7 +2430,8 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "the opposite face of the near seat"
+     "doc": "the opposite face of the near seat, on the link's -X side",
+     "fits": 64
     },
     {
      "name": "b+",
@@ -1864,7 +2456,8 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "flat face of the far joint seat"
+     "doc": "flat face of the far joint seat, on the link's +X side",
+     "fits": 64
     },
     {
      "name": "b-",
@@ -1889,11 +2482,81 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "the opposite face of the far seat"
+     "doc": "the opposite face of the far seat, on the link's -X side",
+     "fits": 64
     }
    ],
    "mass_kg": 0.4651,
-   "price": 53.75
+   "price": 53.75,
+   "price_formula": "CUT[min(size, far or size)] + PER_M[min(size, far or size)] * length + END[size] + END[far or size]",
+   "mass_formula": "TUBE_KG_PER_M[min(size, far or size)] * length + 675 * pi * (TUBE_M[min(size, far or size)] + 0.008) * ((size / 2000) ** 2 + ((far or size) / 2000) ** 2)",
+   "formula_tables": {
+    "CUT": {
+     "50": 10.0,
+     "64": 12.0,
+     "80": 14.0,
+     "100": 16.0
+    },
+    "PER_M": {
+     "50": 40.0,
+     "64": 55.0,
+     "80": 75.0,
+     "100": 100.0
+    },
+    "END": {
+     "50": 9.0,
+     "64": 14.0,
+     "80": 22.0,
+     "100": 34.0
+    },
+    "TUBE_KG_PER_M": {
+     "50": 0.710393,
+     "64": 0.92245,
+     "80": 1.39958,
+     "100": 1.755836
+    },
+    "TUBE_M": {
+     "50": 0.036,
+     "64": 0.046,
+     "80": 0.058,
+     "100": 0.072
+    }
+   },
+   "formula_note": "the tube is that of the smaller seat; each seat is a cast end of its own size",
+   "example": {
+    "name": "arm_link example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "shoulder",
+      "type": "joint_m",
+      "attach": {
+       "to": "base.top"
+      }
+     },
+     {
+      "id": "upper",
+      "type": "arm_link",
+      "length": 0.25,
+      "size": 64,
+      "far": 0,
+      "attach": {
+       "to": "shoulder.horn",
+       "with": "a-"
+      }
+     }
+    ]
+   }
   },
   {
    "type": "tube",
@@ -1945,7 +2608,8 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "underside, at the part origin"
+     "doc": "near flange, at the part origin",
+     "fits": 64
     },
     {
      "name": "end",
@@ -1970,11 +2634,65 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "far flange"
+     "doc": "far flange",
+     "fits": 64
     }
    ],
    "mass_kg": 0.2957,
-   "price": 30.0
+   "price": 30.0,
+   "price_formula": "CUT[size] + PER_M[size] * length + 0.5 * END[size]",
+   "mass_formula": "TUBE_KG_PER_M[size] * length + 34.56 * pi * (size / 2000) ** 2",
+   "formula_tables": {
+    "CUT": {
+     "50": 10.0,
+     "64": 12.0,
+     "80": 14.0,
+     "100": 16.0
+    },
+    "PER_M": {
+     "50": 40.0,
+     "64": 55.0,
+     "80": 75.0,
+     "100": 100.0
+    },
+    "END": {
+     "50": 9.0,
+     "64": 14.0,
+     "80": 22.0,
+     "100": 34.0
+    },
+    "TUBE_KG_PER_M": {
+     "50": 0.710393,
+     "64": 0.92245,
+     "80": 1.39958,
+     "100": 1.755836
+    }
+   },
+   "example": {
+    "name": "tube example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "column",
+      "type": "tube",
+      "length": 0.2,
+      "size": 64,
+      "attach": {
+       "to": "base.top"
+      }
+     }
+    ]
+   }
   },
   {
    "type": "linear_stage",
@@ -2015,7 +2733,8 @@
      ],
      "many": true,
      "on": "rail",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     },
     {
      "name": "end_a",
@@ -2040,7 +2759,8 @@
      ],
      "many": false,
      "on": "rail",
-     "doc": "rail end where the carriage sits at position 0; mount here to stand the rail on end"
+     "doc": "rail end where the carriage sits at position 0; mount here to stand the rail on end",
+     "fits": null
     },
     {
      "name": "end_b",
@@ -2065,7 +2785,8 @@
      ],
      "many": false,
      "on": "rail",
-     "doc": "rail end at full travel"
+     "doc": "rail end at full travel",
+     "fits": null
     },
     {
      "name": "carriage",
@@ -2090,7 +2811,8 @@
      ],
      "many": true,
      "on": "carriage",
-     "doc": "moving carriage face; +X is the direction of travel"
+     "doc": "moving carriage face; +X is the direction of travel",
+     "fits": null
     }
    ],
    "mass_kg": 0.72,
@@ -2126,6 +2848,41 @@
     "command_range": [
      0.0,
      0.2
+    ],
+    "full_force_at_error": 0.002,
+    "stiffness": 40000.0
+   },
+   "controller": {
+    "command": "carriage position, 0 to 0.2 m",
+    "command_unit": "m",
+    "reads": "the carriage position now, in steps of 2e-05 m",
+    "read_unit": "m",
+    "init": "carriage position at the start of the episode [m]; default 0"
+   },
+   "price_formula": "80 + 260 * travel",
+   "mass_formula": "0.5 + 1.1 * travel",
+   "example": {
+    "name": "linear_stage example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "slide",
+      "type": "linear_stage",
+      "travel": 0.2,
+      "attach": {
+       "to": "base.top"
+      }
+     }
     ]
    }
   },
@@ -2192,7 +2949,8 @@
      ],
      "many": false,
      "on": "case",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     },
     {
      "name": "side",
@@ -2217,7 +2975,8 @@
      ],
      "many": false,
      "on": "case",
-     "doc": "side of the case; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)"
+     "doc": "side of the case; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)",
+     "fits": null
     },
     {
      "name": "horn",
@@ -2242,7 +3001,8 @@
      ],
      "many": false,
      "on": "horn",
-     "doc": "output face; the child turns about this port's normal"
+     "doc": "output face; the child turns about this port's normal",
+     "fits": null
     },
     {
      "name": "arm",
@@ -2267,7 +3027,8 @@
      ],
      "many": false,
      "on": "horn",
-     "doc": "output bracket pointing radially; the child swings like a forearm"
+     "doc": "output bracket pointing radially; the child swings like a forearm",
+     "fits": null
     }
    ],
    "mass_kg": 0.035,
@@ -2293,7 +3054,39 @@
      "moves": "horn",
      "relative_to": "case"
     }
-   ]
+   ],
+   "price_formula": "6",
+   "mass_formula": "0.035",
+   "example": {
+    "name": "hinge example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "pivot",
+      "type": "hinge",
+      "damping": 0.002,
+      "range_deg": [
+       -170.0,
+       170.0
+      ],
+      "spring": 0.0,
+      "rest_deg": 0.0,
+      "attach": {
+       "to": "base.top"
+      }
+     }
+    ]
+   }
   },
   {
    "type": "gripper_s",
@@ -2326,7 +3119,8 @@
      ],
      "many": false,
      "on": "palm",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     },
     {
      "name": "jaw_l",
@@ -2351,7 +3145,8 @@
      ],
      "many": false,
      "on": "jaw_l",
-     "doc": "jaw carriage; a finger grows along +Z and its +X points at the other jaw"
+     "doc": "jaw carriage; a finger grows along +Z and its +X points at the other jaw",
+     "fits": null
     },
     {
      "name": "jaw_r",
@@ -2376,7 +3171,8 @@
      ],
      "many": false,
      "on": "jaw_r",
-     "doc": "jaw carriage; a finger grows along +Z and its +X points at the other jaw"
+     "doc": "jaw carriage; a finger grows along +Z and its +X points at the other jaw",
+     "fits": null
     }
    ],
    "mass_kg": 0.1,
@@ -2432,6 +3228,40 @@
     "command_range": [
      0.0,
      0.07
+    ],
+    "full_force_at_error": 0.001,
+    "stiffness": 30000.0
+   },
+   "controller": {
+    "command": "gap between the two jaw ports, 0 to 0.07 m",
+    "command_unit": "m",
+    "reads": "the gap between the two jaw ports now, in steps of 0.0001 m",
+    "read_unit": "m",
+    "init": "gap between the two jaw ports at the start of the episode [m]; default 0.07"
+   },
+   "price_formula": "85",
+   "mass_formula": "0.1",
+   "example": {
+    "name": "gripper_s example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "hand",
+      "type": "gripper_s",
+      "attach": {
+       "to": "base.top"
+      }
+     }
     ]
    }
   },
@@ -2466,7 +3296,8 @@
      ],
      "many": false,
      "on": "palm",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     },
     {
      "name": "jaw_l",
@@ -2491,7 +3322,8 @@
      ],
      "many": false,
      "on": "jaw_l",
-     "doc": "jaw carriage; a finger grows along +Z and its +X points at the other jaw"
+     "doc": "jaw carriage; a finger grows along +Z and its +X points at the other jaw",
+     "fits": null
     },
     {
      "name": "jaw_r",
@@ -2516,7 +3348,8 @@
      ],
      "many": false,
      "on": "jaw_r",
-     "doc": "jaw carriage; a finger grows along +Z and its +X points at the other jaw"
+     "doc": "jaw carriage; a finger grows along +Z and its +X points at the other jaw",
+     "fits": null
     }
    ],
    "mass_kg": 0.16,
@@ -2572,6 +3405,40 @@
     "command_range": [
      0.03,
      0.14
+    ],
+    "full_force_at_error": 0.001,
+    "stiffness": 10000.0
+   },
+   "controller": {
+    "command": "gap between the two jaw ports, 0.03 to 0.14 m",
+    "command_unit": "m",
+    "reads": "the gap between the two jaw ports now, in steps of 0.0001 m",
+    "read_unit": "m",
+    "init": "gap between the two jaw ports at the start of the episode [m]; default 0.14"
+   },
+   "price_formula": "120",
+   "mass_formula": "0.16",
+   "example": {
+    "name": "gripper_w example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "hand",
+      "type": "gripper_w",
+      "attach": {
+       "to": "base.top"
+      }
+     }
     ]
    }
   },
@@ -2621,7 +3488,8 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     },
     {
      "name": "tip",
@@ -2646,11 +3514,55 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "finger tip"
+     "doc": "finger tip",
+     "fits": null
     }
    ],
    "mass_kg": 0.0205,
-   "price": 5.0
+   "price": 5.0,
+   "price_formula": "5",
+   "mass_formula": "0.008 + 0.25 * length * width / 0.016",
+   "example": {
+    "name": "finger_flat example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "hand",
+      "type": "gripper_s",
+      "attach": {
+       "to": "base.top"
+      }
+     },
+     {
+      "id": "left",
+      "type": "finger_flat",
+      "length": 0.05,
+      "width": 0.016,
+      "attach": {
+       "to": "hand.jaw_l"
+      }
+     },
+     {
+      "id": "right",
+      "type": "finger_flat",
+      "length": 0.05,
+      "width": 0.016,
+      "attach": {
+       "to": "hand.jaw_r"
+      }
+     }
+    ]
+   }
   },
   {
    "type": "finger_vee",
@@ -2707,11 +3619,57 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     }
    ],
    "mass_kg": 0.029,
-   "price": 9.0
+   "price": 9.0,
+   "price_formula": "9",
+   "mass_formula": "0.014 + 0.3 * length",
+   "example": {
+    "name": "finger_vee example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "hand",
+      "type": "gripper_s",
+      "attach": {
+       "to": "base.top"
+      }
+     },
+     {
+      "id": "left",
+      "type": "finger_vee",
+      "length": 0.05,
+      "width": 0.02,
+      "groove": "across",
+      "attach": {
+       "to": "hand.jaw_l"
+      }
+     },
+     {
+      "id": "right",
+      "type": "finger_vee",
+      "length": 0.05,
+      "width": 0.02,
+      "groove": "across",
+      "attach": {
+       "to": "hand.jaw_r"
+      }
+     }
+    ]
+   }
   },
   {
    "type": "vacuum_cup",
@@ -2744,7 +3702,8 @@
      ],
      "many": false,
      "on": "stem",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     }
    ],
    "mass_kg": 0.04,
@@ -2759,13 +3718,45 @@
      0.0,
      1.0
     ]
+   },
+   "controller": {
+    "command": "0 = off, 1 = on (0.5 or more counts as on)",
+    "command_unit": "0 or 1",
+    "reads": "1 while the cup is sealed to something, else 0",
+    "read_unit": "0 or 1",
+    "init": "not used"
+   },
+   "price_formula": "40",
+   "mass_formula": "0.04",
+   "example": {
+    "name": "vacuum_cup example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "cup",
+      "type": "vacuum_cup",
+      "attach": {
+       "to": "base.top"
+      }
+     }
+    ]
    }
   },
   {
    "type": "wheel_drive",
    "family": "locomotion",
    "summary": "Gearmotor with a 70 mm rubber wheel, 0.8 N m, 15 rad/s. Command = wheel speed in rad/s.",
-   "notes": "The wheel rolls along the part's X. Mounted under a chassis its contact point is 70 mm below the deck.",
+   "notes": "The wheel rolls along the part's X and stands 27 mm to the part's +Y side of the motor. Mounted under a chassis (`deck.under`, the part's +Z pointing down) its contact point is 70 mm below the deck, and a positive speed drives the machine towards the part's -X at 35 mm per radian: at roll 0 that is the chassis's -X. Two drives at roll 0 take the same command to go straight; turn one by roll 180 to put both wheels outboard, and it then takes the opposite sign. The wheel speed read back is the speed of the wheel, not of the machine: a wheel that slips or spins in the air still reads its command.",
    "root": null,
    "params": {},
    "ports": [
@@ -2792,7 +3783,8 @@
      ],
      "many": false,
      "on": "motor",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     }
    ],
    "mass_kg": 0.16,
@@ -2826,13 +3818,82 @@
      -15.0,
      15.0
     ]
+   },
+   "controller": {
+    "command": "wheel speed, -15 to 15 rad/s; positive turns the wheel counter-clockwise about the part's +Y, which rolls a machine standing on that wheel towards the part's -X",
+    "command_unit": "rad/s",
+    "reads": "the wheel's speed now, not quantised",
+    "read_unit": "rad/s",
+    "init": "not used"
+   },
+   "price_formula": "30",
+   "mass_formula": "0.16",
+   "example": {
+    "name": "wheel_drive example",
+    "parts": [
+     {
+      "id": "deck",
+      "type": "chassis",
+      "mount": {
+       "xy": [
+        0.3,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "left",
+      "type": "wheel_drive",
+      "attach": {
+       "to": "deck.under",
+       "offset": [
+        0.0,
+        -0.045
+       ]
+      }
+     },
+     {
+      "id": "right",
+      "type": "wheel_drive",
+      "attach": {
+       "to": "deck.under",
+       "offset": [
+        0.0,
+        0.045
+       ]
+      }
+     },
+     {
+      "id": "front",
+      "type": "caster",
+      "attach": {
+       "to": "deck.under",
+       "offset": [
+        0.06,
+        0.0
+       ]
+      }
+     },
+     {
+      "id": "rear",
+      "type": "caster",
+      "attach": {
+       "to": "deck.under",
+       "offset": [
+        -0.06,
+        0.0
+       ]
+      }
+     }
+    ]
    }
   },
   {
    "type": "caster",
    "family": "locomotion",
-   "summary": "Ball caster, 70 mm tall to match the drive wheel.",
-   "notes": "",
+   "summary": "Ball caster, 69 mm tall: 1 mm shorter than the drive wheel, so the wheels keep their grip.",
+   "notes": "It slides in every direction (friction 0.05). Two drive wheels and one or two casters make a machine that steers by the difference of its wheel speeds.",
    "root": null,
    "params": {},
    "ports": [
@@ -2859,11 +3920,74 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     }
    ],
    "mass_kg": 0.03,
-   "price": 5.0
+   "price": 5.0,
+   "price_formula": "5",
+   "mass_formula": "0.03",
+   "example": {
+    "name": "caster example",
+    "parts": [
+     {
+      "id": "deck",
+      "type": "chassis",
+      "mount": {
+       "xy": [
+        0.3,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "left",
+      "type": "wheel_drive",
+      "attach": {
+       "to": "deck.under",
+       "offset": [
+        0.0,
+        -0.045
+       ]
+      }
+     },
+     {
+      "id": "right",
+      "type": "wheel_drive",
+      "attach": {
+       "to": "deck.under",
+       "offset": [
+        0.0,
+        0.045
+       ]
+      }
+     },
+     {
+      "id": "front",
+      "type": "caster",
+      "attach": {
+       "to": "deck.under",
+       "offset": [
+        0.06,
+        0.0
+       ]
+      }
+     },
+     {
+      "id": "rear",
+      "type": "caster",
+      "attach": {
+       "to": "deck.under",
+       "offset": [
+        -0.06,
+        0.0
+       ]
+      }
+     }
+    ]
+   }
   },
   {
    "type": "camera",
@@ -2904,7 +4028,8 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     }
    ],
    "mass_kg": 0.08,
@@ -2919,6 +4044,43 @@
     "rate_hz": 10.0,
     "noise_m": 0.0005,
     "noise_per_m": 0.001
+   },
+   "controller": {
+    "type": "dict",
+    "fields": {
+     "t": "time the frame was taken [s]",
+     "objects": "one entry per tagged object in view, by name (dish_base_00, dish_lid_00, flask, additive_vessel, ...): {\"pos\": [x, y, z] of the object's origin in the bench frame [m], \"up\": the object's +Z as a unit vector in the bench frame}; an object out of view, out of range or hidden is absent"
+    },
+    "refresh": "every 100 ms (10 Hz); between frames the last one is repeated with its time `t`",
+    "noise": "0.5 mm + 1 mm per metre of distance, on each axis of pos; up is exact",
+    "limits": "tags between 0.08 and 1.5 m, within 35 degrees of the view axis, with a clear line of sight",
+    "sigma": {}
+   },
+   "price_formula": "160",
+   "mass_formula": "0.08",
+   "example": {
+    "name": "camera example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "cam",
+      "type": "camera",
+      "tilt": 0.0,
+      "attach": {
+       "to": "base.top"
+      }
+     }
+    ]
    }
   },
   {
@@ -2952,7 +4114,8 @@
      ],
      "many": false,
      "on": "base",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     },
     {
      "name": "out",
@@ -2977,7 +4140,8 @@
      ],
      "many": false,
      "on": "out",
-     "doc": "load side"
+     "doc": "load side",
+     "fits": null
     }
    ],
    "mass_kg": 0.03,
@@ -2986,6 +4150,44 @@
     "kind": "load_cell",
     "range_n": 50.0,
     "noise_n": 0.01
+   },
+   "controller": {
+    "type": "number",
+    "unit": "N",
+    "fields": {
+     "": "axial force between the two faces, positive when the load pulls them apart; the mean over the last control period (20 ms). Its own load-side half (15 g) counts as load"
+    },
+    "refresh": "every control period (20 ms)",
+    "noise": "0.01 N",
+    "limits": "clipped to +/-50 N",
+    "sigma": {
+     "": 0.01
+    }
+   },
+   "price_formula": "45",
+   "mass_formula": "0.03",
+   "example": {
+    "name": "load_cell example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "cell",
+      "type": "load_cell",
+      "attach": {
+       "to": "base.top"
+      }
+     }
+    ]
    }
   },
   {
@@ -3019,7 +4221,8 @@
      ],
      "many": false,
      "on": "housing",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     }
    ],
    "mass_kg": 0.68,
@@ -3029,6 +4232,37 @@
     "range_g": 2000.0,
     "noise_g": 0.02,
     "resolution_g": 0.01
+   },
+   "controller": {
+    "type": "number",
+    "unit": "g",
+    "fields": {
+     "": "mass resting on the pan, zeroed at the start of the episode; the mean over the last control period (20 ms)"
+    },
+    "refresh": "every control period (20 ms)",
+    "noise": "0.02 g, reported in steps of 0.01 g",
+    "limits": "clipped to +/-2000 g",
+    "sigma": {
+     "": 0.02
+    }
+   },
+   "price_formula": "140",
+   "mass_formula": "0.68",
+   "example": {
+    "name": "scale example",
+    "parts": [
+     {
+      "id": "balance",
+      "type": "scale",
+      "mount": {
+       "xy": [
+        0.3,
+        0.0
+       ],
+       "yaw": 0
+      }
+     }
+    ]
    }
   },
   {
@@ -3062,7 +4296,8 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     }
    ],
    "mass_kg": 0.005,
@@ -3074,6 +4309,44 @@
      1.0
     ],
     "noise_m": 0.001
+   },
+   "controller": {
+    "type": "number",
+    "unit": "m",
+    "fields": {
+     "": "distance from the sensor to the first surface along the part's +Z"
+    },
+    "refresh": "every control period (20 ms)",
+    "noise": "1 mm",
+    "limits": "reads 1 when nothing is within 1 m; nearer than 0.01 m reads 0.01",
+    "sigma": {
+     "": 0.001
+    }
+   },
+   "price_formula": "12",
+   "mass_formula": "0.005",
+   "example": {
+    "name": "distance example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "range",
+      "type": "distance",
+      "attach": {
+       "to": "base.top"
+      }
+     }
+    ]
    }
   },
   {
@@ -3107,13 +4380,50 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     }
    ],
    "mass_kg": 0.004,
    "price": 4.0,
    "sensor": {
     "kind": "bumper"
+   },
+   "controller": {
+    "type": "number",
+    "unit": "0 or 1",
+    "fields": {
+     "": "1 while something presses the paddle, else 0"
+    },
+    "refresh": "every control period (20 ms)",
+    "noise": "none",
+    "limits": "",
+    "sigma": {}
+   },
+   "price_formula": "4",
+   "mass_formula": "0.004",
+   "example": {
+    "name": "bumper example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "touch",
+      "type": "bumper",
+      "attach": {
+       "to": "base.top"
+      }
+     }
+    ]
    }
   },
   {
@@ -3147,7 +4457,8 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     }
    ],
    "mass_kg": 0.047,
@@ -3161,6 +4472,45 @@
     ],
     "rate_hz": 10.0,
     "noise_m": 0.008
+   },
+   "controller": {
+    "type": "dict",
+    "fields": {
+     "t": "time the scan was taken [s]",
+     "angle_step_deg": "angle between neighbouring rays: 2 degrees",
+     "ranges": "list of 180 distances [m]; ranges[k] looks k x 2 degrees from the part's +X towards its +Y; 0 = no return"
+    },
+    "refresh": "every 100 ms (10 Hz); between frames the last one is repeated with its time `t`",
+    "noise": "8 mm on each range",
+    "limits": "returns between 0.03 and 4 m",
+    "sigma": {
+     "ranges": 0.008
+    }
+   },
+   "price_formula": "90",
+   "mass_formula": "0.047",
+   "example": {
+    "name": "lidar example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "scan",
+      "type": "lidar",
+      "attach": {
+       "to": "base.top"
+      }
+     }
+    ]
    }
   },
   {
@@ -3202,7 +4552,8 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     }
    ],
    "mass_kg": 0.075,
@@ -3220,6 +4571,45 @@
     "rate_hz": 10.0,
     "noise_m": 0.0005,
     "noise_per_m2": 0.004
+   },
+   "controller": {
+    "type": "dict",
+    "fields": {
+     "t": "time the frame was taken [s]",
+     "columns": "image width: 32",
+     "rows": "image height: 24",
+     "depth": "24 rows of 32 distances along the view axis [m], row 0 at the top; 0 = no return"
+    },
+    "refresh": "every 100 ms (10 Hz); between frames the last one is repeated with its time `t`",
+    "noise": "0.5 mm + 4 mm x (depth in metres) squared, on each pixel",
+    "limits": "returns between 0.07 and 1.5 m; view 87 x 58 degrees",
+    "sigma": {}
+   },
+   "price_formula": "270",
+   "mass_formula": "0.075",
+   "example": {
+    "name": "depth_camera example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "eye",
+      "type": "depth_camera",
+      "tilt": 0.0,
+      "attach": {
+       "to": "base.top"
+      }
+     }
+    ]
    }
   },
   {
@@ -3253,7 +4643,8 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     }
    ],
    "mass_kg": 0.003,
@@ -3264,6 +4655,47 @@
     "gyro_noise": 0.003,
     "accel_range": 156.0,
     "gyro_range": 34.9
+   },
+   "controller": {
+    "type": "dict",
+    "fields": {
+     "accel": "[x, y, z] acceleration in the part's own axes, gravity included [m/s^2]",
+     "gyro": "[x, y, z] turn rate about the part's own axes [rad/s]",
+     "up": "which way is up, as a unit vector in the part's own axes",
+     "tilt_deg": "angle between the part's +Z and straight up [degrees]"
+    },
+    "refresh": "every control period (20 ms)",
+    "noise": "accel 0.03 m/s^2, gyro 0.003 rad/s, up about 0.3 degrees",
+    "limits": "accel clipped to +/-156 m/s^2, gyro to +/-34.9 rad/s",
+    "sigma": {
+     "accel": 0.03,
+     "gyro": 0.003
+    }
+   },
+   "price_formula": "25",
+   "mass_formula": "0.003",
+   "example": {
+    "name": "imu example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "unit",
+      "type": "imu",
+      "attach": {
+       "to": "base.top"
+      }
+     }
+    ]
    }
   },
   {
@@ -3297,7 +4729,8 @@
      ],
      "many": false,
      "on": "base",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     },
     {
      "name": "out",
@@ -3322,7 +4755,8 @@
      ],
      "many": false,
      "on": "out",
-     "doc": "load side"
+     "doc": "load side",
+     "fits": null
     }
    ],
    "mass_kg": 0.092,
@@ -3333,6 +4767,45 @@
     "range_nm": 5.0,
     "noise_n": 0.05,
     "noise_nm": 0.002
+   },
+   "controller": {
+    "type": "dict",
+    "fields": {
+     "force": "[x, y, z] force the load side applies to the sensor, in the part's own axes [N]; the mean over the last control period (20 ms). Its own load-side half (42 g) counts as load",
+     "torque": "[x, y, z] torque the load side applies, about the middle of the sensor, in the part's own axes [N m]"
+    },
+    "refresh": "every control period (20 ms)",
+    "noise": "force 0.05 N, torque 0.002 N m",
+    "limits": "clipped to +/-150 N and +/-5 N m",
+    "sigma": {
+     "force": 0.05,
+     "torque": 0.002
+    }
+   },
+   "price_formula": "780",
+   "mass_formula": "0.092",
+   "example": {
+    "name": "force_torque example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "wrist",
+      "type": "force_torque",
+      "attach": {
+       "to": "base.top"
+      }
+     }
+    ]
    }
   },
   {
@@ -3366,7 +4839,8 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     }
    ],
    "mass_kg": 0.035,
@@ -3378,6 +4852,44 @@
      0.3
     ],
     "noise_m": 0.0001
+   },
+   "controller": {
+    "type": "number",
+    "unit": "m",
+    "fields": {
+     "": "distance from the sensor to the first surface along its beam; the agar surface inside a dish counts"
+    },
+    "refresh": "every control period (20 ms)",
+    "noise": "0.1 mm",
+    "limits": "reads 0.3 when nothing is within 0.3 m; nearer than 0.03 m reads 0.03",
+    "sigma": {
+     "": 0.0001
+    }
+   },
+   "price_formula": "320",
+   "mass_formula": "0.035",
+   "example": {
+    "name": "level example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "probe",
+      "type": "level",
+      "attach": {
+       "to": "base.top"
+      }
+     }
+    ]
    }
   },
   {
@@ -3426,7 +4938,8 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "underside, at the part origin"
+     "doc": "underside, at the part origin",
+     "fits": null
     },
     {
      "name": "tip",
@@ -3451,7 +4964,8 @@
      ],
      "many": false,
      "on": "body",
-     "doc": "finger tip"
+     "doc": "finger tip",
+     "fits": null
     }
    ],
    "mass_kg": 0.0225,
@@ -3460,6 +4974,62 @@
     "kind": "tactile",
     "range_n": 50.0,
     "noise_n": 0.05
+   },
+   "controller": {
+    "type": "number",
+    "unit": "N",
+    "fields": {
+     "": "force pressing on the pad; the mean over the last control period (20 ms)"
+    },
+    "refresh": "every control period (20 ms)",
+    "noise": "0.05 N",
+    "limits": "0 to 50 N",
+    "sigma": {
+     "": 0.05
+    }
+   },
+   "price_formula": "38",
+   "mass_formula": "0.010 + 0.25 * length * width / 0.016",
+   "example": {
+    "name": "finger_tactile example",
+    "parts": [
+     {
+      "id": "base",
+      "type": "base_plate",
+      "mount": {
+       "xy": [
+        0.2,
+        0.0
+       ],
+       "yaw": 0
+      }
+     },
+     {
+      "id": "hand",
+      "type": "gripper_s",
+      "attach": {
+       "to": "base.top"
+      }
+     },
+     {
+      "id": "left",
+      "type": "finger_tactile",
+      "length": 0.05,
+      "width": 0.016,
+      "attach": {
+       "to": "hand.jaw_l"
+      }
+     },
+     {
+      "id": "right",
+      "type": "finger_tactile",
+      "length": 0.05,
+      "width": 0.016,
+      "attach": {
+       "to": "hand.jaw_r"
+      }
+     }
+    ]
    }
   }
  ]

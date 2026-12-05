@@ -2,7 +2,7 @@
   "name": "reference reach arm",
   "parts": [
     {"id": "base", "type": "base_plate", "mount": {"xy": [0.08, 0.0], "yaw": 0}},
-    {"id": "pan", "type": "servo_l", "attach": {"to": "base.top"}},
+    {"id": "pan", "type": "servo_m", "attach": {"to": "base.top"}},
     {"id": "mast", "type": "beam", "length": 0.12, "attach": {"to": "pan.horn"}},
     {"id": "shoulder", "type": "servo_l", "attach": {"to": "mast.end", "with": "side", "roll": 90}},
     {"id": "upper", "type": "beam", "length": 0.30, "attach": {"to": "shoulder.arm"}},
