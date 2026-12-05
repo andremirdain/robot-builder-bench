@@ -15,7 +15,8 @@ h1 { font-size:clamp(44px,8vw,84px); line-height:1; letter-spacing:-0.03em; marg
 h2 { font-size:20px; line-height:1.2; margin:56px 0 14px; font-weight:700; }
 p { margin:0; max-width:40em; }
 .lede { font-size:22px; line-height:1.35; margin-bottom:28px; }
-.intro { font-size:18px; line-height:1.5; margin:36px 0 22px; color:#222; }
+.intro { font-size:18px; line-height:1.5; margin:36px 0 0; color:#222; }
+.why { font-size:18px; line-height:1.5; color:#222; }
 img,video { display:block; width:100%; height:auto; background:#f2f2f2; }
 .task { max-width:720px; }
 .cards { display:grid; grid-template-columns:1fr 1fr; gap:36px; border-top:1px solid var(--ink); padding-top:22px; }
@@ -46,25 +47,30 @@ video.hover { cursor:pointer; }
   <img src="media/hero.jpg" alt="Two robot arms working over a lab bench next to a lit burner" width="1280" height="720">
 
   <p class="intro">Making/mixing petri dishes is one of the first things people learn in a lab. You must slowly pour from a flask into a petri dish near a flame (which creates an updraft to block bacteria from falling into the dish).</p>
-  <figure class="task"><video autoplay loop muted playsinline poster="media/task_graded.jpg" src="media/task_graded.mp4"></video>
-  <figcaption>The whole task, graded on 14 lab rules by the physics of the simulation.</figcaption></figure>
 
   <h2>Scores</h2>
   <div class="cards"><div class="card">
-      <div class="head"><span class="who">Claude Fable 5.2</span><span class="val">16.7%</span></div>
-      <div class="tube"><b></b><span><i style="width:16.7%"></i></span></div>
-      <div class="arrow" aria-hidden="true"></div>
-      <figure><video class="hover" muted loop playsinline preload="metadata" poster="media/runs/camera_fable_1003.jpg" src="media/runs/camera_fable_1003.mp4"></video>
-      <figcaption><b>The run behind this score</b>14/14 rules × 150 dishes per hour ÷ 900 = 16.7%<br>24.0 s on the bench, dish accepted</figcaption></figure>
-    </div><div class="card">
-      <div class="head"><span class="who">GPT-6.2 Astra</span><span class="val">16.5%</span></div>
-      <div class="tube"><b></b><span><i style="width:16.5%"></i></span></div>
+      <div class="head"><span class="who">GPT-6.2 Astra</span><span class="val">6.4%</span></div>
+      <div class="tube"><b></b><span><i style="width:6.4%"></i></span></div>
       <div class="arrow" aria-hidden="true"></div>
       <figure><video class="hover" muted loop playsinline preload="metadata" poster="media/runs/camera_astra_1000.jpg" src="media/runs/camera_astra_1000.mp4"></video>
-      <figcaption><b>The run behind this score</b>12/14 rules × 174 dishes per hour ÷ 900 = 16.5%<br>20.7 s on the bench, dish rejected (fill and spill)</figcaption></figure>
+      <figcaption><b>The run behind this score</b>1 dish tried, 0 accepted, 20.7 s per dish (shown, rejected for fill and spill)<br>(0 + 1) ÷ (1 + 2) × 174 dishes per hour ÷ 900 = 6.4%</figcaption></figure>
+    </div><div class="card">
+      <div class="head"><span class="who">Claude Fable 5.2</span><span class="val">4.6%</span></div>
+      <div class="tube"><b></b><span><i style="width:4.6%"></i></span></div>
+      <div class="arrow" aria-hidden="true"></div>
+      <figure><video class="hover" muted loop playsinline preload="metadata" poster="media/runs/camera_fable_1003.jpg" src="media/runs/camera_fable_1003.mp4"></video>
+      <figcaption><b>The runs behind this score</b>5 dishes tried, 1 accepted, 24.8 s per dish (the accepted one is shown)<br>(1 + 1) ÷ (5 + 2) × 145 dishes per hour ÷ 900 = 4.6%</figcaption></figure>
     </div></div>
-  <p class="formula"><b>score</b> = rules kept ÷ 14 × dishes per hour ÷ 900
-  <small>Dishes per hour is 3,600 ÷ the seconds the run took. 900 per hour is the rating of a commercial plate-pouring machine.</small></p>
+  <p class="formula"><b>score</b> = acceptance rate × dishes per hour ÷ 900
+  <small>Acceptance rate is (dishes accepted + 1) ÷ (dishes tried + 2), the usual estimate from a handful of runs. Dishes per hour is 3,600 ÷ the seconds a dish takes. 900 per hour is the rating of a commercial plate-pouring machine.</small></p>
+
+  <h2>Why this benchmark is different</h2>
+  <p class="why">CoBio grades a complete wet lab procedure from start to finish, in a physics simulation of a real lab bench, and the grader is the physics of sterile technique, not another model. We found no other benchmark that does this. It also gives the model control of both the hardware and the software: it can design the robot as well as program it, which we believe is where LLM problem solving is heading.</p>
+
+  <h2>The whole task, graded</h2>
+  <figure class="task"><video autoplay loop muted playsinline poster="media/task_graded.jpg" src="media/task_graded.mp4"></video>
+  <figcaption>One accepted dish, checked against 14 lab rules by the simulation.</figcaption></figure>
 
   <h2>Robots built from the parts kit</h2>
   <video autoplay loop muted playsinline poster="media/machines.jpg" src="media/machines.mp4"></video>
@@ -73,7 +79,7 @@ video.hover { cursor:pointer; }
     <video autoplay loop muted playsinline poster="media/pour.jpg" src="media/pour.mp4"></video>
   </div>
 
-  <p class="fine">Each score is an estimate from one simulated run in which the model drives two robot arms from camera pictures alone. Claude Fable 5.2: best of 5 finished dishes, of which 1 kept all 14 rules. GPT-6.2 Astra: best of 1 finished dish, of which 0 kept all 14 rules. A dish is accepted only when all 14 rules are kept; the score gives partial credit for the rules that were kept. The seconds of a run include the 8 s a poured dish stands before grading. The Claude model ran as an agent session and GPT-6.2 Astra through an API. The robots in the last section are reference builds from the kit, not model designs.</p>
+  <p class="fine">Scores are estimates from a few simulated runs in which the model drives two robot arms from camera pictures alone. Claude Fable 5.2: 5 dishes tried, 1 accepted. GPT-6.2 Astra: 1 dish tried, 0 accepted. A dish is accepted only when all 14 rules are kept. The seconds of a dish include the 8 s it stands before grading. The Claude model ran as an agent session and GPT-6.2 Astra through an API. The robots in the last section are reference builds from the kit, not model designs.</p>
 </main>
 <script>
 document.querySelectorAll('video.hover').forEach(function (v) {
