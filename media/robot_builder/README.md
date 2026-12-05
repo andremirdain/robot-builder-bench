@@ -40,3 +40,4 @@ under `media/videos/model_built_machines/`. Nothing here has been built as hardw
 | `arm_flatlay.jpg`, `arm_flatlay_pathtraced.jpg` | the six-axis arm taken apart, its 14 parts from straight above; the second is path-traced |
 | `kit_flatlay_pathtraced.jpg` | the whole kit from above, path-traced |
 | `machines_wall.jpg` | all 48 machines of the switching film on one wall |
+| `scara_vacuum_pathtraced.png`, `two_arm_cell_pathtraced.png`, `turntable_tower_pathtraced.png` | three more machines of joint modules and round links from the showcase designs: a SCARA with a vacuum pick, a cell of two arms with a camera post, an arm riding a column on a turntable; path-traced in the bright look |
