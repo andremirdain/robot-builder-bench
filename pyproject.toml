@@ -29,7 +29,7 @@ wetlab_arena_pour_agar_plates_task = "wetlab_arena.tasks.pour_agar_plates_task"
 include = ["wetlab_arena*", "wetlab_bench*"]
 
 [tool.setuptools.package-data]
-wetlab_arena = ["assets/usd/*.usda"]
+wetlab_arena = ["assets/usd/*.usda", "assets/usd/*.glb"]
 wetlab_bench = ["backdrops/*/*.png"]
 
 [tool.pytest.ini_options]

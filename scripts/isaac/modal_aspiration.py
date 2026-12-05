@@ -1,0 +1,132 @@
+"""Run the wet-lab RTX cameras and aspiration episodes on one Modal L40S.
+
+From the repository root:
+    uvx --from modal modal run --profile obk9 scripts/isaac/modal_aspiration.py --variant all
+
+Use --variant smoke for just the two camera images. A full run starts with the
+same smoke check. Each run has a fresh directory locally and on a Modal Volume.
+"""
+
+from datetime import datetime, timezone
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import time
+from uuid import uuid4
+
+import modal
+
+
+app = modal.App("wetlab-isaac-aspiration")
+VOLUME_NAME = "wetlab-isaac-aspiration"
+volume = modal.Volume.from_name(VOLUME_NAME, create_if_missing=True)
+STORE = Path("/outputs")
+SOURCE = Path("/opt/wetlab-source")
+ISAAC_LAB = "/workspace/isaaclab/isaaclab.sh"
+VARIANTS = ("smoke", "pass", "scrape", "spill", "tip_contact", "all")
+
+# Modal's Isaac Lab example uses the full NVIDIA image. GA uses a Kit-backed
+# venv, so launch via the GA isaaclab.sh wrapper, which sets Kit's library paths.
+# imageio-ffmpeg supplies the H.264 encoder omitted from the NVIDIA container.
+image = (
+    modal.Image.from_registry("nvcr.io/nvidia/isaac-lab:3.0.0", add_python="3.11")
+    .entrypoint([])
+    .env({"ACCEPT_EULA": "Y", "OMNI_KIT_ALLOW_ROOT": "1", "NVIDIA_DRIVER_CAPABILITIES": "all"})
+    .run_commands(
+        "uv pip install --python /opt/isaaclab-venv/bin/python imageio-ffmpeg==0.6.0",
+        "/opt/isaaclab-venv/bin/python -c 'import PIL, scipy, imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())'",
+    )
+)
+
+# The source mount is intentionally limited to the recorder and its deps.
+# Packaged lab furniture is referenced from NVIDIA's public asset server.
+PACKAGE_FILES = (
+    "__init__.py", "spec.py", "layout.py",
+    "assets/__init__.py", "assets/aspiration_station.py", "assets/aspiration_cabinet.py",
+    "assets/generate_usd.py", "assets/usd_builder.py", "assets/lab_catalog.py", "assets/lab_room.py",
+    "assets/usd/aspiration_*.usda", "assets/usd/dish_base.usda", "assets/usd/dish_lid.usda",
+    "assets/usd/erlenmeyer_50_5ml.usda", "assets/usd/lab/textures/*.png",
+    "assets/usd/class-ii-biosafety-cabinet-1-8-m-on-stand.glb",
+    "tasks/__init__.py", "tasks/aspiration_media.py", "tasks/aspiration_plumbing.py",
+    "tasks/isaac_aspiration_control.py",
+)
+if modal.is_local():
+    root = Path(__file__).resolve().parents[2]
+    image = image.add_local_file(
+        root / "scripts/isaac/record_aspiration.py", str(SOURCE / "scripts/isaac/record_aspiration.py")
+    ).add_local_dir(
+        root / "wetlab_arena", str(SOURCE / "wetlab_arena"),
+        ignore=~modal.FilePatternMatcher(*PACKAGE_FILES),
+    )
+
+
+def run_recorder(project, out, variant, seed, seconds):
+    command = [
+        "timeout", "--kill-after=15", str(seconds), ISAAC_LAB, "-p",
+        str(project / "scripts/isaac/record_aspiration.py"),
+        "--variant", variant, "--seed", str(seed), "--out", str(out),
+        "--asset-cache", str(STORE / "cabinet-cache"),
+    ]
+    # Stream Kit diagnostics to the dashboard and keep the log with the frames
+    # if Kit fails or hits the hard deadline.
+    with (out / f"{variant}.log").open("w") as log:
+        with subprocess.Popen(
+            command, cwd=project, env={**os.environ, "VIRTUAL_ENV": "/opt/isaaclab-venv",
+                                       "PYTHONUNBUFFERED": "1"},
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+        ) as child:
+            for line in child.stdout:
+                print(line, end="", flush=True)
+                log.write(line)
+            return child.wait()
+
+
+@app.function(
+    image=image, gpu="L40S", cpu=8, memory=65536, max_containers=1,
+    retries=0, timeout=60 * 60, scaledown_window=2, volumes={str(STORE): volume},
+)
+def render(run_id: str, variant: str, seed: int):
+    if variant not in VARIANTS or Path(run_id).name != run_id or run_id in ("", ".", ".."):
+        raise ValueError("Invalid render request")
+    out = STORE / "runs" / run_id
+    out.mkdir(parents=True, exist_ok=False)
+    deadline = time.monotonic() + 55 * 60
+    with tempfile.TemporaryDirectory() as tmp:
+        # The room generator writes its derived USD alongside the packaged USD.
+        project = Path(tmp) / "project"
+        shutil.copytree(SOURCE, project)
+        status = run_recorder(project, out, "smoke", seed, 15 * 60)
+        if status == 0 and any(not (out / f"smoke-{view}.png").is_file() for view in ("workcell", "dish")):
+            status = 1
+            with (out / "smoke.log").open("a") as log:
+                log.write("RTX smoke check did not produce both camera images.\n")
+        volume.commit()
+        if status == 0 and variant != "smoke":
+            remaining = max(1, int(deadline - time.monotonic()))
+            status = run_recorder(project, out, variant, seed, remaining)
+            volume.commit()
+    return status, sorted(path.name for path in out.iterdir() if path.is_file())
+
+
+@app.local_entrypoint()
+def main(variant: str = "smoke", seed: int = 0, out: str = "runs/isaac_aspiration"):
+    if variant not in VARIANTS:
+        raise ValueError("Choose one of " + ", ".join(VARIANTS))
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    run_id = f"{stamp}-{variant}-{uuid4().hex[:8]}"
+    local = Path(out).expanduser().resolve() / run_id
+    local.mkdir(parents=True, exist_ok=False)
+    print(f"Modal Volume {VOLUME_NAME} /runs/{run_id}\nLocal files {local}", flush=True)
+    status, names = render.remote(run_id, variant, seed)
+    for name in names:
+        target = local / name
+        partial = target.with_name(name + ".part")
+        with partial.open("wb") as dest:
+            for chunk in volume.read_file(f"/runs/{run_id}/{name}"):
+                dest.write(chunk)
+        partial.replace(target)
+    if status:
+        raise RuntimeError(f"Recorder exited with code {status}. Diagnostics and any footage are in {local}")
+    print(f"Downloaded {len(names)} files to {local}", flush=True)

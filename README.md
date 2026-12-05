@@ -401,6 +401,55 @@ priced parts kit, lives on the branch
 [`robot-assembly`](https://github.com/andremirdain/robot-builder-bench/tree/robot-assembly)
 (parts kit, compiler to MuJoCo, task ladder, reference robots). It is not part of `main`.
 
+### Glass pipette aspiration in Isaac Sim
+
+This second task places two Franka Panda arms in a Class II biosafety cabinet in the teaching
+lab. The right arm parks the lid and grips the glass pipette. The left arm lifts the dish level,
+then tilts it to pool the media at one edge. The right arm aspirates there, switches suction off
+and withdraws. The final shot shows the open dish back on its support at the same angle as the
+before shot. The wrist and labware poses come from PhysX. A reduced-order liquid model transfers
+media between the dish, waste flask and spill. At zero remaining volume it removes the visible
+media mesh from the dish.
+
+Run the following from this worktree on a Mac or Linux machine signed in to your credited Modal
+workspace. Use the name of its local profile for `--profile`.
+
+```sh
+uvx --from modal modal run --profile obk9 scripts/isaac/modal_aspiration.py --variant all
+```
+
+The launcher checks the workcell and dish cameras on one L40S before running four episodes.
+Use `--variant smoke` to stop after the camera check. Each run downloads its artifacts under
+`runs/isaac_aspiration/` in a timestamped subdirectory. A complete run produces `pass.mp4`,
+`scrape.mp4`, `spill.mp4`, `tip_contact.mp4` and a combined `reel.mp4`, plus measured rule
+results and before/after images. The three deliberate failures demonstrate a tip dragged across
+the floor, media lost over the rim, and contact with the parked lid. Flying over the lid carries
+no penalty.
+
+On a machine with Isaac Lab 3.0 and Isaac Sim 6.2, call the recorder directly. An external
+policy is a trusted Python file defining `act(obs)`. It may also define `reset(info)`.
+
+```sh
+python scripts/isaac/record_aspiration.py --variant pass --policy my_policy.py --out runs/my_policy
+```
+
+Each 20 ms control step supplies measured end-effector and labware poses, gripper state, tip
+contacts and remaining media. Return a dictionary with `left` and `right` arm commands and a
+boolean `suction`, or return `None` to finish. Each arm accepts `pos` in deck-relative metres
+and a boolean `grip`. The left arm also accepts `tilt_deg`. The target represents the dish-floor
+centre on the left and the lid centre or pipette grip on the right. See the
+[reference controller](wetlab_arena/tasks/isaac_aspiration_control.py) for a complete policy.
+
+The reference targets 8 degrees. The grader accepts aspiration at 3 to 15 degrees at the
+downhill rim. It checks grasp order, spills, floor scraping, tip contact, suction during
+withdrawal and the stable final pose. The volume check requires zero media left in the dish
+and accounts separately for media recovered in the flask.
+
+The cabinet uses the publisher's CC0 assembly. The glass tool uses original hollow geometry
+based on a 150 mm Jaytec pipette. The dish and waste flask use the repository's labware models.
+[Innerscene Class II biosafety cabinet](https://www.innerscene.com/tools/library/3d-parts/class-ii-biosafety-cabinet-1-8-m-on-stand-9c7cbd4e)
+and [Jaytec catalogue, page 38](https://jaytecglass.co.uk/wp-content/uploads/2022/02/JaytecCatalogue2022_eM.pdf#page=38).
+
 ## Credits and licences of things referenced
 
 - Robot models: Franka Emika Panda and Franka Research 3, MuJoCo Menagerie, Apache-2.0; fetched at
