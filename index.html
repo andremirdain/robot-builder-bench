@@ -12,6 +12,7 @@
 body { margin:0; background:#fff; color:var(--ink); font:16px/1.5 Arial,Helvetica,sans-serif; -webkit-text-size-adjust:100%; }
 .wrap { max-width:1000px; margin:0 auto; padding:0 24px; }
 h1 { font-size:clamp(44px,8vw,84px); line-height:1; letter-spacing:-0.03em; margin:56px 0 12px; font-weight:700; }
+@supports ((-webkit-background-clip:text) or (background-clip:text)) { h1 { display:inline-block; background:var(--ink) url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAAkAQMAAABMn60BAAAABlBMVEUWZToRERGaIXIUAAAAOklEQVR42u3LMQ3AIBAAwCNBNFrQQlInbwHGDoTvUhEdOl+uJFqwr6UkGBOtQtydueOVXINT/efL5wF2Tpp7zxNUBgAAAABJRU5ErkJggg==") 0 0/100% 100% no-repeat; -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; color:transparent; image-rendering:pixelated; } }
 h2 { font-size:24px; line-height:1.2; margin:64px 0 6px; font-weight:700; letter-spacing:-0.01em; }
 p { margin:0; max-width:40em; color:#333; }
 .lede { font-size:20px; line-height:1.4; margin-bottom:28px; }
