@@ -27,12 +27,19 @@
     nav a:hover { background: #1c2923; }
     nav a[aria-current] { background: #23382d; border-left-color: #a9e6c9; }
     .duration { font-size: .83rem; font-variant-numeric: tabular-nums; }
+    .player-links { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+    .rules { margin-top: 32px; padding-top: 22px; border-top: 1px solid #39453f; scroll-margin-top: 16px; }
+    .rules h2 { margin: 0 0 8px; }
+    .rules ol { columns: 2; column-gap: clamp(32px, 5vw, 72px); padding-left: 1.75rem; margin: 16px 0 0; }
+    .rules li { break-inside: avoid; padding: 0 0 12px 4px; color: #c5d0c9; line-height: 1.5; }
+    .rules li::marker { color: #a9e6c9; font-weight: 600; }
+    .rules li strong { color: #edf1ed; }
     .writeup { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(20px, 4vw, 64px); margin-top: 32px; padding-top: 22px; border-top: 1px solid #39453f; }
     .writeup h2 { margin: 0 0 8px; }
     .writeup p { max-width: 64ch; }
     footer { margin-top: 30px; padding-top: 14px; border-top: 1px solid #39453f; line-height: 1.5; font-size: .9rem; }
     footer a { white-space: nowrap; }
-    @media (max-width: 760px) { .layout, .writeup { grid-template-columns: 1fr; } h1 { margin-top: 22px; } nav a { min-height: 44px; } }
+    @media (max-width: 760px) { .layout, .writeup { grid-template-columns: 1fr; } .rules ol { columns: 1; } h1 { margin-top: 22px; } nav a { min-height: 44px; } }
   </style>
 </head>
 <body>
@@ -50,7 +57,10 @@
           <h2 id="clip-title">Hackathon demo</h2>
           <p id="description">Watch two Franka arms remove media from a dish, then see the three mistakes the benchmark catches.</p>
         </div>
-        <a id="download" href="media/aspiration_demo.mp4" download>Download MP4</a>
+        <div class="player-links">
+          <a id="download" href="media/aspiration_demo.mp4" download>Download MP4</a>
+          <a href="#rules">See the 10 benchmark rules</a>
+        </div>
       </section>
       <nav aria-label="Choose a video">
         <section>
@@ -68,6 +78,22 @@
         </section>
       </nav>
     </div>
+    <section class="rules" id="rules" aria-labelledby="rules-title">
+      <h2 id="rules-title">The 10 benchmark rules</h2>
+      <p>The scripted reference passed <strong>10 of 10</strong> on the run shown here. <a href="results/aspiration/pass.json">View its recorded score</a>.</p>
+      <ol>
+        <li data-rule="handling"><strong>Secure the setup before suction.</strong> Whenever suction is on, the lid must be parked, the left arm must hold the dish, and the right arm must hold the pipette.</li>
+        <li data-rule="floor"><strong>Protect the dish floor.</strong> The tip may touch the bottom only at the outer rim, on the low side when tilted. Even there, a continuous slide of 2.5 mm or more fails.</li>
+        <li data-rule="tool_contact"><strong>Keep the tip clear of other surfaces.</strong> Contact with the parked lid, rack, or another object fails. Contact with the dish wall is allowed only on the low side when tilted.</li>
+        <li data-rule="low_edge"><strong>Draw media from the pool at the low rim.</strong> While media flows, the dish must be tilted 3° to 15° and the tip must be at least 82% of the way from the center toward the downhill edge.</li>
+        <li data-rule="withdrawal"><strong>Switch off suction before withdrawing.</strong> The tip must leave the dish with the pump off.</li>
+        <li data-rule="spill"><strong>Keep media from spilling.</strong> At most 0.02 mL in total may escape over the rim.</li>
+        <li data-rule="transfer"><strong>Recover the media in the waste flask.</strong> Exactly 0 mL must remain in the dish, and the flask must receive the starting volume to within 0.02 mL.</li>
+        <li data-rule="sequence"><strong>Handle the objects in order.</strong> Pick up and park the lid, take the pipette, then grasp the dish. Lift the dish more than 10 mm while level and keep every object from dropping.</li>
+        <li data-rule="finish"><strong>Return the dish to its support.</strong> The run must finish with the dish released and level within 2°, the tip clear of the dish, and suction off.</li>
+        <li data-rule="media_visual"><strong>Match the visible media to the measured volume.</strong> When the final reading is 0 mL, the simulated liquid must disappear from the dish. If media remains, the scene must still represent it.</li>
+      </ol>
+    </section>
     <div class="writeup">
       <section aria-labelledby="technique-title">
         <h2 id="technique-title">What an empty dish can hide</h2>
@@ -103,6 +129,7 @@
     }
 
     function showFromUrl() {
+      if (location.hash === '#rules') return;
       show(clips.find(clip => clip.dataset.key === location.hash.slice(1)) || clips[0]);
     }
 
