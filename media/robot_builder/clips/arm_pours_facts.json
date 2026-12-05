@@ -1,0 +1,73 @@
+{
+ "task": "t5_pour",
+ "seed": 0,
+ "reference": "reference/t5_pour_arm",
+ "design": "reference pouring arm",
+ "score": 1.0,
+ "success": true,
+ "ended": "controller_done",
+ "rung": 8,
+ "rung_name": "solves",
+ "dish_ml": 19.83,
+ "spilled_ml": 0.0,
+ "broken": false,
+ "components": {
+  "fill_score": 1.0,
+  "flask_down": true,
+  "dish_upright": true,
+  "broken": false
+ },
+ "metrics": {
+  "dish_ml": 19.83,
+  "spilled_ml": 0.0,
+  "flask_left_ml": 127.5
+ },
+ "events": [],
+ "broken_items": [],
+ "crushed_items": [],
+ "parts": 12,
+ "bill_of_materials_rows": 12,
+ "design_cost_usd": 1442.3,
+ "task_budget_usd": 1500.0,
+ "simulated_seconds": 45.38,
+ "clip": "pour_arm.mp4",
+ "resolution": [
+  1920,
+  1080
+ ],
+ "frames_per_second": 30,
+ "clip_seconds": 16.0,
+ "frames": 480,
+ "time_compression": 2.84,
+ "end_hold_seconds": 0.5,
+ "time_compression_before_the_hold": 2.93,
+ "frame_brightness_min_max": [
+  138.8,
+  160.0
+ ],
+ "largest_brightness_step_between_frames": 0.47,
+ "picture_change_per_frame_median_and_largest": [
+  0.22,
+  3.51
+ ],
+ "frames_where_robot_or_labware_touches_the_frame_edge": [],
+ "pour_simulated_seconds": [
+  22.92,
+  31.0
+ ],
+ "pour_time_compression": 1.52,
+ "rest_time_compression": 3.67,
+ "what_the_numbers_are": "score, success, ended, components, metrics and events are the scorer's result for the run that was filmed: the same loader, episode and scorer as `python -m robot_builder run`, with the reference design and controller untouched. The filmed run is one more simulation of that seed; it is not counted in a ledger.",
+ "time": "time_compression = simulated seconds per second of film; the pouring stretch plays slower than the rest (pour_time_compression, rest_time_compression)",
+ "film_differs_from_simulation": [
+  "the liquid's colour is more saturated than the kit's agar material, and it keeps some colour on faces turned away from the lamps",
+  "the liquid in the flask is drawn as the inside of the flask below the liquid model's level surface for that tilt and volume; the simulation's own picture is a puck fixed to the flask floor, which is hidden",
+  "the stream is drawn as a chain of capsules along the liquid model's own ballistic path from the pouring lip, with the model's stream radius; the simulation draws no stream",
+  "the pool in the dish is the simulation's own disc (radius by coverage, depth by volume), recoloured; the 1 mm placeholder speck of an empty dish is hidden",
+  "the bench grid and the axis marks on the bench top are hidden",
+  "the load cell's rating-plate lettering is hidden (the film carries no text)",
+  "frames between control steps (20 ms) are linear blends of joint positions and object poses",
+  "the robot is drawn with the kit's detailed part models, as the simulation's own pictures do; collisions use the simple shapes underneath",
+  "renderer settings only: 1920x1080, 8x antialiasing, 8192 shadow map, free camera"
+ ]
+}
