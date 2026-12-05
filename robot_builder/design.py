@@ -16,6 +16,7 @@ problem it finds, not only the first: a model fixing its design should see the w
 
 from __future__ import annotations
 
+import difflib
 import json
 import math
 import re
@@ -118,6 +119,12 @@ def port_frame(port: PortSpec, offset=(0.0, 0.0)) -> tf.Transform:
     return rotation, position + rotation[:, 0] * offset[0] + rotation[:, 1] * offset[1]
 
 
+def _meant(name: str, options) -> str:
+    """' Did you mean "x"?' when ``name`` is close to one of ``options``, else nothing."""
+    close = difflib.get_close_matches(str(name), [str(o) for o in options], n=1, cutoff=0.6)
+    return f' Did you mean "{close[0]}"?' if close else ""
+
+
 def _pair(value, what: str, issues: list, part: str, default=(0.0, 0.0)) -> tuple:
     if value is None:
         return default
@@ -149,13 +156,19 @@ def load_design(source) -> tuple[Design | None, list[Issue]]:
         except json.JSONDecodeError as error:
             return None, [Issue("schema", "", f"not valid JSON: {error}")]
     if not isinstance(source, dict) or not isinstance(source.get("parts"), list):
-        return None, [Issue("schema", "", 'a design is an object with a "parts" list')]
+        return None, [Issue("schema", "", 'a design is one JSON object {"name": "...", "parts": [{"id": ..., "type": ..., "mount" or "attach": ...}, ...]}; the "parts" list is missing')]
+    unknown = set(source) - {"name", "parts", "note"}
+    if unknown:
+        issues.append(Issue("schema", "", f'unknown top-level field(s) {sorted(unknown)}; a design has "name", "parts" and an optional "note"'))
     raw_parts = source["parts"]
     if not raw_parts:
         return None, [Issue("schema", "", "the design has no parts")]
 
     parts: dict[str, PartInstance] = {}
+    rejected: set[str] = set()  # ids of parts that have an error of their own: what hangs from them is not reported again
     for index, raw in enumerate(raw_parts):
+        if isinstance(raw, dict) and isinstance(raw.get("id"), str) and raw["id"] not in parts:
+            rejected.add(raw["id"])  # taken off again at the end of the loop body, when the part is accepted
         if not isinstance(raw, dict):
             issues.append(Issue("schema", f"#{index}", "each part is an object"))
             continue
@@ -164,16 +177,22 @@ def load_design(source) -> tuple[Design | None, list[Issue]]:
             issues.append(Issue("schema", f"#{index}", f'"id" must be lower-case letters, digits and underscores, starting with a letter, at most 24 long; got {part_id!r}'))
             continue
         if part_id in parts:
-            issues.append(Issue("schema", part_id, "this id is used twice"))
+            issues.append(Issue("schema", part_id, "this id is used twice; every part needs its own id"))
             continue
         type_name = raw.get("type")
         if not isinstance(type_name, str):
-            issues.append(Issue("schema", part_id, '"type" is missing'))
+            issues.append(Issue("schema", part_id, '"type" is missing; it names a part of the kit, such as "beam" (the list: rbb kit)'))
             continue
         try:
             build = build_part(type_name, {k: v for k, v in raw.items() if k not in RESERVED_KEYS})
         except KitError as error:
-            issues.append(Issue("kit", part_id, str(error)))
+            message = str(error)
+            if type_name not in CATALOGUE:
+                message = f'unknown part type "{type_name}".{_meant(type_name, CATALOGUE)} The kit has: {", ".join(CATALOGUE)}'
+            elif "unknown parameter" in message:
+                message += "".join(f'.{_meant(key, CATALOGUE[type_name].params)}' for key in raw if key not in RESERVED_KEYS and key not in CATALOGUE[type_name].params and _meant(key, CATALOGUE[type_name].params))
+                message += f" (parameters and their ranges: rbb kit {type_name})"
+            issues.append(Issue("kit", part_id, message))
             continue
         instance = PartInstance(part_id, type_name, {k: v for k, v in raw.items() if k not in RESERVED_KEYS}, build)
 
@@ -197,7 +216,8 @@ def load_design(source) -> tuple[Design | None, list[Issue]]:
         else:
             attach = raw["attach"]
             if not isinstance(attach, dict) or not isinstance(attach.get("to"), str) or "." not in attach["to"]:
-                issues.append(Issue("schema", part_id, '"attach" needs {"to": "<part id>.<port>"}'))
+                got = attach.get("to") if isinstance(attach, dict) else attach
+                issues.append(Issue("schema", part_id, f'"attach" needs {{"to": "<part id>.<port>"}}, for example {{"to": "base.top"}}; got {got!r}'))
                 continue
             unknown = set(attach) - {"to", "with", "roll", "offset", "with_offset"}
             if unknown:
@@ -221,10 +241,11 @@ def load_design(source) -> tuple[Design | None, list[Issue]]:
             else:
                 instance.init = _number(raw["init"], "init", issues, part_id)
         parts[part_id] = instance
+        rejected.discard(part_id)
 
     if any(i.severity == "error" for i in issues):
         # Still try to report assembly problems of the parts that parsed, but do not return a design.
-        _assemble(parts, issues)
+        _assemble(parts, issues, rejected)
         return None, issues
 
     design = Design(str(source.get("name", "unnamed")), parts, source)
@@ -243,37 +264,85 @@ def _is_root(type_name: str) -> bool:
         return False
 
 
-def _assemble(parts: dict, issues: list) -> None:
-    """Resolve every part's world pose at the zero configuration, checking ports as it goes."""
+def _face_name(part: PartInstance, port: PortSpec) -> str:
+    if part.type.startswith("joint_"):
+        return f"the {part.type} `{part.id}`"
+    return f"the {'seat' if part.type == 'arm_link' else 'flange'} `{part.id}.{port.name}`"
+
+
+def _size_fix(joint: PartInstance, other: PartInstance, other_port: PortSpec, wanted: int) -> str:
+    """How to make a seat or flange as wide as the joint module bolted to it."""
+    from robot_builder.kit import JOINTS  # here: only this message needs the table
+
+    fitting = next((name for name, row in JOINTS.items() if round(row[0] * 1000) == other_port.fits), None)
+    swap = f", or use {fitting} ({other_port.fits} mm) in place of `{joint.id}`" if fitting else ""
+    if other.type == "arm_link":
+        key = "size" if other_port.name.startswith("a") else "far"
+        return f'set "{key}": {wanted} on `{other.id}`{swap}'
+    if other.type == "tube":
+        return f'set "size": {wanted} on `{other.id}`{swap}'
+    return f"use a joint module of {other_port.fits} mm on one side or of {wanted} mm on the other"
+
+
+def _assemble(parts: dict, issues: list, rejected: frozenset | set = frozenset()) -> None:
+    """Resolve every part's world pose at the zero configuration, checking ports as it goes.
+    ``rejected``: ids of parts already reported with an error of their own."""
     used: dict[tuple, str] = {}
+    taken = {(p.attach.parent, p.attach.port) for p in parts.values() if p.attach is not None}
+    orphans: dict[str, str] = {}  # part that could not be placed -> the part with the error it hangs from
     for part in parts.values():
         if part.attach is None:
             continue
         a = part.attach
+        if a.parent in rejected:
+            orphans[part.id] = a.parent
+            continue
         if a.parent not in parts:
-            issues.append(Issue("assembly", part.id, f'attaches to "{a.parent}", which is not a part of this design'))
+            issues.append(Issue("assembly", part.id, f'attaches to "{a.parent}", but no part of this design has that id; the ids are: {", ".join(parts)}.{_meant(a.parent, parts)}'))
+            orphans[part.id] = part.id
             continue
         if a.parent == part.id:
-            issues.append(Issue("assembly", part.id, "attaches to itself"))
+            issues.append(Issue("assembly", part.id, "attaches to itself; \"to\" names a port of another part"))
+            orphans[part.id] = part.id
             continue
         parent = parts[a.parent]
         parent_port = parent.build.port(a.port)
         if parent_port is None:
-            issues.append(Issue("assembly", part.id, f'{parent.type} "{a.parent}" has no port "{a.port}"; its ports are: {", ".join(p.name for p in parent.build.ports)}'))
+            names = [p.name for p in parent.build.ports]
+            issues.append(Issue("assembly", part.id, f'{parent.type} "{a.parent}" has no port "{a.port}"; its ports are: {", ".join(names)}.{_meant(a.port, names)}'))
+            orphans[part.id] = part.id
             continue
         child_port = part.build.port(a.with_port)
         if child_port is None:
-            issues.append(Issue("assembly", part.id, f'{part.type} has no port "{a.with_port}" to attach with; its ports are: {", ".join(p.name for p in part.build.ports)}'))
+            names = [p.name for p in part.build.ports]
+            issues.append(Issue("assembly", part.id, f'"with": "{a.with_port}" is not a port of {part.type}; "with" names the port of this part that goes onto "{a.parent}.{a.port}", one of: {", ".join(names)}.{_meant(a.with_port, names)}'))
+            orphans[part.id] = part.id
             continue
         for port, offset, owner, label in ((parent_port, a.offset, a.parent, "offset"), (child_port, a.with_offset, part.id, "with_offset")):
             for value, limit, axis in ((offset[0], port.span[0], "first"), (offset[1], port.span[1], "second")):
                 if abs(value) > limit + 1e-9:
-                    issues.append(Issue("assembly", part.id, f'{label} {axis} value {value:g} m is outside the +/-{limit:g} m that port "{owner}.{port.name}" allows'))
+                    if limit <= 0.0:
+                        fix = f'port "{owner}.{port.name}" takes no {label} along its {"X" if axis == "first" else "Y"}: leave that value at 0, or mount on a face with an offset span (a plate, a beam side, a chassis)'
+                    else:
+                        fix = f'port "{owner}.{port.name}" allows +/-{limit:g} m there: move within it, or cut "{owner}" larger'
+                    issues.append(Issue("assembly", part.id, f"{label} {axis} value {value:g} m is out of reach; {fix}"))
         key = (a.parent, a.port)
         if not parent_port.multi:
             if key in used:
-                issues.append(Issue("assembly", part.id, f'port "{a.parent}.{a.port}" already carries "{used[key]}" and takes only one part'))
+                own = parent.attach.with_port if parent.attach is not None else parent.build.ports[0].name
+                free = [p.name for p in parent.build.ports if (p.multi or (a.parent, p.name) not in taken) and p.name != own]
+                issues.append(
+                    Issue("assembly", part.id, f'port "{a.parent}.{a.port}" already carries "{used[key]}" and takes only one part; ' + (f'free ports of "{a.parent}": {", ".join(free)}' if free else f'"{a.parent}" has no free port left') + "; to hang several parts from one face put a plate or a beam there first")
+                )
             used[key] = part.id
+        if parent_port.fits and child_port.fits and parent_port.fits != child_port.fits:
+            # a joint module wider than the seat or flange it is bolted to overhangs it; the other way round is an adapter flange
+            joint, other, other_port = (part, parent, parent_port) if part.type.startswith("joint_") else (parent, part, child_port)
+            joint_port = child_port if joint is part else parent_port
+            if joint.type.startswith("joint_") and joint_port.fits > other_port.fits:
+                issues.append(
+                    Issue("assembly", part.id, f"{joint.type} `{joint.id}` is {joint_port.fits} mm across but {_face_name(other, other_port)} it bolts to is {other_port.fits} mm: {_size_fix(joint, other, other_port, joint_port.fits)}", "warning")
+                )
         parent.children.append(part.id)
 
     # A parent port that a part itself uses to attach is no longer free.
@@ -302,12 +371,27 @@ def _assemble(parts: dict, issues: list) -> None:
             child.pose = tf.compose(mate, tf.inverse(port_frame(child_port, a.with_offset)))
             resolved.add(child_id)
             frontier.append(child_id)
+    # What hangs from a part with an error is not an error of its own: say once what was left out.
+    changed = True
+    while changed:
+        changed = False
+        for part in parts.values():
+            if part.id not in resolved and part.id not in orphans and part.attach is not None and part.attach.parent in orphans:
+                orphans[part.id] = orphans[part.attach.parent]
+                changed = True
     for part in parts.values():
-        if part.id not in resolved and part.attach is not None and part.attach.parent in parts:
-            if not any(i.part == part.id and i.stage == "assembly" for i in issues):
-                issues.append(Issue("assembly", part.id, "is not connected to the bench: follow its attachments and none of them ends at a mounted root (a loop?)"))
-    if not any(p.mount is not None for p in parts.values()) and parts:
-        issues.append(Issue("assembly", "", 'no root: at least one part needs "mount" (a base_plate, chassis or scale)'))
+        if part.id not in resolved and part.id not in orphans and part.attach is not None:
+            chain, seen = [part.id], {part.id}
+            while parts[chain[-1]].attach is not None and parts[chain[-1]].attach.parent in parts and parts[chain[-1]].attach.parent not in seen:
+                chain.append(parts[chain[-1]].attach.parent)
+                seen.add(chain[-1])
+            issues.append(Issue("assembly", part.id, f'is not connected to the bench: its attachments ({" -> ".join(chain)}) go round in a loop and never reach a part with "mount"'))
+    for culprit in dict.fromkeys(orphans.values()):
+        hanging = [part_id for part_id, cause in orphans.items() if cause == culprit and part_id != culprit]
+        if hanging:
+            issues.append(Issue("assembly", culprit, f"not placed until this is fixed: {', '.join(hanging)} ({len(hanging)} part{'s' if len(hanging) != 1 else ''} attached to it, directly or through others)", "note"))
+    if not any(p.mount is not None for p in parts.values()) and parts and not rejected:
+        issues.append(Issue("assembly", "", 'no root: at least one part needs "mount": {"xy": [x, y], "yaw": degrees} in place of "attach" (a base_plate, chassis or scale)'))
 
 
 def _kit_limits(design: Design, issues: list) -> None:
@@ -332,7 +416,7 @@ def _kit_limits(design: Design, issues: list) -> None:
             issues.append(Issue("kit", part.id, f'"init" has no meaning for a {part.type}'))
             continue
         if not low - 1e-9 <= part.init <= high + 1e-9:
-            issues.append(Issue("kit", part.id, f"init = {part.init:g} is outside its range {low:g} to {high:g}"))
+            issues.append(Issue("kit", part.id, f'"init": {part.init:g} is outside the range of {part.type}, {low:g} to {high:g} (the same unit as its command: radians, or metres for a linear stage or a gripper gap)'))
 
 
 # -- reporting -------------------------------------------------------------------------------------
