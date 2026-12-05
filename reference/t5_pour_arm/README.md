@@ -2,17 +2,21 @@
 
 The first machine built of the kit's industrial arm parts that has been run in scored episodes.
 It picks up the flask of molten agar, pours 20 mL into the open dish and stands the flask back on
-the bench. Simulation only; every number below is from a command that was run, on the kit as it
-is on this branch (kit version 0.4).
+the bench. Simulation only; every number below is from a command that was run.
+
+The arm was built and scored on kit version 0.4. The kit is now at 0.5. On kit 0.5 `check` and
+`verify` print the same lines as below (same prices, masses and verdict), the arm's tests pass,
+and practice seeds 0 and 1 were run again with the same score, millilitres and simulated seconds.
+Practice seeds 2 to 4 and both `submit` runs are from kit 0.4 and were not repeated on kit 0.5.
 
 | | |
 |---|---|
 | Task | `t5_pour`, budget $1,500, time limit 90 s |
 | Cost | $1,442.30 (12 parts, 3.500 kg) |
 | `verify --payload 0.35` | `VERDICT: PASS`, all six checks PASS |
-| `run`, practice seeds 0 to 4 | score 1.000 on each, 19.75 to 20.42 mL in the dish, 0 mL spilled |
-| `submit`, 20 held-out seeds, first run | mean score 0.950: 19 of 20 solved at 1.000 (19.34 to 20.66 mL, 0 mL spilled); one stopped by the evaluator's wall-clock limit on the controller, 1 simulated second in (see Scores) |
-| `submit`, same files, second run | mean score 1.000: 20 of 20 solved (19.34 to 20.66 mL, 0 mL spilled) |
+| `run`, practice seeds 0 to 4 (kit 0.4; seeds 0 and 1 again on kit 0.5, same numbers) | score 1.000 on each, 19.75 to 20.42 mL in the dish, 0 mL spilled |
+| `submit`, 20 held-out seeds, first run (kit 0.4) | mean score 0.950: 19 of 20 solved at 1.000 (19.34 to 20.66 mL, 0 mL spilled); one stopped by the evaluator's wall-clock limit on the controller, 1 simulated second in (see Scores) |
+| `submit`, same files, second run (kit 0.4) | mean score 1.000: 20 of 20 solved (19.34 to 20.66 mL, 0 mL spilled) |
 
 ![Seed 0 as the simulator draws it](seed0_strip.png)
 
@@ -102,9 +106,13 @@ jaws, which the check does not model. The wrist reads 0 N m for that reason.
 | 4 | 1.000 | 19.89 mL | 0.0 mL | yes | 45.16 s |
 
 Each ended `controller_done`, `reached: 8 of 8 (solves)`, with no events (nothing crushed or broken).
+The table is from kit 0.4. Seeds 0 and 1 were run again on kit 0.5 and gave the same rows
+(1.000, 19.83 mL, 0.0 mL spilled, 45.38 s; 1.000, 19.75 mL, 0.0 mL spilled, 45.36 s).
 
 `python -m robot_builder submit ... --task t5_pour` (20 held-out seeds) was run twice on the same two
-files. The first run, as printed:
+files, both times on kit 0.4; it has not been run on kit 0.5. The second line of each block is in
+the form `submit` printed then; it now prints the number of episodes solved beside the lowest
+rung. The first run, as printed:
 
 ```text
 t5_pour: mean score 0.950 (95% interval 0.850 to 1.000) over 20 held-out seeds

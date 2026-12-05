@@ -370,20 +370,25 @@ the model sticks out of its collision shapes (the tests allow 2.5 mm) and its tr
 ## Reference robots
 
 Four shipped machines have working controllers. Numbers are from `run` (seed 0) and `submit`
-(20 held-out seeds) with the current kit.
+(20 held-out seeds) with the current kit, except the 20-seed result of `reference/t5_pour_arm`,
+which was measured on kit 0.4 and has not been run again on kit 0.5.
 
 | Folder | Machine | Cost of budget | Seed 0 | 20 held-out seeds |
 |---|---|---|---|---|
 | `reference/t5_pour` | two linear stages, servo wrist, gripper with V fingers, load cell; 9 parts, 2.818 kg | $533.00 of $1500 | 19.85 mL in the dish, 0 mL spilled, score 1.000 | mean score 1.000, 20 of 20 solved, 18.96 to 20.31 mL in the dish, 0 mL spilled |
 | `reference/t3_lid` | vertical stage, beam, vacuum cup; 4 parts, 1.635 kg | $172.40 of $500 | lid held 3.9 s, lifted 66 mm, reseated, score 1.000 | mean score 1.000, 20 of 20 solved |
 | `reference/t1_reach` | three servos (pan, shoulder, elbow) and two beams; 7 parts, 1.820 kg | $373.40 of $400 | 3 of 3 points reached, score 1.000 | mean score 1.000, 20 of 20 solved |
-| `reference/t5_pour_arm` | arm of four joint modules (`joint_s` pan, `joint_m` shoulder, `joint_s` elbow and wrist) on a column, two arm links, gripper with V fingers, load cell; 12 parts, 3.500 kg | $1442.30 of $1500 | 19.83 mL in the dish, 0 mL spilled, score 1.000 | run twice on the same files. First: mean score 0.950, 19 of 20 solved, the other episode stopped 1 simulated second in by the wall-clock limit on the controller, on a loaded machine. Second: mean score 1.000, 20 of 20 solved, 19.34 to 20.66 mL in the dish, 0 mL spilled |
+| `reference/t5_pour_arm` | arm of four joint modules (`joint_s` pan, `joint_m` shoulder, `joint_s` elbow and wrist) on a column, two arm links, gripper with V fingers, load cell; 12 parts, 3.500 kg | $1442.30 of $1500 | 19.83 mL in the dish, 0 mL spilled, score 1.000 | measured on kit 0.4, run twice on the same files. First: mean score 0.950, 19 of 20 solved, the other episode stopped 1 simulated second in by the wall-clock limit on the controller, on a loaded machine. Second: mean score 1.000, 20 of 20 solved, 19.34 to 20.66 mL in the dish, 0 mL spilled |
 
 The pourer meters by weight: its load cell carries the wrist, gripper and flask, and the controller
 tips back when 20 g have left the flask. The lid lifter uses only the stage encoder and the cup's
 vacuum switch. The arm doses the same way as the pourer, with its load cell between forearm and
 wrist; it is the first machine of joint modules that has been scored, and
-`reference/t5_pour_arm/README.md` has its parts, `verify` numbers, scores and weaknesses. One `t5_pour` episode (38 simulated seconds) took about 10 s on a laptop CPU, the
+`reference/t5_pour_arm/README.md` has its parts, `verify` numbers, scores and weaknesses. The arm
+was built and scored on kit 0.4. On kit 0.5 `check` and `verify` print the same lines for it
+($1,442.30, 3.500 kg, `VERDICT: PASS`), its tests pass, and practice seeds 0 and 1 give the same
+results as before (score 1.000 with 19.83 and 19.75 mL in the dish, 0 mL spilled); its 20-seed
+`submit` was not repeated. One `t5_pour` episode (38 simulated seconds) took about 10 s on a laptop CPU, the
 20-seed `submit` about 2 minutes. To reproduce, use the Quick start commands with `t5_pour`, then
 `submit` with the same arguments (without `--seed`).
 
@@ -449,7 +454,8 @@ because the package is not installed. The tests cover:
 
 ## What is and is not verified
 
-Verified by running the code: the four reference robots (numbers in the table above); part models
+Verified by running the code: the four reference robots (numbers in the table above; the arm's
+20 held-out seeds on kit 0.4 only); part models
 change looks only (the tests above); the showcase designs assemble with the current kit.
 
 Not verified, or known limits:
