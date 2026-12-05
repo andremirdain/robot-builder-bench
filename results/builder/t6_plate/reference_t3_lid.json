@@ -1,0 +1,135 @@
+{
+ "policy": "reference/t3_lid/controller.py",
+ "accepted": 0,
+ "bench_seconds": 0.0,
+ "plates_per_hour": 0.0,
+ "time_score": 0.0,
+ "par_plates_per_hour": 900.0,
+ "episodes": [],
+ "builder": {
+  "track": "robot_builder",
+  "task": "t6_plate",
+  "task_version": "2",
+  "kit_version": "0.4",
+  "design": "reference/t3_lid/design.json",
+  "design_name": "reference lid lifter",
+  "cost": 172.4,
+  "budget": 2000.0,
+  "mass_kg": 1.635,
+  "parts": 4,
+  "rung": 3,
+  "rung_name": "within_budget",
+  "reasons": [
+   "error (geometry): [cup] is 2.0 mm inside the alcohol_lamp at the start pose"
+  ],
+  "simulations_used": 0,
+  "verify": {
+   "verdict": "PASS",
+   "payload_kg": 0.346
+  },
+  "seeds": [
+   1000,
+   1001,
+   1002,
+   1003,
+   1004,
+   1005,
+   1006,
+   1007,
+   1008,
+   1009
+  ],
+  "episodes": [
+   {
+    "seed": 1000,
+    "rung": 3,
+    "ended": "invalid_design",
+    "reasons": [
+     "error (geometry): [cup] is 2.0 mm inside the alcohol_lamp at the start pose"
+    ],
+    "events": []
+   },
+   {
+    "seed": 1001,
+    "rung": 3,
+    "ended": "invalid_design",
+    "reasons": [
+     "error (geometry): [cup] is 2.0 mm inside the alcohol_lamp at the start pose"
+    ],
+    "events": []
+   },
+   {
+    "seed": 1002,
+    "rung": 3,
+    "ended": "invalid_design",
+    "reasons": [
+     "error (geometry): [cup] is 2.0 mm inside the alcohol_lamp at the start pose"
+    ],
+    "events": []
+   },
+   {
+    "seed": 1003,
+    "rung": 3,
+    "ended": "invalid_design",
+    "reasons": [
+     "error (geometry): [cup] is 2.0 mm inside the alcohol_lamp at the start pose"
+    ],
+    "events": []
+   },
+   {
+    "seed": 1004,
+    "rung": 3,
+    "ended": "invalid_design",
+    "reasons": [
+     "error (geometry): [cup] is 2.0 mm inside the alcohol_lamp at the start pose"
+    ],
+    "events": []
+   },
+   {
+    "seed": 1005,
+    "rung": 3,
+    "ended": "invalid_design",
+    "reasons": [
+     "error (geometry): [cup] is 2.0 mm inside the alcohol_lamp at the start pose"
+    ],
+    "events": []
+   },
+   {
+    "seed": 1006,
+    "rung": 3,
+    "ended": "invalid_design",
+    "reasons": [
+     "error (geometry): [cup] is 2.0 mm inside the alcohol_lamp at the start pose"
+    ],
+    "events": []
+   },
+   {
+    "seed": 1007,
+    "rung": 3,
+    "ended": "invalid_design",
+    "reasons": [
+     "error (geometry): [cup] is 2.0 mm inside the alcohol_lamp at the start pose"
+    ],
+    "events": []
+   },
+   {
+    "seed": 1008,
+    "rung": 3,
+    "ended": "invalid_design",
+    "reasons": [
+     "error (geometry): [cup] is 2.0 mm inside the alcohol_lamp at the start pose"
+    ],
+    "events": []
+   },
+   {
+    "seed": 1009,
+    "rung": 3,
+    "ended": "invalid_design",
+    "reasons": [
+     "error (geometry): [cup] is 2.0 mm inside the alcohol_lamp at the start pose"
+    ],
+    "events": []
+   }
+  ]
+ }
+}
