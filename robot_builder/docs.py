@@ -177,7 +177,7 @@ which is the quickest way to find a wrong roll.
 
 
 # part types whose price depends on the size they are cut, or printed, to
-SIZED = ("beam", "plate", "chassis", "printed", "linear_stage")
+SIZED = ("beam", "plate", "chassis", "printed", "linear_stage", "arm_link", "tube")
 
 
 def verify_markdown() -> str:

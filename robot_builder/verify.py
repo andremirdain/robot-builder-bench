@@ -61,6 +61,10 @@ ASSUMED_BEARINGS = {
     "servo_l": (4.0e6, 4.0e3),
     "servo_xl": (8.0e6, 8.0e3),
     "turntable": (1.0e7, 1.0e4),
+    "joint_s": (2.0e7, 1.5e4),  # crossed-roller output bearings: an order of magnitude stiffer than a servo's
+    "joint_m": (4.0e7, 4.0e4),
+    "joint_l": (7.0e7, 9.0e4),
+    "joint_xl": (1.2e8, 2.0e5),
     "hinge": (1.0e6, 1.0e3),
     "linear_stage": (5.0e6, 5.0e3),
     "gripper_s": (2.0e6, 1.0e3),
@@ -74,6 +78,7 @@ POSE_OVERLAP_M = 0.0015  # a sampled pose is dropped when parts overlap, or dip 
 GRASP_BACK_M = 0.015  # the grasp centre of a gripper is taken this far back from the finger tips
 MAX_LOAD_POINTS = 6
 SERVO_ORDER = ("servo_s", "servo_m", "servo_l", "servo_xl")
+JOINT_ORDER = ("joint_s", "joint_m", "joint_l", "joint_xl")
 ORDER = {"PASS": 0, "WARN": 1, "FAIL": 2}
 
 
@@ -596,7 +601,7 @@ class Robot:
     def set_stations(self, load_points: list) -> None:
         """Cut every beam at its ends, at every attachment and at every load point on it."""
         parts = self.design.parts
-        marks = {part.id: [0.0, float(part.params.get("length", 0.2))] for part in parts.values() if part.type == "beam"}
+        marks = {part.id: [0.0, section["length"]] for part in parts.values() if (section := kit.flex_section(part.type, part.params)) is not None}
         for part in parts.values():
             if part.attach is None:
                 continue
@@ -801,6 +806,9 @@ def _check_joints(robot: Robot, points: list, statics: dict) -> dict:
                 if joint["type"] in SERVO_ORDER:
                     bigger = _bigger_servo(joint["type"], float(table[pose, point]))
                     fixes.append(held + (f": use {bigger} ({kit.SERVOS[bigger][4]:g} N m) or shorten the arm" if bigger else ": no servo in the kit holds this with margin; shorten the arm, lighten what it carries or balance it"))
+                elif joint["type"] in JOINT_ORDER:
+                    bigger = next((name for name in JOINT_ORDER[JOINT_ORDER.index(joint["type"]) + 1 :] if kit.JOINTS[name][3] * THRESHOLDS["joint_use"][0] >= float(table[pose, point])), None)
+                    fixes.append(held + (f": use {bigger} ({kit.JOINTS[bigger][3]:g} N m) or shorten the arm" if bigger else ": no joint module in the kit holds this with margin; shorten the arm, lighten what it carries or balance it"))
                 elif joint["type"] == "turntable":
                     fixes.append(held + ": balance the load over its axis, or keep the axis upright")
                 elif joint["type"] == "linear_stage":
@@ -883,12 +891,12 @@ def build_frame(robot: Robot, points: list, lock_joints: bool) -> tuple:
     aluminium = kit.STRUCTURAL["aluminium"]
     for part in parts.values():
         if part.id in robot.stations:
-            side = int(part.params.get("section", 20))
+            section = kit.flex_section(part.type, part.params)
             across = robot.turn((part.id, "body")) @ part.pose[0][:, 0]
             marks = robot.stations[part.id]
             for index in range(len(marks) - 1):
                 a, b = ("station", part.id, index), ("station", part.id, index + 1)
-                frame.beam(node(a), robot.where(a), node(b), robot.where(b), across, kit.BEAM_SECTIONS[side], aluminium, part.id, side / 2000.0)
+                frame.beam(node(a), robot.where(a), node(b), robot.where(b), across, section, aluminium, part.id, section["half"])
         else:
             for group in part.build.groups:
                 mass, centre, inertia = robot.lump((part.id, group))
@@ -960,8 +968,9 @@ def _analyse_pose(robot: Robot, points: list, payload: float, label: str) -> dic
         out["beams"].append(
             {
                 "beam": beam,
-                "section_mm": int(parts[beam].params.get("section", 20)),
-                "length_m": _sig(parts[beam].params.get("length", 0.2)),
+                "section_mm": int(round(2000 * kit.flex_section(parts[beam].type, parts[beam].params)["half"])),
+                "kind": "beam" if parts[beam].type == "beam" else "tube",
+                "length_m": _sig(kit.flex_section(parts[beam].type, parts[beam].params)["length"]),
                 "stress_mpa": _sig(row["stress"] / 1e6),
                 "safety_factor": _sig(min(factor, 1e6)),
                 "bending_nm": _sig(row["bending"]),
@@ -1036,7 +1045,9 @@ def _check_frame(robot: Robot, analyses: list, payload: float) -> dict:
         said = f"the load point `{worst_point['at']}` moves {worst_droop:.3g} mm under self-weight" + (f" plus {payload:g} kg" if payload else "") + f" ({worst_pose})"
         if worst_point["from"]:
             top = worst_point["from"][0]
-            if top["kind"] == "beam":
+            if top["kind"] == "beam" and parts[top["part"]].type != "beam":
+                fixes.append(said + f"; {top['share'] * 100:.0f} % of the give is bending of the tube of `{top['part']}`: use the next size up, or shorten it")
+            elif top["kind"] == "beam":
                 side = int(parts[top["part"]].params.get("section", 20))
                 bigger = [s for s in sorted(kit.BEAM_SECTIONS) if s > side]
                 fixes.append(said + f"; {top['share'] * 100:.0f} % of the give is bending of beam `{top['part']}`: " + (f"use a {bigger[0]} mm section for it, or shorten it" if bigger else "shorten it or brace it"))
@@ -1046,7 +1057,7 @@ def _check_frame(robot: Robot, analyses: list, payload: float) -> dict:
             elif top["kind"] == "drive":
                 joint = next(j for j in robot.joints if j["name"] == top["part"])
                 unit = "N m/rad" if joint["turns"] else "N/m"
-                hint = "a larger servo holds position more stiffly, or shorten what hangs from it" if joint["type"] in SERVO_ORDER else "lighten or shorten what hangs from it"
+                hint = "a larger servo holds position more stiffly, or shorten what hangs from it" if joint["type"] in SERVO_ORDER else "a larger joint module holds position more stiffly, or shorten what hangs from it" if joint["type"] in JOINT_ORDER else "lighten or shorten what hangs from it"
                 fixes.append(said + f"; {top['share'] * 100:.0f} % of the give is the drive of `{joint['part']}` yielding ({joint['type']}, {joint['stiffness']:.3g} {unit}): {hint}, or correct for the sag in the controller")
             else:
                 joint = next(j for j in robot.joints if j["name"] == top["part"])
@@ -1057,6 +1068,9 @@ def _check_frame(robot: Robot, analyses: list, payload: float) -> dict:
         for beam in analysis["beams"]:
             status = _worse(status, beam["status"])
             if beam["status"] != "PASS" and not any(f"`{beam['beam']}`" in fix and "safety factor" in fix for fix in fixes):
+                if beam.get("kind") == "tube":
+                    fixes.append(f"the tube of `{beam['beam']}` has safety factor {beam['safety_factor']:.3g} against yield ({beam['stress_mpa']:.3g} MPa): use the next size up, or shorten it")
+                    continue
                 bigger = _next_section(beam["section_mm"], beam["safety_factor"])
                 fixes.append(f"beam `{beam['beam']}` has safety factor {beam['safety_factor']:.3g} against yield ({beam['stress_mpa']:.3g} MPa): " + (f"use a {bigger} mm beam for `{beam['beam']}`" if bigger else f"no section in the kit is enough; shorten `{beam['beam']}` or cut the load on it"))
     return {"status": status, "poses": analyses, "fixes": fixes, "worst_deflection_mm": _sig(worst_droop)}
@@ -1527,7 +1541,7 @@ def report(result: dict) -> str:
         first = analysis is frame["poses"][0]
         for beam in analysis["beams"]:
             if first or beam["status"] != "PASS":
-                lines.append(f"      beam `{beam['beam']}` {beam['section_mm']} mm x {beam['length_m']:g} m: peak stress {_num(beam['stress_mpa'], 'MPa')}, safety factor {_factor(beam['safety_factor'])} against yield  {beam['status']}")
+                lines.append(f"      {beam.get('kind', 'beam')} `{beam['beam']}` {beam['section_mm']} mm x {beam['length_m']:g} m: peak stress {_num(beam['stress_mpa'], 'MPa')}, safety factor {_factor(beam['safety_factor'])} against yield  {beam['status']}")
         if not first and analysis["beams"]:
             weakest = min(analysis["beams"], key=lambda b: b["safety_factor"])
             lines.append(f"      beams: lowest safety factor {_factor(weakest['safety_factor'])}, in `{weakest['beam']}` ({_num(weakest['stress_mpa'], 'MPa')})")

@@ -33,7 +33,7 @@ import numpy as np
 from robot_builder import shapes as free
 from robot_builder import transforms as tf
 
-KIT_VERSION = "0.3"  # 0.3: lidar, depth camera, inertial unit, force/torque, liquid level and tactile finger; 0.2: printed parts of any shape
+KIT_VERSION = "0.4"  # 0.3: lidar, depth camera, inertial unit, force/torque, liquid level and tactile finger; 0.2: printed parts of any shape
 
 # -- materials -------------------------------------------------------------------------------------
 
@@ -473,6 +473,153 @@ def build_hinge(damping: float = 0.002, range_deg=(-170.0, 170.0), spring: float
         ports,
         [JointSpec("", "revolute", "case", "horn", (0, 0, 1), (0, 0, 0), (low, high), 0.00002, damping, 0.0, spring, math.radians(rest_deg))],
         cost=6.0,
+    )
+
+
+# -- industrial arm modules: joint modules, round links, flanged columns ------------------------------
+
+JOINT_RANGE_RAD = 2.0 * math.pi
+
+JOINTS = {
+    # name: (diameter, height along the axis, mass, peak torque, speed, resolution deg, price, armature, acceleration).
+    # Integrated robot joint: frameless motor, strain-wave gear, crossed-roller output bearing, absolute
+    # encoder and drive in one cast housing with a hollow shaft for the cables. Sizes and weights are
+    # typical of such modules of this torque class; stiffer, more precise, heavier and dearer than a
+    # servo of the same torque.
+    "joint_s": (0.050, 0.054, 0.36, 5.0, 5.0, 0.02, 240.0, 0.008, 40.0),
+    "joint_m": (0.064, 0.064, 0.66, 14.0, 4.0, 0.01, 460.0, 0.022, 30.0),
+    "joint_l": (0.080, 0.076, 1.20, 36.0, 3.3, 0.005, 820.0, 0.057, 25.0),
+    "joint_xl": (0.100, 0.090, 2.10, 80.0, 3.0, 0.005, 1350.0, 0.126, 20.0),
+}
+JOINT_FLANGE_M = 0.008  # thickness of the turning output flange
+JOINT_BOSS_M = 0.006  # how far the side mounting boss stands out of the housing
+JOINT_STIFFNESS_ERROR_RAD = math.radians(0.5)  # a strain-wave joint gives a quarter of what a servo does
+
+ARM_SIZES = {
+    # joint diameter it seats [mm]: tube outside diameter, wall, price of a cut, per metre, per cast end [$]
+    50: {"tube": 0.036, "wall": 0.0025, "cut": 10.0, "per_m": 40.0, "end": 9.0},
+    64: {"tube": 0.046, "wall": 0.0025, "cut": 12.0, "per_m": 55.0, "end": 14.0},
+    80: {"tube": 0.058, "wall": 0.0030, "cut": 14.0, "per_m": 75.0, "end": 22.0},
+    100: {"tube": 0.072, "wall": 0.0030, "cut": 16.0, "per_m": 100.0, "end": 34.0},
+}
+ARM_SEAT_FILL = 0.25  # a cast joint seat is this much metal of its outline
+ARM_FLANGE_M = 0.008
+
+
+def tube_section(size: int) -> dict:
+    """What the round tube of an arm size resists with, in the terms of BEAM_SECTIONS (closed
+    thin-walled circle: exact formulas)."""
+    spec = ARM_SIZES[int(size)]
+    outer, inner = spec["tube"], spec["tube"] - 2 * spec["wall"]
+    area = math.pi / 4 * (outer**2 - inner**2)
+    inertia = math.pi / 64 * (outer**4 - inner**4)
+    return {"kg_per_m": area * ALUMINIUM_KG_M3, "area": area, "inertia": inertia, "torsion": 2 * inertia, "half": outer / 2}
+
+
+def flex_section(part_type: str, params: dict) -> dict | None:
+    """The section a part bends with, if it is a long member the hardware check treats as a beam:
+    ``kg_per_m`` (everything the part weighs, spread along its length), ``area``, ``inertia``,
+    ``torsion``, ``half`` (extreme fibre), ``label``. None for every other part."""
+    if part_type == "beam":
+        side = int(params.get("section", 20))
+        return {**{k: BEAM_SECTIONS[side][k] for k in ("kg_per_m", "area", "inertia", "torsion")}, "half": side / 2000.0, "label": f"{side} mm", "length": float(params.get("length", 0.2))}
+    if part_type in ("arm_link", "tube"):
+        size = int(params.get("size", 64))
+        far = int(params.get("far", 0) or size) if part_type == "arm_link" else size
+        section = tube_section(min(size, far))
+        length = float(params.get("length", 0.25 if part_type == "arm_link" else 0.2))
+        build = build_arm_link(length, size, far) if part_type == "arm_link" else build_tube(length, size)
+        return {**section, "kg_per_m": build.mass / length, "label": f"{section['half'] * 2000:.0f} mm tube", "length": length}
+    return None
+
+
+def build_joint(name: str) -> Callable[[], PartBuild]:
+    diameter, h, mass, torque, speed, resolution_deg, price, armature, accel = JOINTS[name]
+
+    def build() -> PartBuild:
+        r, hc = diameter / 2, h - JOINT_FLANGE_M
+        reach = r + JOINT_BOSS_M
+        boss = min(0.8 * r, hc / 2 - 0.003)
+        return PartBuild(
+            name,
+            {"case": mass * 0.82, "horn": mass * 0.18},
+            [
+                GeomSpec("cylinder", (r, hc), (0, 0, hc / 2), group="case"),
+                GeomSpec("cylinder", (boss, reach), (-reach / 2, 0, hc / 2), (0, 90, 0), group="case"),
+                GeomSpec("cylinder", (0.86 * r, JOINT_FLANGE_M), (0, 0, hc + JOINT_FLANGE_M / 2), group="horn", material="steel"),
+            ],
+            [
+                _base_port("case"),
+                PortSpec("side", "case", (-reach, 0, hc / 2), (-1, 0, 0), (0, 0, 1), doc="mounting boss on the side of the housing; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)"),
+                PortSpec("horn", "horn", (0, 0, h), (0, 0, 1), (1, 0, 0), doc="output flange; the child turns about this port's normal"),
+            ],
+            [JointSpec("", "revolute", "case", "horn", (0, 0, 1), (0, 0, 0), (-JOINT_RANGE_RAD, JOINT_RANGE_RAD), armature, 0.02 * torque, 0.01 * torque)],
+            ActuatorSpec("position", ("",), torque, speed, math.radians(resolution_deg), (-JOINT_RANGE_RAD, JOINT_RANGE_RAD), JOINT_STIFFNESS_ERROR_RAD, accel),
+            cost=price,
+        )
+
+    return build
+
+
+def _seat_mass(size: int, width: float) -> float:
+    return math.pi * (size / 2000.0) ** 2 * width * ARM_SEAT_FILL * ALUMINIUM_KG_M3
+
+
+def build_arm_link(length: float = 0.25, size: float = 64, far: float = 0) -> PartBuild:
+    size = int(size)
+    far = int(far) or size
+    if size not in ARM_SIZES or far not in ARM_SIZES:
+        raise KitError(f"arm_link: size and far must be one of {sorted(ARM_SIZES)} (far 0 = same as size)")
+    spec = ARM_SIZES[min(size, far)]
+    ra, rb = size / 2000.0, far / 2000.0
+    if length < ra + rb + 0.02:
+        raise KitError(f"arm_link: length {length:g} m is too short for seats of {size} and {far} mm; at least {ra + rb + 0.02:.3f} m")
+    width = spec["tube"] + 0.008  # across the seat, flat face to flat face
+    section = tube_section(min(size, far))
+    mass = section["kg_per_m"] * length + _seat_mass(size, width) + _seat_mass(far, width)
+    faces = [
+        PortSpec(name, "body", (sign * width / 2, 0, z), (sign, 0, 0), (0, 0, 1), doc=doc)
+        for name, sign, z, doc in (
+            ("a+", 1, 0.0, "flat face of the near joint seat; a joint bolted here turns about an axis across the link"),
+            ("a-", -1, 0.0, "the opposite face of the near seat"),
+            ("b+", 1, length, "flat face of the far joint seat"),
+            ("b-", -1, length, "the opposite face of the far seat"),
+        )
+    ]
+    return PartBuild(
+        "arm_link",
+        {"body": mass},
+        [
+            GeomSpec("cylinder", (spec["tube"] / 2, length), (0, 0, length / 2)),
+            GeomSpec("cylinder", (ra, width), (0, 0, 0), (0, 90, 0)),
+            GeomSpec("cylinder", (rb, width), (0, 0, length), (0, 90, 0)),
+        ],
+        [
+            PortSpec("base", "body", (0.0, 0.0, -ra), (0.0, 0.0, -1.0), (1.0, 0.0, 0.0), doc="rim of the near seat, in line with the tube"),
+            PortSpec("end", "body", (0, 0, length + rb), (0, 0, 1), (1, 0, 0), doc="rim of the far seat, in line with the tube"),
+            *faces,
+        ],
+        cost=spec["cut"] + spec["per_m"] * length + ARM_SIZES[size]["end"] + ARM_SIZES[far]["end"],
+    )
+
+
+def build_tube(length: float = 0.2, size: float = 64) -> PartBuild:
+    size = int(size)
+    if size not in ARM_SIZES:
+        raise KitError(f"tube: size must be one of {sorted(ARM_SIZES)}")
+    spec = ARM_SIZES[size]
+    r, t = size / 2000.0, ARM_FLANGE_M
+    flange = math.pi * r * r * t * 0.8 * ALUMINIUM_KG_M3
+    return PartBuild(
+        "tube",
+        {"body": tube_section(size)["kg_per_m"] * length + 2 * flange},
+        [
+            GeomSpec("cylinder", (spec["tube"] / 2, length), (0, 0, length / 2)),
+            GeomSpec("cylinder", (r, t), (0, 0, t / 2)),
+            GeomSpec("cylinder", (r, t), (0, 0, length - t / 2)),
+        ],
+        [_base_port(), PortSpec("end", "body", (0, 0, length), (0, 0, 1), (1, 0, 0), doc="far flange")],
+        cost=spec["cut"] + spec["per_m"] * length + 0.5 * spec["end"],
     )
 
 
@@ -921,6 +1068,39 @@ for _name in SERVOS:
     _w, _d, _h, _mass, _torque, _speed, _res, _price, _, _accel = SERVOS[_name]
     _register(_name, "actuator", f"Position servo, {_torque:g} N m stall, {_speed:g} rad/s, +/-150 deg, {_res:g} deg steps.", {}, build_servo(_name))
 _register("turntable", "actuator", "Slewing stage, continuous rotation, 8 N m, 1 rad/s.", {}, build_turntable)
+for _name in JOINTS:
+    _d, _h, _mass, _torque, _speed, _res, _price, _, _accel = JOINTS[_name]
+    _register(
+        _name,
+        "actuator",
+        f"Robot joint module, {_d * 1000:g} mm: {_torque:g} N m, {_speed:g} rad/s, +/-360 deg, {_res:g} deg steps, {_mass:g} kg.",
+        {},
+        build_joint(_name),
+        "The joint of an industrial arm as one part: motor, strain-wave gear, output bearing, encoder and drive in a cast housing, cables through the hollow shaft. It holds position four times as stiffly as a servo (full torque at 0.5 deg of error instead of 2) and turns a full circle each way, and it weighs and costs more than a servo of the same torque. Mount it by its back (`base`: the axis stands on the parent face) or by its side boss (`side`: the axis lies along the parent face). Its diameter matches the joint seats of `arm_link` and the flanges of `tube` of the same size.",
+    )
+_register(
+    "arm_link",
+    "structure",
+    "Arm link: a round aluminium tube with a cast joint seat at each end, cut to length. Sizes 50, 64, 80, 100 mm match the joint modules.",
+    {
+        "length": Param("float", 0.08, 0.80, 0.25, doc="between the centres of the two seats"),
+        "size": Param("choice", default=64, choices=(50, 64, 80, 100), doc="diameter of the near seat in mm: the joint module it carries (joint_s 50, joint_m 64, joint_l 80, joint_xl 100)"),
+        "far": Param("choice", default=0, choices=(0, 50, 64, 80, 100), doc="diameter of the far seat; 0 = same as size. The tube is that of the smaller seat (36, 46, 58 or 72 mm across)"),
+    },
+    build_arm_link,
+    "How an industrial arm is built: joint.horn -> link `a-` or `a+` (the link swings about the joint's axis), then the next joint's `base` on `b+` or `b-` (its axis parallel to the first) and so on. The seat faces are as wide as the joint, so joint and link read as one housing. Rigid in simulation; the hardware check bends it as a round tube.",
+)
+_register(
+    "tube",
+    "structure",
+    "Round aluminium column with a bolt flange at each end, cut to length. Sizes 50, 64, 80, 100 mm match the joint modules.",
+    {
+        "length": Param("float", 0.04, 0.80, 0.2),
+        "size": Param("choice", default=64, choices=(50, 64, 80, 100), doc="flange diameter in mm; the tube is 36, 46, 58 or 72 mm across"),
+    },
+    build_tube,
+    "A pedestal, a column or an in-line forearm. Rigid in simulation; the hardware check bends it as a round tube.",
+)
 _register(
     "linear_stage",
     "actuator",

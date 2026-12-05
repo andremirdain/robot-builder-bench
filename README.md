@@ -1,7 +1,7 @@
 # Robot Builder Bench: design the robot, then run it
 
 Most robot benchmarks hand a model a finished arm and ask it to drive it. This one hands the model
-a kit of 30 priced part types and a job at a lab bench (steps of pouring agar plates), and the
+a kit of 36 priced part types and a job at a lab bench (steps of pouring agar plates), and the
 model has to design the machine as a JSON file and write the controller for it. The result is
 scored in simulation (MuJoCo physics) on the physical outcome (millilitres in the dish, spills,
 broken glass), under a cost budget.
@@ -42,7 +42,7 @@ flowchart TD
     subgraph GIVEN["What the model is given"]
         direction LR
         TASK["A lab task<br/>pour 20 mL of agar, lift a lid, run a protocol"]
-        KIT["A parts kit<br/>30 part types: mass, price, limits, noise<br/>printed parts of any shape, sensors chosen for the job"]
+        KIT["A parts kit<br/>36 part types: mass, price, limits, noise<br/>printed parts of any shape, sensors chosen for the job"]
         BUDGET["A budget<br/>dollars for parts, a fixed number of simulation runs"]
     end
 
@@ -135,18 +135,38 @@ design over budget stops at rung 2 and is not simulated.
 
 ## The kit
 
-30 part types in six families. `python -m robot_builder kit` prints the full catalogue and
+36 part types in six families. `python -m robot_builder kit` prints the full catalogue and
 `python -m robot_builder kit servo_m` one part; that output is the source of truth. Lengths are in
 metres, prices in notional US dollars.
 
 | Family | Parts | Main figures |
 |---|---|---|
-| Structure | `base_plate`, `chassis`, `beam`, `plate`, `printed` | T-slot beam in 20, 30 or 40 mm section, cut to 0.03 to 1 m ($3 + $20/m, $4 + $32/m, $5 + $48/m); plate and chassis cut to size; steel base plate $20 |
-| Actuators | `servo_s`, `servo_m`, `servo_l`, `servo_xl`, `turntable`, `linear_stage` | servos 1.5, 4, 10, 30 N m stall at $22, $70, $190, $480; linear stage 80 N, 0.30 m/s, travel 0.05 to 0.8 m, $80 + $260/m; turntable 8 N m, continuous |
+| Structure | `base_plate`, `chassis`, `beam`, `plate`, `printed`, `arm_link`, `tube` | T-slot beam in 20, 30 or 40 mm section, cut to 0.03 to 1 m ($3 + $20/m, $4 + $32/m, $5 + $48/m); plate and chassis cut to size; steel base plate $20; round arm links and flanged columns in four sizes (below) |
+| Actuators | `servo_s`, `servo_m`, `servo_l`, `servo_xl`, `joint_s`, `joint_m`, `joint_l`, `joint_xl`, `turntable`, `linear_stage` | servos 1.5, 4, 10, 30 N m stall at $22, $70, $190, $480; robot joint modules 5, 14, 36, 80 N m at $240, $460, $820, $1,350 (below); linear stage 80 N, 0.30 m/s, travel 0.05 to 0.8 m, $80 + $260/m; turntable 8 N m, continuous |
 | Passive joint | `hinge` | free bearing with optional damping, travel limits and return spring |
 | End effectors | `gripper_s`, `gripper_w`, `finger_flat`, `finger_vee`, `finger_tactile`, `vacuum_cup` | jaw gap 0 to 70 mm at 30 N per jaw, or 30 to 140 mm at 10 N; grippers are sold without fingers; the tactile finger reads its own grip force (it counts as a sensor); the cup holds 6 N |
 | Locomotion | `wheel_drive`, `caster` | gearmotor with a 70 mm wheel, 0.8 N m, 15 rad/s |
 | Sensors | `camera`, `load_cell`, `scale`, `distance`, `bumper`, `lidar`, `depth_camera`, `imu`, `force_torque`, `level` | tracking camera (positions of tagged labware, 10 Hz, about 1 mm noise); load cell (50 N, 1 gram-force noise); balance (2 kg, 0.01 g steps); range sensor (10 mm to 1 m, 1 mm noise); contact switch; and the six below |
+
+**Two ways to build an arm from the same kit.** The cheap way is a hobby build: servos on T-slot
+beams. The industrial way uses three part types that go together like the arm of a collaborative
+robot:
+
+| Part | What it is | Figures |
+|---|---|---|
+| `joint_s`, `joint_m`, `joint_l`, `joint_xl` | robot joint module: motor, strain-wave gear, output bearing, encoder and drive in one cast housing, cables through the hollow shaft | 50, 64, 80, 100 mm across; 5, 14, 36, 80 N m; 0.36 to 2.1 kg; $240 to $1,350; a full turn each way; full torque at 0.5 degrees of error (a servo: 2 degrees) |
+| `arm_link` | round aluminium tube with a cast joint seat at each end, cut to length; the far seat may be a size smaller | tube 36, 46, 58 or 72 mm across; seats as wide as the joint they carry, so joint and link read as one housing |
+| `tube` | round column with a bolt flange at each end | pedestals, SCARA columns, in-line forearms |
+
+A joint mounts by its back (`base`: its axis stands on the parent face) or by its side boss
+(`side`: its axis lies along it); a link bolts onto the joint's output by a seat face and carries
+the next joint on its far seat. Six joints, two links and a pedestal make a six-axis arm, in one
+JSON file, and any of them can be swapped for another size. What the extra money buys shows in the
+hardware check: the six-axis arm of joint modules in `tests/test_robot_builder_arm_modules.py`
+passes with 0.3 kg in its gripper (tool sag 1.9 mm at worst, first natural frequency 13.7 Hz),
+where the showcase's servo-and-beam six-axis arm gets a warning (7.4 mm, 6.0 Hz); the two arms
+are not the same size, so read this as the class of result, not a controlled comparison. `verify` bends
+arm links and columns as round tubes (closed thin-walled section).
 
 **Sensors chosen for the job.** Six parts answer the questions a plate-pouring robot keeps asking:
 
@@ -304,7 +324,7 @@ which the report says, with the joint to upsize.
 
 ## Detailed part models
 
-Each of the 30 part types has a detailed visual model in `robot_builder/cad/`, modelled on real
+Each of the 36 part types has a detailed visual model in `robot_builder/cad/`, modelled on real
 hardware of its class (T-slot extrusion, smart servo, belt stage, S-beam load cell, lab balance).
 The models are drawn over the simple shapes that collide and have mass, and looks never change
 physics: the tests compare bodies, joints, masses, inertias, colliders and the reference robots'
@@ -367,6 +387,9 @@ because the package is not installed. The tests cover:
 - `verify`: the frame analysis against closed-form answers (cantilever, L-frame, first natural
   frequency), servo holding torque, joint give against MuJoCo, tip-over margin, a printed jaw as a
   cantilever, and that it never touches the simulation allowance;
+- the industrial arm parts: sizes, weights and prices, a link as a round-tube cantilever against the
+  closed-form answer, a six-axis arm of joint modules that assembles, holds still for a simulated
+  second and passes `verify`, and that it sags less than the same arm on a servo;
 - the six job sensors, each against a scene with a known answer: the lidar ranges a post and turns
   with its mount, the depth camera images a post, the bench and empty air, the IMU reads gravity
   in its own axes, the wrist sensor reads a known weight and moment, the level gauge reads 20 mL

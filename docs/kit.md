@@ -80,7 +80,7 @@ How far to trust it:
   episode, less a little joint friction. Beams and bearings are rigid in the simulator: beam flex
   and bearing give are what the real machine would add.
 * **Assumed**: the stiffness of each joint's bearing in the five directions its drive does not
-  control (1000 to 10000 N m/rad against tilting, by actuator size). Plates, brackets and
+  control (1000 to 200000 N m/rad against tilting, by actuator size). Plates, brackets and
   printed parts are rigid in the frame. Free hinges and wheels are locked, and a chassis is held
   to the bench, for the frame solve.
 * **Rough**: the printed-part check slices the part and applies beam formulas to solid sections.
@@ -102,6 +102,12 @@ How far to trust it:
 | `servo_l` | actuator | $190 | Position servo, 10 N m stall, 4 rad/s, +/-150 deg, 0.088 deg steps. |
 | `servo_xl` | actuator | $480 | Position servo, 30 N m stall, 3 rad/s, +/-150 deg, 0.022 deg steps. |
 | `turntable` | actuator | $150 | Slewing stage, continuous rotation, 8 N m, 1 rad/s. |
+| `joint_s` | actuator | $240 | Robot joint module, 50 mm: 5 N m, 5 rad/s, +/-360 deg, 0.02 deg steps, 0.36 kg. |
+| `joint_m` | actuator | $460 | Robot joint module, 64 mm: 14 N m, 4 rad/s, +/-360 deg, 0.01 deg steps, 0.66 kg. |
+| `joint_l` | actuator | $820 | Robot joint module, 80 mm: 36 N m, 3.3 rad/s, +/-360 deg, 0.005 deg steps, 1.2 kg. |
+| `joint_xl` | actuator | $1350 | Robot joint module, 100 mm: 80 N m, 3 rad/s, +/-360 deg, 0.005 deg steps, 2.1 kg. |
+| `arm_link` | structure | $53.75+ | Arm link: a round aluminium tube with a cast joint seat at each end, cut to length. Sizes 50, 64, 80, 100 mm match the joint modules. |
+| `tube` | structure | $30+ | Round aluminium column with a bolt flange at each end, cut to length. Sizes 50, 64, 80, 100 mm match the joint modules. |
 | `linear_stage` | actuator | $132+ | Belt-driven linear rail with a carriage, cut to travel. 80 N, 0.30 m/s, 0.02 mm steps. |
 | `hinge` | passive | $6 | Free-turning bearing with the same ports as a servo. Optional damping, travel limits and return spring. |
 | `gripper_s` | end effector | $85 | Parallel jaw actuator, gap 0 to 70 mm, 30 N per jaw. Sold without fingers. |
@@ -216,6 +222,47 @@ Rigid in simulation whatever the material. Overlapping shapes are charged twice.
 |---|---|---|---|---|---|---|
 | `base` | (0, 0, 0) | (0, 0, -1) | (1, 0, 0) | body | none | no |
 
+### `arm_link`
+
+Arm link: a round aluminium tube with a cast joint seat at each end, cut to length. Sizes 50, 64, 80, 100 mm match the joint modules.
+
+**$53.75 at the default size** · 465.1 g at the default size
+
+How an industrial arm is built: joint.horn -> link `a-` or `a+` (the link swings about the joint's axis), then the next joint's `base` on `b+` or `b-` (its axis parallel to the first) and so on. The seat faces are as wide as the joint, so joint and link read as one housing. Rigid in simulation; the hardware check bends it as a round tube.
+
+| parameter | values | default | |
+|---|---|---|---|
+| `length` | number, 0.08 to 0.8 | `0.25` | between the centres of the two seats |
+| `size` | `50` \| `64` \| `80` \| `100` | `64` | diameter of the near seat in mm: the joint module it carries (joint_s 50, joint_m 64, joint_l 80, joint_xl 100) |
+| `far` | `0` \| `50` \| `64` \| `80` \| `100` | `0` | diameter of the far seat; 0 = same as size. The tube is that of the smaller seat (36, 46, 58 or 72 mm across) |
+
+| port | position | outward normal | reference x | on | offset span | several children |
+|---|---|---|---|---|---|---|
+| `base` | (0, 0, -0.032) | (0, 0, -1) | (1, 0, 0) | body | none | no |
+| `end` | (0, 0, 0.282) | (0, 0, 1) | (1, 0, 0) | body | none | no |
+| `a+` | (0.027, 0, 0) | (1, 0, 0) | (0, 0, 1) | body | none | no |
+| `a-` | (-0.027, 0, 0) | (-1, 0, 0) | (0, 0, 1) | body | none | no |
+| `b+` | (0.027, 0, 0.25) | (1, 0, 0) | (0, 0, 1) | body | none | no |
+| `b-` | (-0.027, 0, 0.25) | (-1, 0, 0) | (0, 0, 1) | body | none | no |
+
+### `tube`
+
+Round aluminium column with a bolt flange at each end, cut to length. Sizes 50, 64, 80, 100 mm match the joint modules.
+
+**$30 at the default size** · 295.7 g at the default size
+
+A pedestal, a column or an in-line forearm. Rigid in simulation; the hardware check bends it as a round tube.
+
+| parameter | values | default | |
+|---|---|---|---|
+| `length` | number, 0.04 to 0.8 | `0.2` |  |
+| `size` | `50` \| `64` \| `80` \| `100` | `64` | flange diameter in mm; the tube is 36, 46, 58 or 72 mm across |
+
+| port | position | outward normal | reference x | on | offset span | several children |
+|---|---|---|---|---|---|---|
+| `base` | (0, 0, 0) | (0, 0, -1) | (1, 0, 0) | body | none | no |
+| `end` | (0, 0, 0.2) | (0, 0, 1) | (1, 0, 0) | body | none | no |
+
 ## Actuator
 
 ### `servo_s`
@@ -295,6 +342,74 @@ Joint: revolute, axis (0, 0, 1) through (0, 0, 0), unlimited; moves `top` relati
 |---|---|---|---|---|---|---|
 | `base` | (0, 0, 0) | (0, 0, -1) | (1, 0, 0) | case | none | no |
 | `top` | (0, 0, 0.04) | (0, 0, 1) | (1, 0, 0) | top | ±0.04, ±0.04 | yes |
+
+### `joint_s`
+
+Robot joint module, 50 mm: 5 N m, 5 rad/s, +/-360 deg, 0.02 deg steps, 0.36 kg.
+
+**$240** · 360 g
+
+The joint of an industrial arm as one part: motor, strain-wave gear, output bearing, encoder and drive in a cast housing, cables through the hollow shaft. It holds position four times as stiffly as a servo (full torque at 0.5 deg of error instead of 2) and turns a full circle each way, and it weighs and costs more than a servo of the same torque. Mount it by its back (`base`: the axis stands on the parent face) or by its side boss (`side`: the axis lies along the parent face). Its diameter matches the joint seats of `arm_link` and the flanges of `tube` of the same size.
+
+Command: position, -6.283 to 6.283 rad, in steps of 0.0003491 rad. Up to 5 N m, 5 rad/s and 40 rad/s^2.
+Joint: revolute, axis (0, 0, 1) through (0, 0, 0), -6.283 to 6.283; moves `horn` relative to `case`.
+
+| port | position | outward normal | reference x | on | offset span | several children |
+|---|---|---|---|---|---|---|
+| `base` | (0, 0, 0) | (0, 0, -1) | (1, 0, 0) | case | none | no |
+| `side` | (-0.031, 0, 0.023) | (-1, 0, 0) | (0, 0, 1) | case | none | no |
+| `horn` | (0, 0, 0.054) | (0, 0, 1) | (1, 0, 0) | horn | none | no |
+
+### `joint_m`
+
+Robot joint module, 64 mm: 14 N m, 4 rad/s, +/-360 deg, 0.01 deg steps, 0.66 kg.
+
+**$460** · 660 g
+
+The joint of an industrial arm as one part: motor, strain-wave gear, output bearing, encoder and drive in a cast housing, cables through the hollow shaft. It holds position four times as stiffly as a servo (full torque at 0.5 deg of error instead of 2) and turns a full circle each way, and it weighs and costs more than a servo of the same torque. Mount it by its back (`base`: the axis stands on the parent face) or by its side boss (`side`: the axis lies along the parent face). Its diameter matches the joint seats of `arm_link` and the flanges of `tube` of the same size.
+
+Command: position, -6.283 to 6.283 rad, in steps of 0.0001745 rad. Up to 14 N m, 4 rad/s and 30 rad/s^2.
+Joint: revolute, axis (0, 0, 1) through (0, 0, 0), -6.283 to 6.283; moves `horn` relative to `case`.
+
+| port | position | outward normal | reference x | on | offset span | several children |
+|---|---|---|---|---|---|---|
+| `base` | (0, 0, 0) | (0, 0, -1) | (1, 0, 0) | case | none | no |
+| `side` | (-0.038, 0, 0.028) | (-1, 0, 0) | (0, 0, 1) | case | none | no |
+| `horn` | (0, 0, 0.064) | (0, 0, 1) | (1, 0, 0) | horn | none | no |
+
+### `joint_l`
+
+Robot joint module, 80 mm: 36 N m, 3.3 rad/s, +/-360 deg, 0.005 deg steps, 1.2 kg.
+
+**$820** · 1200 g
+
+The joint of an industrial arm as one part: motor, strain-wave gear, output bearing, encoder and drive in a cast housing, cables through the hollow shaft. It holds position four times as stiffly as a servo (full torque at 0.5 deg of error instead of 2) and turns a full circle each way, and it weighs and costs more than a servo of the same torque. Mount it by its back (`base`: the axis stands on the parent face) or by its side boss (`side`: the axis lies along the parent face). Its diameter matches the joint seats of `arm_link` and the flanges of `tube` of the same size.
+
+Command: position, -6.283 to 6.283 rad, in steps of 8.727e-05 rad. Up to 36 N m, 3.3 rad/s and 25 rad/s^2.
+Joint: revolute, axis (0, 0, 1) through (0, 0, 0), -6.283 to 6.283; moves `horn` relative to `case`.
+
+| port | position | outward normal | reference x | on | offset span | several children |
+|---|---|---|---|---|---|---|
+| `base` | (0, 0, 0) | (0, 0, -1) | (1, 0, 0) | case | none | no |
+| `side` | (-0.046, 0, 0.034) | (-1, 0, 0) | (0, 0, 1) | case | none | no |
+| `horn` | (0, 0, 0.076) | (0, 0, 1) | (1, 0, 0) | horn | none | no |
+
+### `joint_xl`
+
+Robot joint module, 100 mm: 80 N m, 3 rad/s, +/-360 deg, 0.005 deg steps, 2.1 kg.
+
+**$1350** · 2100 g
+
+The joint of an industrial arm as one part: motor, strain-wave gear, output bearing, encoder and drive in a cast housing, cables through the hollow shaft. It holds position four times as stiffly as a servo (full torque at 0.5 deg of error instead of 2) and turns a full circle each way, and it weighs and costs more than a servo of the same torque. Mount it by its back (`base`: the axis stands on the parent face) or by its side boss (`side`: the axis lies along the parent face). Its diameter matches the joint seats of `arm_link` and the flanges of `tube` of the same size.
+
+Command: position, -6.283 to 6.283 rad, in steps of 8.727e-05 rad. Up to 80 N m, 3 rad/s and 20 rad/s^2.
+Joint: revolute, axis (0, 0, 1) through (0, 0, 0), -6.283 to 6.283; moves `horn` relative to `case`.
+
+| port | position | outward normal | reference x | on | offset span | several children |
+|---|---|---|---|---|---|---|
+| `base` | (0, 0, 0) | (0, 0, -1) | (1, 0, 0) | case | none | no |
+| `side` | (-0.056, 0, 0.041) | (-1, 0, 0) | (0, 0, 1) | case | none | no |
+| `horn` | (0, 0, 0.09) | (0, 0, 1) | (1, 0, 0) | horn | none | no |
 
 ### `linear_stage`
 

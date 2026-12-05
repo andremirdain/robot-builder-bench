@@ -1,5 +1,5 @@
 {
- "kit_version": "0.3",
+ "kit_version": "0.4",
  "limits": {
   "parts": 64,
   "actuators": 16,
@@ -1221,6 +1221,760 @@
      1000.0
     ]
    }
+  },
+  {
+   "type": "joint_s",
+   "family": "actuator",
+   "summary": "Robot joint module, 50 mm: 5 N m, 5 rad/s, +/-360 deg, 0.02 deg steps, 0.36 kg.",
+   "notes": "The joint of an industrial arm as one part: motor, strain-wave gear, output bearing, encoder and drive in a cast housing, cables through the hollow shaft. It holds position four times as stiffly as a servo (full torque at 0.5 deg of error instead of 2) and turns a full circle each way, and it weighs and costs more than a servo of the same torque. Mount it by its back (`base`: the axis stands on the parent face) or by its side boss (`side`: the axis lies along the parent face). Its diameter matches the joint seats of `arm_link` and the flanges of `tube` of the same size.",
+   "root": null,
+   "params": {},
+   "ports": [
+    {
+     "name": "base",
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "normal": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "x": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "offset_span": [
+      0.0,
+      0.0
+     ],
+     "many": false,
+     "on": "case",
+     "doc": "underside, at the part origin"
+    },
+    {
+     "name": "side",
+     "pos": [
+      -0.031,
+      0,
+      0.023
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ],
+     "x": [
+      0,
+      0,
+      1
+     ],
+     "offset_span": [
+      0.0,
+      0.0
+     ],
+     "many": false,
+     "on": "case",
+     "doc": "mounting boss on the side of the housing; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)"
+    },
+    {
+     "name": "horn",
+     "pos": [
+      0,
+      0,
+      0.054
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "offset_span": [
+      0.0,
+      0.0
+     ],
+     "many": false,
+     "on": "horn",
+     "doc": "output flange; the child turns about this port's normal"
+    }
+   ],
+   "mass_kg": 0.36,
+   "price": 240.0,
+   "joints": [
+    {
+     "name": "",
+     "kind": "revolute",
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "through": [
+      0,
+      0,
+      0
+     ],
+     "limits": [
+      -6.2832,
+      6.2832
+     ],
+     "moves": "horn",
+     "relative_to": "case"
+    }
+   ],
+   "actuator": {
+    "kind": "position",
+    "max_force": 5.0,
+    "max_speed": 5.0,
+    "max_accel": 40.0,
+    "resolution": 0.00034906585039886593,
+    "command_range": [
+     -6.28319,
+     6.28319
+    ]
+   }
+  },
+  {
+   "type": "joint_m",
+   "family": "actuator",
+   "summary": "Robot joint module, 64 mm: 14 N m, 4 rad/s, +/-360 deg, 0.01 deg steps, 0.66 kg.",
+   "notes": "The joint of an industrial arm as one part: motor, strain-wave gear, output bearing, encoder and drive in a cast housing, cables through the hollow shaft. It holds position four times as stiffly as a servo (full torque at 0.5 deg of error instead of 2) and turns a full circle each way, and it weighs and costs more than a servo of the same torque. Mount it by its back (`base`: the axis stands on the parent face) or by its side boss (`side`: the axis lies along the parent face). Its diameter matches the joint seats of `arm_link` and the flanges of `tube` of the same size.",
+   "root": null,
+   "params": {},
+   "ports": [
+    {
+     "name": "base",
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "normal": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "x": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "offset_span": [
+      0.0,
+      0.0
+     ],
+     "many": false,
+     "on": "case",
+     "doc": "underside, at the part origin"
+    },
+    {
+     "name": "side",
+     "pos": [
+      -0.038,
+      0,
+      0.028
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ],
+     "x": [
+      0,
+      0,
+      1
+     ],
+     "offset_span": [
+      0.0,
+      0.0
+     ],
+     "many": false,
+     "on": "case",
+     "doc": "mounting boss on the side of the housing; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)"
+    },
+    {
+     "name": "horn",
+     "pos": [
+      0,
+      0,
+      0.064
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "offset_span": [
+      0.0,
+      0.0
+     ],
+     "many": false,
+     "on": "horn",
+     "doc": "output flange; the child turns about this port's normal"
+    }
+   ],
+   "mass_kg": 0.66,
+   "price": 460.0,
+   "joints": [
+    {
+     "name": "",
+     "kind": "revolute",
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "through": [
+      0,
+      0,
+      0
+     ],
+     "limits": [
+      -6.2832,
+      6.2832
+     ],
+     "moves": "horn",
+     "relative_to": "case"
+    }
+   ],
+   "actuator": {
+    "kind": "position",
+    "max_force": 14.0,
+    "max_speed": 4.0,
+    "max_accel": 30.0,
+    "resolution": 0.00017453292519943296,
+    "command_range": [
+     -6.28319,
+     6.28319
+    ]
+   }
+  },
+  {
+   "type": "joint_l",
+   "family": "actuator",
+   "summary": "Robot joint module, 80 mm: 36 N m, 3.3 rad/s, +/-360 deg, 0.005 deg steps, 1.2 kg.",
+   "notes": "The joint of an industrial arm as one part: motor, strain-wave gear, output bearing, encoder and drive in a cast housing, cables through the hollow shaft. It holds position four times as stiffly as a servo (full torque at 0.5 deg of error instead of 2) and turns a full circle each way, and it weighs and costs more than a servo of the same torque. Mount it by its back (`base`: the axis stands on the parent face) or by its side boss (`side`: the axis lies along the parent face). Its diameter matches the joint seats of `arm_link` and the flanges of `tube` of the same size.",
+   "root": null,
+   "params": {},
+   "ports": [
+    {
+     "name": "base",
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "normal": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "x": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "offset_span": [
+      0.0,
+      0.0
+     ],
+     "many": false,
+     "on": "case",
+     "doc": "underside, at the part origin"
+    },
+    {
+     "name": "side",
+     "pos": [
+      -0.046,
+      0,
+      0.034
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ],
+     "x": [
+      0,
+      0,
+      1
+     ],
+     "offset_span": [
+      0.0,
+      0.0
+     ],
+     "many": false,
+     "on": "case",
+     "doc": "mounting boss on the side of the housing; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)"
+    },
+    {
+     "name": "horn",
+     "pos": [
+      0,
+      0,
+      0.076
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "offset_span": [
+      0.0,
+      0.0
+     ],
+     "many": false,
+     "on": "horn",
+     "doc": "output flange; the child turns about this port's normal"
+    }
+   ],
+   "mass_kg": 1.2,
+   "price": 820.0,
+   "joints": [
+    {
+     "name": "",
+     "kind": "revolute",
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "through": [
+      0,
+      0,
+      0
+     ],
+     "limits": [
+      -6.2832,
+      6.2832
+     ],
+     "moves": "horn",
+     "relative_to": "case"
+    }
+   ],
+   "actuator": {
+    "kind": "position",
+    "max_force": 36.0,
+    "max_speed": 3.3,
+    "max_accel": 25.0,
+    "resolution": 8.726646259971648e-05,
+    "command_range": [
+     -6.28319,
+     6.28319
+    ]
+   }
+  },
+  {
+   "type": "joint_xl",
+   "family": "actuator",
+   "summary": "Robot joint module, 100 mm: 80 N m, 3 rad/s, +/-360 deg, 0.005 deg steps, 2.1 kg.",
+   "notes": "The joint of an industrial arm as one part: motor, strain-wave gear, output bearing, encoder and drive in a cast housing, cables through the hollow shaft. It holds position four times as stiffly as a servo (full torque at 0.5 deg of error instead of 2) and turns a full circle each way, and it weighs and costs more than a servo of the same torque. Mount it by its back (`base`: the axis stands on the parent face) or by its side boss (`side`: the axis lies along the parent face). Its diameter matches the joint seats of `arm_link` and the flanges of `tube` of the same size.",
+   "root": null,
+   "params": {},
+   "ports": [
+    {
+     "name": "base",
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "normal": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "x": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "offset_span": [
+      0.0,
+      0.0
+     ],
+     "many": false,
+     "on": "case",
+     "doc": "underside, at the part origin"
+    },
+    {
+     "name": "side",
+     "pos": [
+      -0.056,
+      0,
+      0.041
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ],
+     "x": [
+      0,
+      0,
+      1
+     ],
+     "offset_span": [
+      0.0,
+      0.0
+     ],
+     "many": false,
+     "on": "case",
+     "doc": "mounting boss on the side of the housing; mounting here lays the rotation axis parallel to the parent face (along the parent port's +X at roll 0)"
+    },
+    {
+     "name": "horn",
+     "pos": [
+      0,
+      0,
+      0.09
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "offset_span": [
+      0.0,
+      0.0
+     ],
+     "many": false,
+     "on": "horn",
+     "doc": "output flange; the child turns about this port's normal"
+    }
+   ],
+   "mass_kg": 2.1,
+   "price": 1350.0,
+   "joints": [
+    {
+     "name": "",
+     "kind": "revolute",
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "through": [
+      0,
+      0,
+      0
+     ],
+     "limits": [
+      -6.2832,
+      6.2832
+     ],
+     "moves": "horn",
+     "relative_to": "case"
+    }
+   ],
+   "actuator": {
+    "kind": "position",
+    "max_force": 80.0,
+    "max_speed": 3.0,
+    "max_accel": 20.0,
+    "resolution": 8.726646259971648e-05,
+    "command_range": [
+     -6.28319,
+     6.28319
+    ]
+   }
+  },
+  {
+   "type": "arm_link",
+   "family": "structure",
+   "summary": "Arm link: a round aluminium tube with a cast joint seat at each end, cut to length. Sizes 50, 64, 80, 100 mm match the joint modules.",
+   "notes": "How an industrial arm is built: joint.horn -> link `a-` or `a+` (the link swings about the joint's axis), then the next joint's `base` on `b+` or `b-` (its axis parallel to the first) and so on. The seat faces are as wide as the joint, so joint and link read as one housing. Rigid in simulation; the hardware check bends it as a round tube.",
+   "root": null,
+   "params": {
+    "length": {
+     "kind": "number",
+     "min": 0.08,
+     "max": 0.8,
+     "default": 0.25,
+     "doc": "between the centres of the two seats"
+    },
+    "size": {
+     "kind": "choice",
+     "choices": [
+      50,
+      64,
+      80,
+      100
+     ],
+     "default": 64,
+     "doc": "diameter of the near seat in mm: the joint module it carries (joint_s 50, joint_m 64, joint_l 80, joint_xl 100)"
+    },
+    "far": {
+     "kind": "choice",
+     "choices": [
+      0,
+      50,
+      64,
+      80,
+      100
+     ],
+     "default": 0,
+     "doc": "diameter of the far seat; 0 = same as size. The tube is that of the smaller seat (36, 46, 58 or 72 mm across)"
+    }
+   },
+   "ports": [
+    {
+     "name": "base",
+     "pos": [
+      0.0,
+      0.0,
+      -0.032
+     ],
+     "normal": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "x": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "offset_span": [
+      0.0,
+      0.0
+     ],
+     "many": false,
+     "on": "body",
+     "doc": "rim of the near seat, in line with the tube"
+    },
+    {
+     "name": "end",
+     "pos": [
+      0,
+      0,
+      0.282
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "offset_span": [
+      0.0,
+      0.0
+     ],
+     "many": false,
+     "on": "body",
+     "doc": "rim of the far seat, in line with the tube"
+    },
+    {
+     "name": "a+",
+     "pos": [
+      0.027,
+      0,
+      0.0
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ],
+     "x": [
+      0,
+      0,
+      1
+     ],
+     "offset_span": [
+      0.0,
+      0.0
+     ],
+     "many": false,
+     "on": "body",
+     "doc": "flat face of the near joint seat; a joint bolted here turns about an axis across the link"
+    },
+    {
+     "name": "a-",
+     "pos": [
+      -0.027,
+      0,
+      0.0
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ],
+     "x": [
+      0,
+      0,
+      1
+     ],
+     "offset_span": [
+      0.0,
+      0.0
+     ],
+     "many": false,
+     "on": "body",
+     "doc": "the opposite face of the near seat"
+    },
+    {
+     "name": "b+",
+     "pos": [
+      0.027,
+      0,
+      0.25
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ],
+     "x": [
+      0,
+      0,
+      1
+     ],
+     "offset_span": [
+      0.0,
+      0.0
+     ],
+     "many": false,
+     "on": "body",
+     "doc": "flat face of the far joint seat"
+    },
+    {
+     "name": "b-",
+     "pos": [
+      -0.027,
+      0,
+      0.25
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ],
+     "x": [
+      0,
+      0,
+      1
+     ],
+     "offset_span": [
+      0.0,
+      0.0
+     ],
+     "many": false,
+     "on": "body",
+     "doc": "the opposite face of the far seat"
+    }
+   ],
+   "mass_kg": 0.4651,
+   "price": 53.75
+  },
+  {
+   "type": "tube",
+   "family": "structure",
+   "summary": "Round aluminium column with a bolt flange at each end, cut to length. Sizes 50, 64, 80, 100 mm match the joint modules.",
+   "notes": "A pedestal, a column or an in-line forearm. Rigid in simulation; the hardware check bends it as a round tube.",
+   "root": null,
+   "params": {
+    "length": {
+     "kind": "number",
+     "min": 0.04,
+     "max": 0.8,
+     "default": 0.2,
+     "doc": ""
+    },
+    "size": {
+     "kind": "choice",
+     "choices": [
+      50,
+      64,
+      80,
+      100
+     ],
+     "default": 64,
+     "doc": "flange diameter in mm; the tube is 36, 46, 58 or 72 mm across"
+    }
+   },
+   "ports": [
+    {
+     "name": "base",
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "normal": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "x": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "offset_span": [
+      0.0,
+      0.0
+     ],
+     "many": false,
+     "on": "body",
+     "doc": "underside, at the part origin"
+    },
+    {
+     "name": "end",
+     "pos": [
+      0,
+      0,
+      0.2
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "offset_span": [
+      0.0,
+      0.0
+     ],
+     "many": false,
+     "on": "body",
+     "doc": "far flange"
+    }
+   ],
+   "mass_kg": 0.2957,
+   "price": 30.0
   },
   {
    "type": "linear_stage",
