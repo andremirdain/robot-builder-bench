@@ -344,17 +344,20 @@ the model sticks out of its collision shapes (the tests allow 2.5 mm) and its tr
 
 ## Reference robots
 
-Two shipped machines have working controllers. Numbers are from `run` (seed 0) and `submit`
+Three shipped machines have working controllers. Numbers are from `run` (seed 0) and `submit`
 (20 held-out seeds) with the current kit.
 
 | Folder | Machine | Cost of budget | Seed 0 | 20 held-out seeds |
 |---|---|---|---|---|
 | `reference/t5_pour` | two linear stages, servo wrist, gripper with V fingers, load cell; 9 parts, 2.818 kg | $533.00 of $1500 | 19.85 mL in the dish, 0 mL spilled, score 1.000 | mean score 1.000, 20 of 20 solved, 18.96 to 20.31 mL in the dish, 0 mL spilled |
 | `reference/t3_lid` | vertical stage, beam, vacuum cup; 4 parts, 1.635 kg | $172.40 of $500 | lid held 3.9 s, lifted 66 mm, reseated, score 1.000 | mean score 1.000, 20 of 20 solved |
+| `reference/t5_pour_arm` | arm of four joint modules (`joint_s` pan, `joint_m` shoulder, `joint_s` elbow and wrist) on a column, two arm links, gripper with V fingers, load cell; 12 parts, 3.500 kg | $1442.30 of $1500 | 19.83 mL in the dish, 0 mL spilled, score 1.000 | mean score 0.950, 19 of 20 solved, 19.34 to 20.66 mL in the dish, 0 mL spilled; the other episode was stopped 1 simulated second in by the wall-clock limit on the controller (see its README) |
 
 The pourer meters by weight: its load cell carries the wrist, gripper and flask, and the controller
 tips back when 20 g have left the flask. The lid lifter uses only the stage encoder and the cup's
-vacuum switch. One `t5_pour` episode (38 simulated seconds) took about 10 s on a laptop CPU, the
+vacuum switch. The arm doses the same way as the pourer, with its load cell between forearm and
+wrist; it is the first machine of joint modules that has been scored, and
+`reference/t5_pour_arm/README.md` has its parts, `verify` numbers, scores and weaknesses. One `t5_pour` episode (38 simulated seconds) took about 10 s on a laptop CPU, the
 20-seed `submit` about 2 minutes. To reproduce, use the Quick start commands with `t5_pour`, then
 `submit` with the same arguments (without `--seed`).
 
@@ -383,8 +386,8 @@ because the package is not installed. The tests cover:
 
 - every part type has a detailed model that stays within 2.5 mm of its collision shapes;
 - models on or off: same bodies, joints, masses, inertias, colliders and joint positions after 200
-  physics steps for the three designs in `reference/`, and the same score and metrics for the two
-  reference robots, which both solve their task on seed 0;
+  physics steps for three designs in `reference/` (`t1_reach`, `t3_lid`, `t5_pour`), and the same
+  score and metrics for the `t3_lid` and `t5_pour` robots, which both solve their task on seed 0;
 - beam sections weigh and cost more as they get bigger; an unused beam end is capped inside its
   envelope;
 - printed parts: mass and price by volume, concave outlines cut into convex pieces that add up,
@@ -395,6 +398,9 @@ because the package is not installed. The tests cover:
 - the industrial arm parts: sizes, weights and prices, a link as a round-tube cantilever against the
   closed-form answer, a six-axis arm of joint modules that assembles, holds still for a simulated
   second and passes `verify`, and that it sags less than the same arm on a servo;
+- the reference arm (`reference/t5_pour_arm`): built of joint modules only, within the budget of
+  `t5_pour`, no FAIL in `verify` with a full flask, its controller's own kinematics within 0.2 mm
+  of the simulator's, and one episode on seed 0 that pours the plate;
 - the six job sensors, each against a scene with a known answer: the lidar ranges a post and turns
   with its mount, the depth camera images a post, the bench and empty air, the IMU reads gravity
   in its own axes, the wrist sensor reads a known weight and moment, the level gauge reads 20 mL
@@ -402,7 +408,7 @@ because the package is not installed. The tests cover:
 
 ## What is and is not verified
 
-Verified by running the code: the two reference robots (numbers in the table above); part models
+Verified by running the code: the three reference robots (numbers in the table above); part models
 change looks only (the tests above); the showcase designs assemble with the current kit.
 
 Not verified, or known limits:
@@ -429,7 +435,7 @@ Not verified, or known limits:
   are typical figures for parts of that class, set by hand: not one maker's data sheet, not measured. Liquid is the reduced-order model above. A suction seal is a weld that
   forms within 1 mm and 10 degrees of a flat face and breaks above 6 N or 0.04 N m.
 - **Test coverage is narrow.** The tests cover part models, printed shapes, sensors and `verify`. The
-  design loader, the task scoring and the sandbox are exercised only through the two reference
+  design loader, the task scoring and the sandbox are exercised only through the three reference
   robots.
 
 ## Credits
