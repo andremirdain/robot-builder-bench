@@ -322,6 +322,36 @@ def _flasks(spec: WetlabSpec, layout: SceneLayout) -> list[ErlenmeyerSpec]:
 # -- bodies ----------------------------------------------------------------------------------------
 
 
+def bench_clutter(depth: float, width: float) -> list[str]:
+    """Things a lab bench has on it, along the far edge where no arm goes. Seen by the cameras only:
+    they have no mass and touch nothing."""
+    x = depth - 0.10  # the row stands 10 cm from the far edge
+    solid = lambda kind, pos, size, rgba: f'<geom class="visual" type="{kind}" pos="{fmt(pos)}" size="{fmt(size)}" rgba="{rgba}"/>'  # noqa: E731
+    y = width / 2
+    return [
+        # a roll of paper towel
+        solid("cylinder", [x, y - 0.14, 0.12], [0.055, 0.12], "0.93 0.92 0.88 1"),
+        solid("cylinder", [x, y - 0.14, 0.12], [0.018, 0.122], "0.55 0.45 0.33 1"),
+        # a wash bottle with a red cap
+        solid("cylinder", [x - 0.02, y - 0.34, 0.07], [0.030, 0.07], "0.92 0.93 0.95 0.75"),
+        solid("cylinder", [x - 0.02, y - 0.34, 0.155], [0.016, 0.015], "0.80 0.12 0.12 1"),
+        # a media bottle, a third full, with a blue cap
+        solid("cylinder", [x, -y + 0.52, 0.03], [0.0385, 0.03], "0.78 0.62 0.25 0.9"),
+        solid("cylinder", [x, -y + 0.52, 0.08], [0.040, 0.08], "0.80 0.88 0.92 0.30"),
+        solid("cylinder", [x, -y + 0.52, 0.172], [0.022, 0.012], "0.10 0.30 0.70 1"),
+        # a box of pipette tips
+        solid("box", [x, -y + 0.32, 0.03], [0.042, 0.062, 0.03], "0.15 0.35 0.65 1"),
+        solid("box", [x, -y + 0.32, 0.067], [0.044, 0.064, 0.007], "0.75 0.82 0.90 0.6"),
+        # a box of gloves
+        solid("box", [x, -y + 0.13, 0.035], [0.06, 0.115, 0.035], "0.38 0.30 0.62 1"),
+        solid("box", [x, -y + 0.13, 0.0705], [0.022, 0.05, 0.0006], "0.80 0.84 0.95 1"),
+        # a marker pen and a timer
+        solid("capsule", [x - 0.10, y - 0.50, 0.008], [0.008, 0.06], "0.08 0.08 0.10 1").replace("<geom ", '<geom euler="1.5708 0.44 0" '),
+        solid("box", [x - 0.02, y - 0.56, 0.012], [0.03, 0.04, 0.012], "0.92 0.92 0.90 1"),
+        solid("box", [x - 0.02, y - 0.56, 0.0245], [0.02, 0.026, 0.0006], "0.25 0.32 0.28 1"),
+    ]
+
+
 def bench_xml(layout: SceneLayout, in_lab: bool = False) -> str:
     """The bench top, the floor and the fixtures. ``in_lab`` changes only what the cameras see: no
     grid on the bench top, a floor the colour of the lab's, and a cabinet under the bench top that
@@ -343,6 +373,7 @@ def bench_xml(layout: SceneLayout, in_lab: bool = False) -> str:
     floor_z, inset = -0.92, 0.04
     if in_lab:
         seen = f'<geom class="visual" type="box" pos="{fmt([depth / 2, 0, (floor_z - thickness) / 2])}" size="{fmt([depth / 2 - inset, width / 2 - inset, (-thickness - floor_z) / 2])}" rgba="0.80 0.76 0.68 1"/>'
+        seen += "\n    " + "\n    ".join(bench_clutter(depth, width))
     else:
         seen = "\n    ".join(grid)
     floor_rgba = "0.71 0.62 0.48 1" if in_lab else "0.72 0.71 0.66 1"

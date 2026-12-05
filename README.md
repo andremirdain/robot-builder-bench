@@ -263,7 +263,7 @@ the cameras see around the bench differs.
 
 | | `--backdrop plain` | `--backdrop lab` |
 |---|---|---|
-| Around the bench | a plain sky and a grid on the bench top | the teaching lab below, path-traced in Isaac Sim, as a far backdrop; no grid |
+| Around the bench | a plain sky and a grid on the bench top | the teaching lab below, path-traced in Isaac Sim, as a far backdrop; no grid; a cabinet under the bench top and a row of bench clutter along its far edge (towel roll, wash bottle, media bottle, tip box, gloves, pen, timer) that only the cameras see |
 | Default on branch | `main` | [`eval`](../../tree/eval) |
 | Meant for | writing and training controllers | scoring them where the pictures look like a lab |
 
@@ -278,7 +278,9 @@ The backdrop is six pictures taken from one point 0.30 m above the bench top in 
 ([`scripts/isaac/render_lab_cubemap.py`](scripts/isaac/render_lab_cubemap.py), 256 samples per pixel) and laid out for MuJoCo by
 [`scripts/make_backdrop.py`](scripts/make_backdrop.py). A test runs the same controller on the same seed with
 both and requires identical measurements. It is a picture, not a room: things in it do not shift
-as a camera moves, nothing in it can be touched, and the bench's own lighting does not change.
+as a camera moves, nothing in it can be touched, and the bench's own lighting does not change. The
+clutter on the bench has no mass and touches nothing, so an arm could pass through it; it stands
+where the reference's arms do not go.
 Running the whole two-arm task inside Isaac Sim is not built.
 
 **Demonstrations for training.** `python -m wetlab_bench demos --out demos --seeds 0 1 2 3 4` writes one
