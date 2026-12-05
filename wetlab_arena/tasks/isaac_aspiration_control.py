@@ -28,7 +28,8 @@ HOME_Q = np.array([0., -.53, 0., -2.25, 0., 1.74, .7854])
 def check_kit_runtime():
     """Fail before loading room assets if this Kit lacks the task's required APIs."""
     from importlib import metadata
-    from isaacsim.core.experimental.prims import Articulation, RigidPrim
+    from isaaclab_physx.physics import PhysxManager
+    from omni.physics.tensors.api import ArticulationView, RigidBodyView
     from isaacsim.core.experimental.utils import stage as stage_utils
     from isaacsim.core.version import get_version
     from isaacsim.storage.native import get_assets_root_path
@@ -43,10 +44,11 @@ def check_kit_runtime():
             version = 'unknown'
     required = [stage_utils.add_reference_to_stage, get_assets_root_path,
                 get_physx_simulation_interface, rep.create.render_product,
-                rep.AnnotatorRegistry.get_annotator, RigidPrim.get_world_poses,
-                Articulation.get_jacobian_matrices, Articulation.get_dof_positions,
-                Articulation.get_dof_limits, Articulation.set_dof_positions,
-                Articulation.set_dof_position_targets, Articulation.set_dof_gains]
+                rep.AnnotatorRegistry.get_annotator, PhysxManager.get_physics_sim_view,
+                RigidBodyView.get_transforms, ArticulationView.get_jacobians,
+                ArticulationView.get_dof_positions, ArticulationView.get_dof_limits,
+                ArticulationView.set_dof_positions, ArticulationView.set_dof_position_targets,
+                ArticulationView.set_dof_stiffnesses, ArticulationView.set_dof_dampings]
     if not all(callable(api) for api in required):
         raise RuntimeError('An Isaac Sim robot, PhysX, or RGB camera API is unavailable')
     print(f'[startup] Isaac Sim {version} robot, PhysX, and camera APIs are importable', flush=True)
@@ -60,13 +62,10 @@ def _quat(rotation):
     return rotation.as_quat()[[3, 0, 1, 2]]
 
 
-def _array(value):
-    return value.numpy() if hasattr(value, 'numpy') else np.asarray(value)
-
-
 def _pose(view):
-    xyz, wxyz = view.get_world_poses()
-    return _array(xyz)[0].astype(float), _rotation(_array(wxyz)[0])
+    # Native PhysX transforms contain translation followed by an XYZW quaternion.
+    transform = view.get_transforms().numpy()[0]
+    return transform[:3].astype(float), Rotation.from_quat(transform[3:])
 
 
 def _limited(vec, cap):
@@ -101,25 +100,44 @@ class _Franka:
         xf.SetTranslate(Gf.Vec3d(*position))
         xf.SetRotate(Gf.Vec3f(0., 0., yaw))
 
-    def initialize(self, stage):
-        from isaacsim.core.experimental.prims import Articulation, RigidPrim
+    def initialize(self, stage, physics):
+        import warp as wp
         from pxr import Usd, UsdPhysics
 
-        self.art = Articulation(self.path)
-        self.joints = [self.art.dof_names.index(f'panda_joint{i}') for i in range(1, 8)]
-        self.fingers = [self.art.dof_names.index('panda_finger_joint1')]
-        self.hand_id = self.art.link_names.index('panda_hand')
-        self.hand_path = next(str(p.GetPath()) for p in Usd.PrimRange(stage.GetPrimAtPath(self.path))
-                              if p.GetName() == 'panda_hand' and p.HasAPI(UsdPhysics.RigidBodyAPI))
-        self.hand = RigidPrim(self.hand_path)
-        self.art.set_dof_positions(HOME_Q, dof_indices=self.joints)
-        self.art.set_dof_position_targets(HOME_Q, dof_indices=self.joints)
-        self.art.set_dof_gains(stiffnesses=850., dampings=55., dof_indices=self.joints)
-        self.art.set_dof_positions(.04, dof_indices=self.fingers)
-        self.art.set_dof_position_targets(.04, dof_indices=self.fingers)
-        limits = self.art.get_dof_limits(dof_indices=self.joints)
-        self.low, self.high = (_array(a)[0] for a in limits)
+        roots = [str(p.GetPath()) for p in Usd.PrimRange(stage.GetPrimAtPath(self.path))
+                 if p.HasAPI(UsdPhysics.ArticulationRootAPI)]
+        if len(roots) != 1:
+            raise RuntimeError(f'Expected one articulation root under {self.path}, found {roots}')
+        self.art = physics.create_articulation_view(roots[0])
+        if not self.art.check() or self.art.count != 1:
+            raise RuntimeError(f'PhysX did not bind a single live Franka at {roots[0]}')
+        meta = self.art.shared_metatype
+        self.joints = [meta.dof_names.index(f'panda_joint{i}') for i in range(1, 8)]
+        self.finger = meta.dof_names.index('panda_finger_joint1')
+        self.hand_id = meta.link_names.index('panda_hand')
+        self.hand_path = self.art.link_paths[0][self.hand_id]
+        self.hand = physics.create_rigid_body_view(self.hand_path)
+        positions = self.art.get_dof_positions()
+        self.targets = positions.numpy().copy()
+        self.targets[0, self.joints] = HOME_Q
+        self.targets[0, self.finger] = .04
+        self.target_tensor = wp.array(self.targets, dtype=wp.float32, device=positions.device)
+        self.row = wp.array([0], dtype=wp.int32, device=positions.device)
+        self.art.set_dof_positions(self.target_tensor, self.row)
+        self.art.set_dof_position_targets(self.target_tensor, self.row)
+        # Gains and limits may be CPU tensors even when dynamic state is on CUDA.
+        for data, setter, gain in (
+            (self.art.get_dof_stiffnesses(), self.art.set_dof_stiffnesses, 850.),
+            (self.art.get_dof_dampings(), self.art.set_dof_dampings, 55.),
+        ):
+            values = data.numpy().copy()
+            values[0, self.joints] = gain
+            setter(wp.array(values, dtype=wp.float32, device=data.device),
+                   wp.array([0], dtype=wp.int32, device=data.device))
+        limits = self.art.get_dof_limits().numpy()[0, self.joints]
+        self.low, self.high = limits.T
         self.q_target = HOME_Q.copy()
+        print(f'[startup] Bound {roots[0]} with {len(meta.dof_names)} DOFs and hand {self.hand_path}', flush=True)
 
     def tcp(self):
         pos, rot = _pose(self.hand)
@@ -130,14 +148,16 @@ class _Franka:
         hand_target = tcp - orientation.apply([0., 0., FINGER_DEPTH])
         linear = _limited(10. * (hand_target - hand_p), .36)
         angular = _limited(9. * (orientation * actual.inv()).as_rotvec(), 1.9)
-        J = _array(self.art.get_jacobian_matrices())[0, self.hand_id - 1][:, self.joints]
+        J = self.art.get_jacobians().numpy()[0, self.hand_id - 1][:, self.joints]
         damped = J @ J.T + .035**2 * np.eye(6)
         dq = J.T @ np.linalg.solve(damped, np.r_[linear, angular])
-        q = _array(self.art.get_dof_positions(dof_indices=self.joints))[0]
+        q = self.art.get_dof_positions().numpy()[0, self.joints]
         self.q_target = np.clip(self.q_target + np.clip(dq, -1.5, 1.5) * dt,
                                 np.maximum(self.low, q - .16), np.minimum(self.high, q + .16))
-        self.art.set_dof_position_targets(self.q_target, dof_indices=self.joints)
-        self.art.set_dof_position_targets(.005 if closed else .04, dof_indices=self.fingers)
+        self.targets[0, self.joints] = self.q_target
+        self.targets[0, self.finger] = .005 if closed else .04
+        self.target_tensor.assign(self.targets)
+        self.art.set_dof_position_targets(self.target_tensor, self.row)
 
 
 class IsaacAspirationController:
@@ -171,12 +191,17 @@ class IsaacAspirationController:
         self.subscription = None
 
     def reset(self):
-        from isaacsim.core.experimental.prims import RigidPrim
+        from isaaclab_physx.physics import PhysxManager
         from omni.physx import get_physx_simulation_interface
 
-        self.objects = {k: RigidPrim(path) for k, path in BODIES.items()}
+        # Isaac Lab owns this stage's live PhysX simulation and tensor backend.
+        physics = PhysxManager.get_physics_sim_view()
+        if physics is None or not physics.is_valid:
+            raise RuntimeError('Isaac Lab has no live PhysX tensor view after simulation reset')
+        self.objects = {k: physics.create_rigid_body_view(path) for k, path in BODIES.items()}
         for arm in self.arms.values():
-            arm.initialize(self.stage)
+            arm.initialize(self.stage, physics)
+        physics.update_articulations_kinematic()
         self.held = {'left': None, 'right': None}
         self.closed = {'left': False, 'right': False}
         self.attached = {}
@@ -257,7 +282,7 @@ class IsaacAspirationController:
         p, q = _pose(self.objects[obj])
         tcp, qr = arm.tcp()
         local_error = qr.inv().apply(p + q.apply(self.marker[obj]) - tcp)
-        opening = _array(arm.art.get_dof_positions(dof_indices=arm.fingers))[0, 0]
+        opening = arm.art.get_dof_positions().numpy()[0, arm.finger]
         if np.linalg.norm(local_error) > .005 or opening > .020:
             return
         # Attach at the measured relative frame, preserving the exact pre-grasp pose.
@@ -322,7 +347,7 @@ class IsaacAspirationController:
                 'dish_supported': self.held['left'] is None and np.linalg.norm(floor-self.origin-self.home)<.006 and abs(tilt)<2.,
                 'dish_tilt_deg': tilt, 'dish_quat_wxyz': _quat(dq).tolist(), 'tip_local': local.tolist(),
                 'tip_contacts': sorted(hits), 'suction': self.suction, 'dropped': sorted(self.dropped),
-                'arm_q': {k: _array(a.art.get_dof_positions(dof_indices=a.joints))[0].tolist() for k,a in self.arms.items()}}
+                'arm_q': {k: a.art.get_dof_positions().numpy()[0, a.joints].tolist() for k,a in self.arms.items()}}
 
     def step(self, action, dt=.02, render=False, on_substep=None):
         h = self.sim.get_physics_dt()
