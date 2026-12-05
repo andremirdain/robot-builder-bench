@@ -1,0 +1,1738 @@
+[
+ {
+  "passed": true,
+  "broken": [],
+  "rules": [
+   {
+    "rule": "open_time",
+    "judged": "during",
+    "text": "The dish is open (lid off its base) for no longer than 5 s in total.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "dish_near_flame",
+    "judged": "during",
+    "text": "While the dish is open it stays within 10 cm of the flame.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_near_flame",
+    "judged": "during",
+    "text": "Agar leaves the flask within 10 cm of the flame.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "lid_never_down",
+    "judged": "during",
+    "text": "The lid is never put down: off the dish, it touches nothing but the gripper.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "lid_faces_down",
+    "judged": "during",
+    "text": "The inside of the lid keeps facing down (tilt under 45 degrees).",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "no_touch",
+    "judged": "during",
+    "text": "The flask never touches the dish or its lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "intact",
+    "judged": "during",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "fill",
+    "judged": "end",
+    "text": "The dish holds 15 to 25 mL (target 20 mL).",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "coverage",
+    "judged": "end",
+    "text": "Agar covers at least 97% of the dish floor.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "spill",
+    "judged": "end",
+    "text": "No more than 3 mL is spilled.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_temperature",
+    "judged": "end",
+    "text": "The agar was poured between 45 and 60 C.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "closed",
+    "judged": "end",
+    "text": "The plate ends closed: lid seated, dish upright and at rest, gripper off.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "flask_returned",
+    "judged": "end",
+    "text": "The flask ends upright on the bench, released.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   }
+  ],
+  "measured": {
+   "dish_ml": 21.88,
+   "coverage": 1.0,
+   "spilled_ml": 0.0,
+   "flask_left_ml": 131.8,
+   "open_s": 4.64,
+   "dish_to_flame_cm_max_while_open": 7.9,
+   "pour_to_flame_cm_max": 9.0,
+   "lid_tilt_deg_max_while_open": 0.2,
+   "pour_temperature_c": 53.2,
+   "max_force_on_flask_n": 15.5,
+   "max_gripper_force_on_dish_n": 6.1,
+   "sim_seconds": 24.66
+  },
+  "variant": "pass",
+  "title": "Reference run: every rule kept",
+  "expected_to_break": [],
+  "seed": 0,
+  "ended": "script_finished"
+ },
+ {
+  "passed": false,
+  "broken": [
+   "open_time"
+  ],
+  "rules": [
+   {
+    "rule": "open_time",
+    "judged": "during",
+    "text": "The dish is open (lid off its base) for no longer than 5 s in total.",
+    "ok": false,
+    "t": 11.42,
+    "detail": "the dish had been open for 5 s and the lid was still off"
+   },
+   {
+    "rule": "dish_near_flame",
+    "judged": "during",
+    "text": "While the dish is open it stays within 10 cm of the flame.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_near_flame",
+    "judged": "during",
+    "text": "Agar leaves the flask within 10 cm of the flame.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "lid_never_down",
+    "judged": "during",
+    "text": "The lid is never put down: off the dish, it touches nothing but the gripper.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "lid_faces_down",
+    "judged": "during",
+    "text": "The inside of the lid keeps facing down (tilt under 45 degrees).",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "no_touch",
+    "judged": "during",
+    "text": "The flask never touches the dish or its lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "intact",
+    "judged": "during",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "fill",
+    "judged": "end",
+    "text": "The dish holds 15 to 25 mL (target 20 mL).",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "coverage",
+    "judged": "end",
+    "text": "Agar covers at least 97% of the dish floor.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "spill",
+    "judged": "end",
+    "text": "No more than 3 mL is spilled.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_temperature",
+    "judged": "end",
+    "text": "The agar was poured between 45 and 60 C.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "closed",
+    "judged": "end",
+    "text": "The plate ends closed: lid seated, dish upright and at rest, gripper off.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "flask_returned",
+    "judged": "end",
+    "text": "The flask ends upright on the bench, released.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   }
+  ],
+  "measured": {
+   "dish_ml": 21.88,
+   "coverage": 1.0,
+   "spilled_ml": 0.0,
+   "flask_left_ml": 131.8,
+   "open_s": 7.64,
+   "dish_to_flame_cm_max_while_open": 7.9,
+   "pour_to_flame_cm_max": 9.0,
+   "lid_tilt_deg_max_while_open": 0.2,
+   "pour_temperature_c": 53.2,
+   "max_force_on_flask_n": 15.5,
+   "max_gripper_force_on_dish_n": 6.2,
+   "sim_seconds": 27.66
+  },
+  "variant": "slow",
+  "title": "Lid left off too long",
+  "expected_to_break": [
+   "open_time"
+  ],
+  "seed": 0,
+  "ended": "script_finished"
+ },
+ {
+  "passed": false,
+  "broken": [
+   "dish_near_flame",
+   "pour_near_flame"
+  ],
+  "rules": [
+   {
+    "rule": "open_time",
+    "judged": "during",
+    "text": "The dish is open (lid off its base) for no longer than 5 s in total.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "dish_near_flame",
+    "judged": "during",
+    "text": "While the dish is open it stays within 10 cm of the flame.",
+    "ok": false,
+    "t": 6.42,
+    "detail": "the dish was opened 20 cm from the flame"
+   },
+   {
+    "rule": "pour_near_flame",
+    "judged": "during",
+    "text": "Agar leaves the flask within 10 cm of the flame.",
+    "ok": false,
+    "t": 7.38,
+    "detail": "agar was poured 21 cm from the flame"
+   },
+   {
+    "rule": "lid_never_down",
+    "judged": "during",
+    "text": "The lid is never put down: off the dish, it touches nothing but the gripper.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "lid_faces_down",
+    "judged": "during",
+    "text": "The inside of the lid keeps facing down (tilt under 45 degrees).",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "no_touch",
+    "judged": "during",
+    "text": "The flask never touches the dish or its lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "intact",
+    "judged": "during",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "fill",
+    "judged": "end",
+    "text": "The dish holds 15 to 25 mL (target 20 mL).",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "coverage",
+    "judged": "end",
+    "text": "Agar covers at least 97% of the dish floor.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "spill",
+    "judged": "end",
+    "text": "No more than 3 mL is spilled.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_temperature",
+    "judged": "end",
+    "text": "The agar was poured between 45 and 60 C.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "closed",
+    "judged": "end",
+    "text": "The plate ends closed: lid seated, dish upright and at rest, gripper off.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "flask_returned",
+    "judged": "end",
+    "text": "The flask ends upright on the bench, released.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   }
+  ],
+  "measured": {
+   "dish_ml": 21.88,
+   "coverage": 1.0,
+   "spilled_ml": 0.0,
+   "flask_left_ml": 131.8,
+   "open_s": 4.64,
+   "dish_to_flame_cm_max_while_open": 20.2,
+   "pour_to_flame_cm_max": 21.3,
+   "lid_tilt_deg_max_while_open": 0.2,
+   "pour_temperature_c": 53.2,
+   "max_force_on_flask_n": 15.5,
+   "max_gripper_force_on_dish_n": 6.1,
+   "sim_seconds": 24.66
+  },
+  "variant": "far_from_flame",
+  "title": "Working away from the flame",
+  "expected_to_break": [
+   "dish_near_flame",
+   "pour_near_flame"
+  ],
+  "seed": 0,
+  "ended": "script_finished"
+ },
+ {
+  "passed": false,
+  "broken": [
+   "open_time",
+   "lid_never_down"
+  ],
+  "rules": [
+   {
+    "rule": "open_time",
+    "judged": "during",
+    "text": "The dish is open (lid off its base) for no longer than 5 s in total.",
+    "ok": false,
+    "t": 11.42,
+    "detail": "the dish had been open for 5 s and the lid was still off"
+   },
+   {
+    "rule": "dish_near_flame",
+    "judged": "during",
+    "text": "While the dish is open it stays within 10 cm of the flame.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_near_flame",
+    "judged": "during",
+    "text": "Agar leaves the flask within 10 cm of the flame.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "lid_never_down",
+    "judged": "during",
+    "text": "The lid is never put down: off the dish, it touches nothing but the gripper.",
+    "ok": false,
+    "t": 7.64,
+    "detail": "the lid was put down on the bench"
+   },
+   {
+    "rule": "lid_faces_down",
+    "judged": "during",
+    "text": "The inside of the lid keeps facing down (tilt under 45 degrees).",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "no_touch",
+    "judged": "during",
+    "text": "The flask never touches the dish or its lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "intact",
+    "judged": "during",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "fill",
+    "judged": "end",
+    "text": "The dish holds 15 to 25 mL (target 20 mL).",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "coverage",
+    "judged": "end",
+    "text": "Agar covers at least 97% of the dish floor.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "spill",
+    "judged": "end",
+    "text": "No more than 3 mL is spilled.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_temperature",
+    "judged": "end",
+    "text": "The agar was poured between 45 and 60 C.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "closed",
+    "judged": "end",
+    "text": "The plate ends closed: lid seated, dish upright and at rest, gripper off.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "flask_returned",
+    "judged": "end",
+    "text": "The flask ends upright on the bench, released.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   }
+  ],
+  "measured": {
+   "dish_ml": 21.88,
+   "coverage": 1.0,
+   "spilled_ml": 0.0,
+   "flask_left_ml": 131.8,
+   "open_s": 7.28,
+   "dish_to_flame_cm_max_while_open": 7.9,
+   "pour_to_flame_cm_max": 9.0,
+   "lid_tilt_deg_max_while_open": 0.2,
+   "pour_temperature_c": 53.2,
+   "max_force_on_flask_n": 15.5,
+   "max_gripper_force_on_dish_n": 7.4,
+   "sim_seconds": 27.32
+  },
+  "variant": "lid_on_bench",
+  "title": "Lid put down on the bench",
+  "expected_to_break": [
+   "lid_never_down"
+  ],
+  "seed": 0,
+  "ended": "script_finished"
+ },
+ {
+  "passed": false,
+  "broken": [
+   "lid_faces_down"
+  ],
+  "rules": [
+   {
+    "rule": "open_time",
+    "judged": "during",
+    "text": "The dish is open (lid off its base) for no longer than 5 s in total.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "dish_near_flame",
+    "judged": "during",
+    "text": "While the dish is open it stays within 10 cm of the flame.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_near_flame",
+    "judged": "during",
+    "text": "Agar leaves the flask within 10 cm of the flame.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "lid_never_down",
+    "judged": "during",
+    "text": "The lid is never put down: off the dish, it touches nothing but the gripper.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "lid_faces_down",
+    "judged": "during",
+    "text": "The inside of the lid keeps facing down (tilt under 45 degrees).",
+    "ok": false,
+    "t": 7.66,
+    "detail": "the lid was tilted 46 degrees"
+   },
+   {
+    "rule": "no_touch",
+    "judged": "during",
+    "text": "The flask never touches the dish or its lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "intact",
+    "judged": "during",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "fill",
+    "judged": "end",
+    "text": "The dish holds 15 to 25 mL (target 20 mL).",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "coverage",
+    "judged": "end",
+    "text": "Agar covers at least 97% of the dish floor.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "spill",
+    "judged": "end",
+    "text": "No more than 3 mL is spilled.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_temperature",
+    "judged": "end",
+    "text": "The agar was poured between 45 and 60 C.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "closed",
+    "judged": "end",
+    "text": "The plate ends closed: lid seated, dish upright and at rest, gripper off.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "flask_returned",
+    "judged": "end",
+    "text": "The flask ends upright on the bench, released.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   }
+  ],
+  "measured": {
+   "dish_ml": 21.86,
+   "coverage": 1.0,
+   "spilled_ml": 0.0,
+   "flask_left_ml": 131.9,
+   "open_s": 4.96,
+   "dish_to_flame_cm_max_while_open": 7.9,
+   "pour_to_flame_cm_max": 9.4,
+   "lid_tilt_deg_max_while_open": 54.8,
+   "pour_temperature_c": 53.2,
+   "max_force_on_flask_n": 39.8,
+   "max_gripper_force_on_dish_n": 7.1,
+   "sim_seconds": 25.04
+  },
+  "variant": "lid_tilted",
+  "title": "Lid turned on its side",
+  "expected_to_break": [
+   "lid_faces_down"
+  ],
+  "seed": 0,
+  "ended": "script_finished"
+ },
+ {
+  "passed": false,
+  "broken": [
+   "open_time",
+   "fill"
+  ],
+  "rules": [
+   {
+    "rule": "open_time",
+    "judged": "during",
+    "text": "The dish is open (lid off its base) for no longer than 5 s in total.",
+    "ok": false,
+    "t": 11.42,
+    "detail": "the dish had been open for 5 s and the lid was still off"
+   },
+   {
+    "rule": "dish_near_flame",
+    "judged": "during",
+    "text": "While the dish is open it stays within 10 cm of the flame.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_near_flame",
+    "judged": "during",
+    "text": "Agar leaves the flask within 10 cm of the flame.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "lid_never_down",
+    "judged": "during",
+    "text": "The lid is never put down: off the dish, it touches nothing but the gripper.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "lid_faces_down",
+    "judged": "during",
+    "text": "The inside of the lid keeps facing down (tilt under 45 degrees).",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "no_touch",
+    "judged": "during",
+    "text": "The flask never touches the dish or its lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "intact",
+    "judged": "during",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "fill",
+    "judged": "end",
+    "text": "The dish holds 15 to 25 mL (target 20 mL).",
+    "ok": false,
+    "t": 25.5,
+    "detail": "the dish holds 30.7 mL"
+   },
+   {
+    "rule": "coverage",
+    "judged": "end",
+    "text": "Agar covers at least 97% of the dish floor.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "spill",
+    "judged": "end",
+    "text": "No more than 3 mL is spilled.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_temperature",
+    "judged": "end",
+    "text": "The agar was poured between 45 and 60 C.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "closed",
+    "judged": "end",
+    "text": "The plate ends closed: lid seated, dish upright and at rest, gripper off.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "flask_returned",
+    "judged": "end",
+    "text": "The flask ends upright on the bench, released.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   }
+  ],
+  "measured": {
+   "dish_ml": 30.69,
+   "coverage": 1.0,
+   "spilled_ml": 0.0,
+   "flask_left_ml": 123.0,
+   "open_s": 5.48,
+   "dish_to_flame_cm_max_while_open": 7.9,
+   "pour_to_flame_cm_max": 9.0,
+   "lid_tilt_deg_max_while_open": 0.2,
+   "pour_temperature_c": 53.2,
+   "max_force_on_flask_n": 15.5,
+   "max_gripper_force_on_dish_n": 6.2,
+   "sim_seconds": 25.5
+  },
+  "variant": "overfill",
+  "title": "Too much agar",
+  "expected_to_break": [
+   "fill"
+  ],
+  "seed": 0,
+  "ended": "script_finished"
+ },
+ {
+  "passed": false,
+  "broken": [
+   "fill",
+   "coverage"
+  ],
+  "rules": [
+   {
+    "rule": "open_time",
+    "judged": "during",
+    "text": "The dish is open (lid off its base) for no longer than 5 s in total.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "dish_near_flame",
+    "judged": "during",
+    "text": "While the dish is open it stays within 10 cm of the flame.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_near_flame",
+    "judged": "during",
+    "text": "Agar leaves the flask within 10 cm of the flame.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "lid_never_down",
+    "judged": "during",
+    "text": "The lid is never put down: off the dish, it touches nothing but the gripper.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "lid_faces_down",
+    "judged": "during",
+    "text": "The inside of the lid keeps facing down (tilt under 45 degrees).",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "no_touch",
+    "judged": "during",
+    "text": "The flask never touches the dish or its lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "intact",
+    "judged": "during",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "fill",
+    "judged": "end",
+    "text": "The dish holds 15 to 25 mL (target 20 mL).",
+    "ok": false,
+    "t": 23.42,
+    "detail": "the dish holds 8.9 mL"
+   },
+   {
+    "rule": "coverage",
+    "judged": "end",
+    "text": "Agar covers at least 97% of the dish floor.",
+    "ok": false,
+    "t": 23.42,
+    "detail": "agar covers 43% of the floor"
+   },
+   {
+    "rule": "spill",
+    "judged": "end",
+    "text": "No more than 3 mL is spilled.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_temperature",
+    "judged": "end",
+    "text": "The agar was poured between 45 and 60 C.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "closed",
+    "judged": "end",
+    "text": "The plate ends closed: lid seated, dish upright and at rest, gripper off.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "flask_returned",
+    "judged": "end",
+    "text": "The flask ends upright on the bench, released.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   }
+  ],
+  "measured": {
+   "dish_ml": 8.86,
+   "coverage": 0.432,
+   "spilled_ml": 0.0,
+   "flask_left_ml": 144.9,
+   "open_s": 3.4,
+   "dish_to_flame_cm_max_while_open": 7.9,
+   "pour_to_flame_cm_max": 9.0,
+   "lid_tilt_deg_max_while_open": 0.2,
+   "pour_temperature_c": 53.2,
+   "max_force_on_flask_n": 15.5,
+   "max_gripper_force_on_dish_n": 6.2,
+   "sim_seconds": 23.42
+  },
+  "variant": "underfill",
+  "title": "Too little agar",
+  "expected_to_break": [
+   "fill"
+  ],
+  "seed": 0,
+  "ended": "script_finished"
+ },
+ {
+  "passed": false,
+  "broken": [
+   "pour_near_flame",
+   "fill",
+   "coverage",
+   "spill"
+  ],
+  "rules": [
+   {
+    "rule": "open_time",
+    "judged": "during",
+    "text": "The dish is open (lid off its base) for no longer than 5 s in total.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "dish_near_flame",
+    "judged": "during",
+    "text": "While the dish is open it stays within 10 cm of the flame.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_near_flame",
+    "judged": "during",
+    "text": "Agar leaves the flask within 10 cm of the flame.",
+    "ok": false,
+    "t": 7.38,
+    "detail": "agar was poured 11 cm from the flame"
+   },
+   {
+    "rule": "lid_never_down",
+    "judged": "during",
+    "text": "The lid is never put down: off the dish, it touches nothing but the gripper.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "lid_faces_down",
+    "judged": "during",
+    "text": "The inside of the lid keeps facing down (tilt under 45 degrees).",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "no_touch",
+    "judged": "during",
+    "text": "The flask never touches the dish or its lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "intact",
+    "judged": "during",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "fill",
+    "judged": "end",
+    "text": "The dish holds 15 to 25 mL (target 20 mL).",
+    "ok": false,
+    "t": 24.86,
+    "detail": "the dish holds 0.0 mL"
+   },
+   {
+    "rule": "coverage",
+    "judged": "end",
+    "text": "Agar covers at least 97% of the dish floor.",
+    "ok": false,
+    "t": 24.86,
+    "detail": "agar covers 0% of the floor"
+   },
+   {
+    "rule": "spill",
+    "judged": "end",
+    "text": "No more than 3 mL is spilled.",
+    "ok": false,
+    "t": 24.86,
+    "detail": "24.0 mL was spilled"
+   },
+   {
+    "rule": "pour_temperature",
+    "judged": "end",
+    "text": "The agar was poured between 45 and 60 C.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "closed",
+    "judged": "end",
+    "text": "The plate ends closed: lid seated, dish upright and at rest, gripper off.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "flask_returned",
+    "judged": "end",
+    "text": "The flask ends upright on the bench, released.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   }
+  ],
+  "measured": {
+   "dish_ml": 0.0,
+   "coverage": 0.0,
+   "spilled_ml": 23.98,
+   "flask_left_ml": 129.7,
+   "open_s": 4.84,
+   "dish_to_flame_cm_max_while_open": 7.9,
+   "pour_to_flame_cm_max": 11.0,
+   "lid_tilt_deg_max_while_open": 0.2,
+   "pour_temperature_c": 0.0,
+   "max_force_on_flask_n": 18.2,
+   "max_gripper_force_on_dish_n": 6.3,
+   "sim_seconds": 24.86
+  },
+  "variant": "miss",
+  "title": "Poured beside the dish",
+  "expected_to_break": [
+   "spill"
+  ],
+  "seed": 0,
+  "ended": "script_finished"
+ },
+ {
+  "passed": false,
+  "broken": [
+   "open_time",
+   "closed"
+  ],
+  "rules": [
+   {
+    "rule": "open_time",
+    "judged": "during",
+    "text": "The dish is open (lid off its base) for no longer than 5 s in total.",
+    "ok": false,
+    "t": 11.42,
+    "detail": "the dish had been open for 5 s and the lid was still off"
+   },
+   {
+    "rule": "dish_near_flame",
+    "judged": "during",
+    "text": "While the dish is open it stays within 10 cm of the flame.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_near_flame",
+    "judged": "during",
+    "text": "Agar leaves the flask within 10 cm of the flame.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "lid_never_down",
+    "judged": "during",
+    "text": "The lid is never put down: off the dish, it touches nothing but the gripper.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "lid_faces_down",
+    "judged": "during",
+    "text": "The inside of the lid keeps facing down (tilt under 45 degrees).",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "no_touch",
+    "judged": "during",
+    "text": "The flask never touches the dish or its lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "intact",
+    "judged": "during",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "fill",
+    "judged": "end",
+    "text": "The dish holds 15 to 25 mL (target 20 mL).",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "coverage",
+    "judged": "end",
+    "text": "Agar covers at least 97% of the dish floor.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "spill",
+    "judged": "end",
+    "text": "No more than 3 mL is spilled.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_temperature",
+    "judged": "end",
+    "text": "The agar was poured between 45 and 60 C.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "closed",
+    "judged": "end",
+    "text": "The plate ends closed: lid seated, dish upright and at rest, gripper off.",
+    "ok": false,
+    "t": 25.96,
+    "detail": "the lid is not on the dish"
+   },
+   {
+    "rule": "flask_returned",
+    "judged": "end",
+    "text": "The flask ends upright on the bench, released.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   }
+  ],
+  "measured": {
+   "dish_ml": 21.88,
+   "coverage": 1.0,
+   "spilled_ml": 0.0,
+   "flask_left_ml": 131.8,
+   "open_s": 19.56,
+   "dish_to_flame_cm_max_while_open": 7.9,
+   "pour_to_flame_cm_max": 9.0,
+   "lid_tilt_deg_max_while_open": 0.2,
+   "pour_temperature_c": 53.2,
+   "max_force_on_flask_n": 15.5,
+   "max_gripper_force_on_dish_n": 6.3,
+   "sim_seconds": 25.96
+  },
+  "variant": "no_lid",
+  "title": "Lid never put back",
+  "expected_to_break": [
+   "open_time",
+   "closed"
+  ],
+  "seed": 0,
+  "ended": "script_finished"
+ },
+ {
+  "passed": false,
+  "broken": [
+   "no_touch",
+   "flask_returned"
+  ],
+  "rules": [
+   {
+    "rule": "open_time",
+    "judged": "during",
+    "text": "The dish is open (lid off its base) for no longer than 5 s in total.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "dish_near_flame",
+    "judged": "during",
+    "text": "While the dish is open it stays within 10 cm of the flame.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_near_flame",
+    "judged": "during",
+    "text": "Agar leaves the flask within 10 cm of the flame.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "lid_never_down",
+    "judged": "during",
+    "text": "The lid is never put down: off the dish, it touches nothing but the gripper.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "lid_faces_down",
+    "judged": "during",
+    "text": "The inside of the lid keeps facing down (tilt under 45 degrees).",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "no_touch",
+    "judged": "during",
+    "text": "The flask never touches the dish or its lid.",
+    "ok": false,
+    "t": 14.6,
+    "detail": "the flask touched the dish lid"
+   },
+   {
+    "rule": "intact",
+    "judged": "during",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "fill",
+    "judged": "end",
+    "text": "The dish holds 15 to 25 mL (target 20 mL).",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "coverage",
+    "judged": "end",
+    "text": "Agar covers at least 97% of the dish floor.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "spill",
+    "judged": "end",
+    "text": "No more than 3 mL is spilled.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_temperature",
+    "judged": "end",
+    "text": "The agar was poured between 45 and 60 C.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "closed",
+    "judged": "end",
+    "text": "The plate ends closed: lid seated, dish upright and at rest, gripper off.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "flask_returned",
+    "judged": "end",
+    "text": "The flask ends upright on the bench, released.",
+    "ok": false,
+    "t": 24.66,
+    "detail": "the flask is not standing on the bench"
+   }
+  ],
+  "measured": {
+   "dish_ml": 21.88,
+   "coverage": 1.0,
+   "spilled_ml": 0.0,
+   "flask_left_ml": 131.8,
+   "open_s": 4.64,
+   "dish_to_flame_cm_max_while_open": 7.9,
+   "pour_to_flame_cm_max": 9.0,
+   "lid_tilt_deg_max_while_open": 0.2,
+   "pour_temperature_c": 53.2,
+   "max_force_on_flask_n": 25.3,
+   "max_gripper_force_on_dish_n": 6.1,
+   "sim_seconds": 24.66
+  },
+  "variant": "bump",
+  "title": "Flask set down against the dish",
+  "expected_to_break": [
+   "no_touch"
+  ],
+  "seed": 0,
+  "ended": "script_finished"
+ },
+ {
+  "passed": false,
+  "broken": [
+   "flask_returned"
+  ],
+  "rules": [
+   {
+    "rule": "open_time",
+    "judged": "during",
+    "text": "The dish is open (lid off its base) for no longer than 5 s in total.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "dish_near_flame",
+    "judged": "during",
+    "text": "While the dish is open it stays within 10 cm of the flame.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_near_flame",
+    "judged": "during",
+    "text": "Agar leaves the flask within 10 cm of the flame.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "lid_never_down",
+    "judged": "during",
+    "text": "The lid is never put down: off the dish, it touches nothing but the gripper.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "lid_faces_down",
+    "judged": "during",
+    "text": "The inside of the lid keeps facing down (tilt under 45 degrees).",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "no_touch",
+    "judged": "during",
+    "text": "The flask never touches the dish or its lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "intact",
+    "judged": "during",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "fill",
+    "judged": "end",
+    "text": "The dish holds 15 to 25 mL (target 20 mL).",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "coverage",
+    "judged": "end",
+    "text": "Agar covers at least 97% of the dish floor.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "spill",
+    "judged": "end",
+    "text": "No more than 3 mL is spilled.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_temperature",
+    "judged": "end",
+    "text": "The agar was poured between 45 and 60 C.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "closed",
+    "judged": "end",
+    "text": "The plate ends closed: lid seated, dish upright and at rest, gripper off.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "flask_returned",
+    "judged": "end",
+    "text": "The flask ends upright on the bench, released.",
+    "ok": false,
+    "t": 23.16,
+    "detail": "the flask is not standing on the bench"
+   }
+  ],
+  "measured": {
+   "dish_ml": 21.88,
+   "coverage": 1.0,
+   "spilled_ml": 0.0,
+   "flask_left_ml": 131.8,
+   "open_s": 4.64,
+   "dish_to_flame_cm_max_while_open": 7.9,
+   "pour_to_flame_cm_max": 9.0,
+   "lid_tilt_deg_max_while_open": 0.2,
+   "pour_temperature_c": 53.2,
+   "max_force_on_flask_n": 15.5,
+   "max_gripper_force_on_dish_n": 6.1,
+   "sim_seconds": 23.16
+  },
+  "variant": "hold_flask",
+  "title": "Flask never put down",
+  "expected_to_break": [
+   "flask_returned"
+  ],
+  "seed": 0,
+  "ended": "script_finished"
+ },
+ {
+  "passed": false,
+  "broken": [
+   "pour_temperature"
+  ],
+  "rules": [
+   {
+    "rule": "open_time",
+    "judged": "during",
+    "text": "The dish is open (lid off its base) for no longer than 5 s in total.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "dish_near_flame",
+    "judged": "during",
+    "text": "While the dish is open it stays within 10 cm of the flame.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_near_flame",
+    "judged": "during",
+    "text": "Agar leaves the flask within 10 cm of the flame.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "lid_never_down",
+    "judged": "during",
+    "text": "The lid is never put down: off the dish, it touches nothing but the gripper.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "lid_faces_down",
+    "judged": "during",
+    "text": "The inside of the lid keeps facing down (tilt under 45 degrees).",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "no_touch",
+    "judged": "during",
+    "text": "The flask never touches the dish or its lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "intact",
+    "judged": "during",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "fill",
+    "judged": "end",
+    "text": "The dish holds 15 to 25 mL (target 20 mL).",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "coverage",
+    "judged": "end",
+    "text": "Agar covers at least 97% of the dish floor.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "spill",
+    "judged": "end",
+    "text": "No more than 3 mL is spilled.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_temperature",
+    "judged": "end",
+    "text": "The agar was poured between 45 and 60 C.",
+    "ok": false,
+    "t": 24.7,
+    "detail": "the agar was poured at 41 C"
+   },
+   {
+    "rule": "closed",
+    "judged": "end",
+    "text": "The plate ends closed: lid seated, dish upright and at rest, gripper off.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "flask_returned",
+    "judged": "end",
+    "text": "The flask ends upright on the bench, released.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   }
+  ],
+  "measured": {
+   "dish_ml": 21.9,
+   "coverage": 0.979,
+   "spilled_ml": 0.0,
+   "flask_left_ml": 131.8,
+   "open_s": 4.68,
+   "dish_to_flame_cm_max_while_open": 7.9,
+   "pour_to_flame_cm_max": 9.0,
+   "lid_tilt_deg_max_while_open": 0.2,
+   "pour_temperature_c": 40.9,
+   "max_force_on_flask_n": 15.5,
+   "max_gripper_force_on_dish_n": 6.2,
+   "sim_seconds": 24.7
+  },
+  "variant": "cold",
+  "title": "Agar poured too cold",
+  "expected_to_break": [
+   "pour_temperature"
+  ],
+  "seed": 0,
+  "ended": "script_finished"
+ },
+ {
+  "passed": false,
+  "broken": [
+   "intact"
+  ],
+  "rules": [
+   {
+    "rule": "open_time",
+    "judged": "during",
+    "text": "The dish is open (lid off its base) for no longer than 5 s in total.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "dish_near_flame",
+    "judged": "during",
+    "text": "While the dish is open it stays within 10 cm of the flame.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_near_flame",
+    "judged": "during",
+    "text": "Agar leaves the flask within 10 cm of the flame.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "lid_never_down",
+    "judged": "during",
+    "text": "The lid is never put down: off the dish, it touches nothing but the gripper.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "lid_faces_down",
+    "judged": "during",
+    "text": "The inside of the lid keeps facing down (tilt under 45 degrees).",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "no_touch",
+    "judged": "during",
+    "text": "The flask never touches the dish or its lid.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "intact",
+    "judged": "during",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "ok": false,
+    "t": 1.64,
+    "detail": "the gripper squeezed the lid with 19 N and cracked it"
+   },
+   {
+    "rule": "fill",
+    "judged": "end",
+    "text": "The dish holds 15 to 25 mL (target 20 mL).",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "coverage",
+    "judged": "end",
+    "text": "Agar covers at least 97% of the dish floor.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "spill",
+    "judged": "end",
+    "text": "No more than 3 mL is spilled.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "pour_temperature",
+    "judged": "end",
+    "text": "The agar was poured between 45 and 60 C.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "closed",
+    "judged": "end",
+    "text": "The plate ends closed: lid seated, dish upright and at rest, gripper off.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   },
+   {
+    "rule": "flask_returned",
+    "judged": "end",
+    "text": "The flask ends upright on the bench, released.",
+    "ok": true,
+    "t": null,
+    "detail": ""
+   }
+  ],
+  "measured": {
+   "dish_ml": 21.88,
+   "coverage": 1.0,
+   "spilled_ml": 0.0,
+   "flask_left_ml": 131.8,
+   "open_s": 4.64,
+   "dish_to_flame_cm_max_while_open": 7.9,
+   "pour_to_flame_cm_max": 9.0,
+   "lid_tilt_deg_max_while_open": 0.1,
+   "pour_temperature_c": 53.2,
+   "max_force_on_flask_n": 14.5,
+   "max_gripper_force_on_dish_n": 70.8,
+   "sim_seconds": 24.66
+  },
+  "variant": "crush",
+  "title": "Lid gripped too hard",
+  "expected_to_break": [
+   "intact"
+  ],
+  "seed": 0,
+  "ended": "script_finished"
+ }
+]

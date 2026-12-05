@@ -13,6 +13,8 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
+# The two-arm MuJoCo workcell (wetlab_bench): physics, the liquid model, and the video recorder.
+bench = ["mujoco>=3.2", "numpy", "torch", "pillow", "imageio", "imageio-ffmpeg", "pytest"]
 # Enough to run tests/test_liquid_model.py anywhere, and tests/test_arena_offline.py next to source
 # checkouts of Isaac Lab and Arena (see the README).
 test = ["pytest", "torch", "usd-core", "lazy_loader", "warp-lang", "gymnasium", "pyyaml", "hydra-core", "trimesh", "scipy", "pydantic", "prettytable", "rich", "h5py", "tqdm"]
@@ -23,7 +25,7 @@ wetlab_arena_pour_agar_plates = "wetlab_arena.environments.pour_agar_plates_envi
 wetlab_arena_pour_agar_plates_task = "wetlab_arena.tasks.pour_agar_plates_task"
 
 [tool.setuptools.packages.find]
-include = ["wetlab_arena*"]
+include = ["wetlab_arena*", "wetlab_bench*"]
 
 [tool.setuptools.package-data]
 wetlab_arena = ["assets/usd/*.usda"]
