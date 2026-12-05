@@ -93,6 +93,111 @@ one there and the benchmark, the brief and the videos change with it.
 "Open" means the lid is more than 2.5 mm sideways or 2 mm up from its seat on the base. Distances
 to the flame are horizontal. Contamination is a rule verdict, not simulated biology: nothing grows.
 
+<!-- one-task:start -->
+## One task, one set of rules, two tracks
+
+Pouring a plate is one task with one grading system, whoever pours it. The two stock arms of this
+bench and a robot that a model designed from the parts kit (the builder track,
+[Part 2](#part-2-robot-builder-track-design-the-robot-then-run-it), task `t6_plate`) are judged by
+the same 14 rules, with the same numbers, by the same monitor, on the same bench and seeds; their
+time is scored by the same function, and their results are written in the same file layout.
+
+| | Main track (`wetlab_bench`) | Builder track (`robot_builder`, task `t6_plate`) |
+|---|---|---|
+| Rules, their texts and numbers | `RULES` and `RuleSpec` in [`wetlab_bench/rules.py`](wetlab_bench/rules.py) | the same objects, imported by [`robot_builder/plate.py`](robot_builder/plate.py); nothing is restated |
+| Monitor | `RuleMonitor`, reading the `Workcell` | the same class, reading the kit robot's episode through `KitCell`, whose measuring code (positions, tilt, speed, pouring lip, millilitres, contact scan) is the `Workcell`'s own functions |
+| Bench | `CellLayout`: 0.9 x 1.6 m, dish at (0.34, 0), flame at (0.262, 0), flask at (0.5, 0), built by `wetlab_bench/labware.py` | the same `CellLayout`, built by the same module |
+| Seed N | dish and flask within 3 mm of their places, 150 mL of agar within 3 %, its start temperature | the same positions, amount and temperature for the same N |
+| Seeds | practice 0 to 4, held-out 1000 to 1009 | the same |
+| Time | 60 s, then the plate stands 8 s and is judged | the same |
+| Verdict | plate accepted only if all 14 rules are kept; rules kept is reported | the same; the ladder's score is 1 for an accepted plate, else 0 |
+| Time score | `time_score` in [`wetlab_bench/score.py`](wetlab_bench/score.py): accepted plates per hour of bench time over the held-out episodes, against a par of 900 per hour (`ScoreSpec`) | the same function, called on the builder's episodes; no second formula |
+| Bench seconds of an episode | `measured.sim_seconds`: the monitor's clock, from the start of the episode to the judging of the plate, the 8 s it stands included | the same field from the same monitor, reading the kit robot's episode clock |
+| Result file | `policy`, `accepted`, `bench_seconds`, `plates_per_hour`, `time_score`, `par_plates_per_hour`, `episodes` (`seed`, `passed`, `rules_kept`, `broken`, `ended`, `error`, `measured`, `rules`), written by `result_record` | the same writer and keys, then one key `builder` (kit and task version, cost, mass, parts, rung, hardware check) |
+| The robot | two Franka arms, given | designed by the contestant from the kit, within $2000 |
+| What the controller reads | object poses and millilitres at every step | its own encoders and the sensors in its design |
+
+The rules as both tracks print them (`python -m wetlab_bench rules --markdown`, and inside
+`python -m robot_builder task t6_plate` and [`docs/t6_plate.md`](docs/t6_plate.md)):
+
+| # | Rule | Judged | Id |
+|---|---|---|---|
+| 1 | The dish is open (lid off its base) for no longer than 5 s in total. | all through | `open_time` |
+| 2 | While the dish is open it stays within 10 cm of the flame. | all through | `dish_near_flame` |
+| 3 | Agar leaves the flask within 10 cm of the flame. | all through | `pour_near_flame` |
+| 4 | The lid is never put down: off the dish, it touches nothing but the gripper. | all through | `lid_never_down` |
+| 5 | The inside of the lid keeps facing down (tilt under 45 degrees). | all through | `lid_faces_down` |
+| 6 | The flask never touches the dish or its lid. | all through | `no_touch` |
+| 7 | Nothing is broken: no knock over 150 N on the flask, no more than 15 N from a gripper on the dish or its lid, squeezing or pressing. | all through | `intact` |
+| 8 | The arms hit nothing: not the bench, the lamp or each other, and they touch labware with their fingertips only (contact over 2 N). | all through | `no_collision` |
+| 9 | The dish holds 15 to 25 mL (target 20 mL). | at the end | `fill` |
+| 10 | Agar covers at least 97% of the dish floor. | at the end | `coverage` |
+| 11 | No more than 3 mL is spilled. | at the end | `spill` |
+| 12 | The agar was poured between 45 and 60 C. | at the end | `pour_temperature` |
+| 13 | The plate ends closed: lid seated, dish upright and at rest, gripper off. | at the end | `closed` |
+| 14 | The flask ends upright on the bench, released. | at the end | `flask_returned` |
+
+**How the rules read for a kit-built robot.** The rule texts are the main track's, word for word; where they say "gripper", "fingertips" and "arms", read them for a kit-built robot as follows.
+
+- **Gripper, fingertips**: every part of the kit's *end effector* family (`gripper_s`, `gripper_w`, the three finger types, `vacuum_cup`) and every `printed` part. Only these may touch the dish, its lid or the flask (rule 8), and what they put on the dish or its lid counts towards the crush limit (rule 7). A vacuum cup sealed to a lid is holding it: the plate is not closed, and the lid not released, until the seal is let go (rule 13).
+- **An arm**: one root part (`base_plate`, `scale` or `chassis`) with everything attached to it. Two roots are two arms, and they may not hit each other; within one arm, a gripping part pressing on a part that is not one counts the same way (rule 8), as it does for a stock arm's fingers against its own links.
+- **Hitting the bench**: any part pressing on the bench top with more than the limit breaks rule 8, except the *locomotion* parts (`wheel_drive`, `caster`) a free-standing design stands on. A bolted root does not press on the bench. Wheels and casters are not gripping parts: they may not push labware either.
+
+**What still differs between the tracks**, and whether it changes what a rule means:
+
+| Difference | Changes a rule's meaning? |
+|---|---|
+| The robot: two stock arms on fixed bases, against any kit design within the budget, mounted anywhere on the bench, starting inside a workspace 0.15 m beyond the bench edges and 1.2 m high | No. Rules 7, 8, 13 and 14 need the reading above |
+| Gripping surfaces: on a stock arm the two finger bodies of the hand; on a kit robot every end-effector part, the body of a kit gripper included, and every printed part | Rule 8 is a little wider for a kit gripper: its body may touch labware, a Franka hand's palm may not |
+| An arm is one root part with all it carries. Parts of one arm that are not grippers may touch each other unjudged, as the links of one stock arm may | No |
+| Wheels and casters may stand on the bench (a stock arm has none) | Rule 8 gets one exemption that the main track never needs |
+| A vacuum cup holds by a seal, not by contact. A sealed cup counts as a gripper on the lid; what it presses down counts towards the 15 N limit, what it pulls up does not (the seal lets go at 6 N) | Rules 7 and 13 are applied to a way of holding the stock arms do not have |
+| What the controller is given: poses and millilitres on the main track, only the design's own sensors here; both are told this seed's amount and temperature of agar | No. It makes the same task harder |
+| Start: the stock arms begin beside the flask and above the dish. A kit design begins as its file says; one that overlaps labware or the lamp, or moves labware while only holding still, is refused before the episode, and then no plate is judged | No. Such a design gets no score card rather than a failed one |
+| Endings only this track has: `robot_fell_off_bench`, `controller_too_slow`, `invalid_design`. The other four are written in the main track's words | No |
+| A kit controller says it is done in the command of a control step, and that step is still run; a main-track policy that returns nothing ends without one. An episode that does the same thing is one control step (0.02 s) longer here | No. It costs a kit robot 0.02 s of bench time per episode in the time score (tested: every rule and every other measured number of a do-nothing episode is equal) |
+| A design that is refused before the episode (overlapping labware, over budget) has no episodes: no plates and no bench time, time score 0 | No. On the main track every episode runs, because the arms are given |
+| Practice: 25 episodes or none on the main track; 30 simulations per task here, and the free hardware check | No |
+| The ladder's rung, 0 to 8, exists only here. On this task rung 6 is a rejected plate and rung 8 an accepted one; rung 7 cannot occur | No |
+| `t1` to `t5` are practice rungs with partial credit and `t7_protocol` is the six-plate protocol of `wetlab_arena` (15 s of unshielded exposure). They use the same breakage limits and target fill, imported from `RuleSpec`, but they are not this benchmark and are not judged by the 14 rules | They are other tasks |
+| The practice rungs build their scenes with `robot_builder/labware.py`, a second copy of the same dish and flask code; its lamp (in `t7` only) is 80 mm across, the main track's 54 mm | Not for `t6_plate`, which uses the main track's module |
+
+**What proves it.** [`tests/test_robot_builder_parity.py`](tests/test_robot_builder_parity.py) fails
+if the tracks diverge:
+
+- *one source*: `test_the_rules_and_the_monitor_are_the_main_tracks_own_objects`,
+  `test_every_number_of_the_plate_task_is_the_main_tracks`,
+  `test_a_number_changed_in_the_one_place_changes_both_tracks`,
+  `test_the_brief_states_the_rules_in_the_main_tracks_words`, `test_both_briefs_state_the_same_rules`,
+  `test_the_generated_docs_in_the_repository_are_current`;
+- *same outcome, same verdict*: `test_the_same_outcome_gets_the_same_verdict_from_both_graders`
+  (23 outcomes on a stand-in bench, covering all 14 rules) and
+  `test_the_same_hand_moved_plate_is_judged_the_same_in_both_scenes` (the dish, lid and flask moved
+  by hand through one clean pour and through one failure for each of the 13 rules labware alone can
+  break, in the real scene of each track: the two reports are equal, rule for rule and number for
+  number), `test_a_seed_is_the_same_bench_on_both_tracks`,
+  `test_doing_nothing_is_judged_the_same_on_both_tracks`;
+- *same score card*: `test_the_schema_is_read_from_real_main_track_results` (the layout is derived
+  from the 45 result files in `results/models`, as the main track's writer lays them out today),
+  `test_run_writes_a_result_the_main_tracks_schema_accepts`,
+  `test_submit_scores_on_the_main_tracks_held_out_seeds_and_writes_its_schema`;
+- *same time score*: `test_the_same_episodes_get_the_same_time_score_on_both_tracks`,
+  `test_an_episodes_seconds_are_the_monitors_clock_on_both_tracks`.
+
+**Graded so far on the builder track.** No kit-built robot has made an accepted plate. The three
+machines that have controllers were built for other tasks, on another bench layout; they were run
+through `t6_plate` unchanged, on the ten held-out seeds, and the score cards are in
+[`results/builder/t6_plate/`](results/builder/t6_plate):
+
+| Machine | What it is | Cost | Result | Rules broken | Time score | Hardware check, carrying the flask (0.346 kg) |
+|---|---|---|---|---|---|---|
+| `reference_t5_pour` | two linear stages, servo wrist, V-finger gripper, load cell; built for `t5_pour` | $533.00 of $2000 | rung 6 (runs): **0 of 10 plates accepted**, 11.0 of 14 rules kept on average | `no_collision` (10 of 10), `fill` (10 of 10), `coverage` (10 of 10) | 0.0% (0 plates per hour over 575.8 s) | PASS |
+| `reference_t3_lid` | vertical stage, beam, vacuum cup; built for `t3_lid` | $172.40 of $2000 | rung 3 (within_budget): not simulated | no plate was made, so none was judged: error (geometry): [cup] is 2.0 mm inside the alcohol_lamp at the start pose | 0.0% (no bench time) | PASS |
+| `reference_t1_reach` | pan, shoulder and elbow servos with three beams, no gripper; built for `t1_reach` | $493.40 of $2000 | rung 5 (controller_loads): **0 of 10 plates accepted**, 12.0 of 14 rules kept on average | `fill` (10 of 10), `coverage` (10 of 10); its controller stopped at once in every episode (`KeyError: 'targets'`), so the plate only stood and was judged | 0.0% (0 plates per hour over 80 s) | FAIL |
+
+A machine built for this task is not in the repository yet.
+<!-- one-task:end -->
+
 ## The robots
 
 Two arms of the same body stand at the bench. Two bodies are supported, chosen with `--robot`:
@@ -358,6 +463,10 @@ Run on a laptop (MuJoCo 3.12, Python 3.12), reproducible with the commands above
   measurement: the reference on seed 1000 gives the same numbers with either.
 - `pytest tests/test_rules.py tests/test_workcell.py`: the rule monitor on a stand-in bench, and
   the workcell in simulation.
+- A plate poured by a kit-built robot (builder track, `t6_plate`) is graded by these same rules,
+  monitor, bench and seeds, and its time is scored by the same function:
+  `pytest tests/test_robot_builder_parity.py`
+  ([One task, one set of rules, two tracks](#one-task-one-set-of-rules-two-tracks)).
 
 Not verified, or known to be weak:
 
@@ -461,7 +570,11 @@ Why this is a harder and more honest test than driving a given arm:
   it did. Every result also names the rung it reached, from 0 (unreadable design) to 8 (solves
   the task), so "did not assemble" and "ran and missed" are different results.
 - **It has to carry over.** Object positions shift by a few millimetres per seed (one random
-  variation of the scene), and the record is scored on 20 held-out seeds the designer never ran.
+  variation of the scene), and the record is scored on held-out seeds the designer never ran (20
+  on each practice task; on the plate task the ten of the main track).
+- **The plate task is the main track's.** `t6_plate` is the benchmark of Part 1 with a kit-built
+  robot in place of the two stock arms: the same bench and seeds, the same 14 rules, monitor, time
+  score and score card. See [One task, one set of rules, two tracks](#one-task-one-set-of-rules-two-tracks).
 
 ![The part types of the kit, path-traced](media/robot_builder/kit_parts.jpg)
 
@@ -501,7 +614,7 @@ flowchart TD
         direction LR
         SIM["Physics simulation<br/>rated torques and speeds, sensor noise,<br/>liquid, glass that breaks"]
         SCORE["Score is the physical outcome<br/>millilitres in the dish, spills, breakage, cost"]
-        LADDER["Rung reached, 0 to 8<br/>then 20 held-out seeds"]
+        LADDER["Rung reached, 0 to 8<br/>then held-out seeds"]
         SIM --> SCORE --> LADDER
     end
 
@@ -525,7 +638,7 @@ pip install "mujoco==3.12.0" numpy torch pillow imageio imageio-ffmpeg pytest
 ```
 
 Run everything from the repository root as `python -m robot_builder`. There is no installed `rbb`
-script (`pyproject.toml` packages only `wetlab_arena`); where the tool's own messages say `rbb`,
+script (`pyproject.toml` defines none); where the tool's own messages say `rbb`,
 read `python -m robot_builder`. Tested with Python 3.12, MuJoCo 3.12.0 and torch 2.15 on a laptop
 CPU. `torch` is needed only by the tasks with liquid (t4 to t7), `imageio` only by `--video`.
 
@@ -555,7 +668,7 @@ reached: 8 of 8 (solves)
 | 4. Check it | `python -m robot_builder check design.json [--task TASK] [--seed N] [--render PNG]` | every error at once, bill of materials, where each part, port and joint axis ended up; with `--task`: budget and start-pose overlaps; `--render`: a four-view picture |
 | 5. Verify the hardware | `python -m robot_builder verify design.json [--payload KG] [--at PART[.PORT]] [--poses N] [--seed N] [--json]` | PASS, WARN or FAIL for joint loads, flex, stress, natural frequency, tip-over; no simulation, not counted. See [Hardware verification](#hardware-verification) |
 | 6. Write `controller.py`, practise | `python -m robot_builder run design.json controller.py --task TASK [--seed N] [--video] [--out DIR] [--no-pictures] [--workdir DIR]` | one episode on a practice seed (0 to 4): score, rung, events, a ground-truth trace once per simulated second, pictures. At most 30 simulated runs per task |
-| 7. Submit | `python -m robot_builder submit design.json controller.py --task TASK [--seeds N] [--out FILE] [--workdir DIR]` | mean score with a 95 % interval on 20 held-out seeds, written to `submission_TASK.json` |
+| 7. Submit | `python -m robot_builder submit design.json controller.py --task TASK [--seeds N] [--out FILE] [--workdir DIR]` | mean score with a 95 % interval on 20 held-out seeds, written to `submission_TASK.json`. For `t6_plate`: plates accepted and the time score on the main track's ten held-out seeds, written in the main track's result layout |
 
 `run --no-ledger` does not count the run and accepts any seed (for maintainers).
 `python -m robot_builder docs` regenerates `docs/` (kit and task briefs) from the code.
@@ -702,7 +815,11 @@ A wrong design gets every problem listed, for example
 
 ## The tasks
 
-Seven tasks at one bench, each scored 0 to 1 with partial credit. `python -m robot_builder tasks`
+Seven tasks. `t1` to `t5` are practice rungs at a 0.70 x 1.40 m bench, each scored 0 to 1 with
+partial credit. `t6_plate` is the benchmark of Part 1: the main track's bench, seeds, 14 rules, time
+score and score card, a plate accepted or rejected with no partial credit
+([One task, one set of rules, two tracks](#one-task-one-set-of-rules-two-tracks)). `t7_protocol` is
+the six-plate protocol of `wetlab_arena`, with a score of its own. `python -m robot_builder tasks`
 prints the goals and scoring rules; `python -m robot_builder task t5_pour` adds what the controller
 is told.
 
@@ -713,12 +830,12 @@ is told.
 | `t3_lid` | Lift a lid, hold it as a shield, put it back | $500 | 40 s |
 | `t4_carry` | Carry a flask of hot agar over a sill | $1200 | 60 s |
 | `t5_pour` | Pour 20 mL into an open dish | $1500 | 90 s |
-| `t6_plate` | Pour one plate, start to finish | $2000 | 120 s |
+| `t6_plate` | Pour one plate, judged by the 14 rules of the main track | $2000 | 60 s |
 | `t7_protocol` | The whole protocol: six plates, antibiotic in the second half | $4000 | 600 s |
 
 The controller is told nominal object positions; the real ones are shifted per seed (up to 5 mm
-per axis in `t5_pour`). Liquid is a reduced-order model (`LiquidSim` in `wetlab_arena`, also used
-by the bench on `main`): it computes volumes, outflow and spills from how the vessels are held and
+per axis in `t5_pour`, 3 mm in `t6_plate`). Liquid is a reduced-order model (`LiquidSim` in
+`wetlab_arena`, also used by the bench of Part 1): it computes volumes, outflow and spills from how the vessels are held and
 tilted. It is not a fluid simulation.
 
 ## Hardware verification
@@ -839,7 +956,12 @@ because the package is not installed. The tests cover:
 - the six job sensors, each against a scene with a known answer: the lidar ranges a post and turns
   with its mount, the depth camera images a post, the bench and empty air, the IMU reads gravity
   in its own axes, the wrist sensor reads a known weight and moment, the level gauge reads 20 mL
-  back within 0.5 mL, the tactile fingers read the squeeze on a post.
+  back within 0.5 mL, the tactile fingers read the squeeze on a post;
+- the plate task is graded as on the main track (`tests/test_robot_builder_parity.py`): the rules,
+  numbers, monitor, bench, seeds and time score are the main track's own objects; the same outcome
+  gets the same verdict on every rule from both graders; a result file has the main track's layout; and
+  which parts of a kit robot count as its gripper, its arms and its footing. The tests that build
+  the main track's scene need its robot model (`python -m wetlab_bench fetch`) and skip without it.
 
 ## What is and is not verified
 
@@ -855,7 +977,10 @@ Not verified, or known limits:
   accidents and casual shortcuts; it is not a security boundary.
 - **Only t3_lid and t5_pour have a working reference.** `reference/t1_reach` costs $493.40 against
   the $400 budget of `t1_reach`, so `run` rejects it before simulation. For t1, t2, t4, t6 and t7
-  nothing here shows that the task can be solved within its budget.
+  nothing here shows that the task can be solved within its budget. On `t6_plate` the three
+  reference machines were run as they are and made no accepted plate
+  ([the score cards](#one-task-one-set-of-rules-two-tracks)); whether a kit robot within $2000 can
+  keep all 14 rules, the 5 s of open time above all, is not known.
 - **Rigid bodies.** Beam section and print material change mass, price and friction in simulation,
   not stiffness. `verify` is a separate calculation and does not feed the score.
 - **`verify` rests on assumptions.** Joint loads, reactions and tip-over are rigid-body statics;
@@ -866,9 +991,10 @@ Not verified, or known limits:
 - **Simplified sensing, liquid and suction.** The camera reports noisy positions of tagged
   labware, not images. The lidar and the depth camera cast rays at the collision shapes, so they
   see a dish as a solid puck and glass as opaque; the level gauge reads dishes only, not what is
-  left in the flask; there is no temperature model, so no thermometer. Sensor ranges and noise
+  left in the flask; the kit has no thermometer (the liquid model does follow the agar's temperature,
+  rule 12 of the plate task judges it, and a controller is told the temperature at the start). Sensor ranges and noise
   are typical figures for parts of that class, set by hand: not one maker's data sheet, not measured. Liquid is the reduced-order model above. A suction seal is a weld that
   forms within 1 mm and 10 degrees of a flat face and breaks above 6 N or 0.04 N m.
-- **Test coverage is narrow.** The tests cover part models, printed shapes, sensors and `verify`. The
-  design loader, the task scoring and the sandbox are exercised only through the two reference
-  robots.
+- **Test coverage is narrow.** The tests cover part models, printed shapes, sensors, `verify` and
+  the grading of the plate task. The design loader, the scoring of the other tasks and the sandbox
+  are exercised only through the two reference robots.

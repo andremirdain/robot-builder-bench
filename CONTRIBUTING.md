@@ -32,7 +32,10 @@ those are absent.
 Rules and their numbers live in `wetlab_bench/rules.py`. After a change, run
 `python -m wetlab_bench check` (every scripted variant must still break the rule it was written
 for, and the reference must still pass), then `python -m wetlab_bench demo --out media` to
-regenerate the clips and the results table, and commit both.
+regenerate the clips and the results table, and commit both. The builder track quotes the same
+rules: run `python -m robot_builder docs` as well and commit `docs/`, then
+`python -m pytest tests/test_robot_builder_parity.py`, which fails if the two tracks no longer grade
+a plate the same way. Never put a rule's number anywhere but `RuleSpec`.
 
 ## Adding a model run
 
