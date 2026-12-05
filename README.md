@@ -1,7 +1,7 @@
 # Robot Builder Bench: design the robot, then run it
 
 Most robot benchmarks hand a model a finished arm and ask it to drive it. This one hands the model
-a kit of 24 priced part types and a job at a lab bench (steps of pouring agar plates), and the
+a kit of 30 priced part types and a job at a lab bench (steps of pouring agar plates), and the
 model has to design the machine as a JSON file and write the controller for it. The result is
 scored in simulation (MuJoCo physics) on the physical outcome (millilitres in the dish, spills,
 broken glass), under a cost budget.
@@ -21,7 +21,7 @@ Why this is a harder and more honest test than driving a given arm:
 - **It has to carry over.** Object positions shift by a few millimetres per seed (one random
   variation of the scene), and the record is scored on 20 held-out seeds the designer never ran.
 
-![The 24 part types of the kit, path-traced](media/robot_builder/kit_parts.jpg)
+![The part types of the kit, path-traced](media/robot_builder/kit_parts.jpg)
 
 ![Nine machines assembled from the one kit](media/robot_builder/robots_studio.jpg)
 
@@ -42,7 +42,7 @@ flowchart TD
     subgraph GIVEN["What the model is given"]
         direction LR
         TASK["A lab task<br/>pour 20 mL of agar, lift a lid, run a protocol"]
-        KIT["A parts kit<br/>24 real part types: mass, price, limits, noise<br/>plus printed parts of any shape"]
+        KIT["A parts kit<br/>30 part types: mass, price, limits, noise<br/>printed parts of any shape, sensors chosen for the job"]
         BUDGET["A budget<br/>dollars for parts, a fixed number of simulation runs"]
     end
 
@@ -135,7 +135,7 @@ design over budget stops at rung 2 and is not simulated.
 
 ## The kit
 
-24 part types in six families. `python -m robot_builder kit` prints the full catalogue and
+30 part types in six families. `python -m robot_builder kit` prints the full catalogue and
 `python -m robot_builder kit servo_m` one part; that output is the source of truth. Lengths are in
 metres, prices in notional US dollars.
 
@@ -144,9 +144,25 @@ metres, prices in notional US dollars.
 | Structure | `base_plate`, `chassis`, `beam`, `plate`, `printed` | T-slot beam in 20, 30 or 40 mm section, cut to 0.03 to 1 m ($3 + $20/m, $4 + $32/m, $5 + $48/m); plate and chassis cut to size; steel base plate $20 |
 | Actuators | `servo_s`, `servo_m`, `servo_l`, `servo_xl`, `turntable`, `linear_stage` | servos 1.5, 4, 10, 30 N m stall at $22, $70, $190, $480; linear stage 80 N, 0.30 m/s, travel 0.05 to 0.8 m, $80 + $260/m; turntable 8 N m, continuous |
 | Passive joint | `hinge` | free bearing with optional damping, travel limits and return spring |
-| End effectors | `gripper_s`, `gripper_w`, `finger_flat`, `finger_vee`, `vacuum_cup` | jaw gap 0 to 70 mm at 30 N per jaw, or 30 to 140 mm at 10 N; grippers are sold without fingers; the cup holds 6 N |
+| End effectors | `gripper_s`, `gripper_w`, `finger_flat`, `finger_vee`, `finger_tactile`, `vacuum_cup` | jaw gap 0 to 70 mm at 30 N per jaw, or 30 to 140 mm at 10 N; grippers are sold without fingers; the tactile finger reads its own grip force (it counts as a sensor); the cup holds 6 N |
 | Locomotion | `wheel_drive`, `caster` | gearmotor with a 70 mm wheel, 0.8 N m, 15 rad/s |
-| Sensors | `camera`, `load_cell`, `scale`, `distance`, `bumper` | tracking camera (positions of tagged labware, 10 Hz, about 1 mm noise); load cell (50 N, 1 gram-force noise); balance (2 kg, 0.01 g steps); range sensor (10 mm to 1 m, 1 mm noise); contact switch |
+| Sensors | `camera`, `load_cell`, `scale`, `distance`, `bumper`, `lidar`, `depth_camera`, `imu`, `force_torque`, `level` | tracking camera (positions of tagged labware, 10 Hz, about 1 mm noise); load cell (50 N, 1 gram-force noise); balance (2 kg, 0.01 g steps); range sensor (10 mm to 1 m, 1 mm noise); contact switch; and the six below |
+
+**Sensors chosen for the job.** Six parts answer the questions a plate-pouring robot keeps asking:
+
+| Question | Part | What it reads |
+|---|---|---|
+| How much agar is in the dish? | `level` ($320) | laser displacement along its beam, 30 to 300 mm, 0.1 mm noise. It sees the agar surface: 1 mL in a 90 mm dish raises it 0.17 mm, so the drop in the reading times the dish area is the volume poured |
+| How hard am I squeezing? | `finger_tactile` ($38) | force on its pad, 0 to 50 N, 0.05 N noise. A dish cracks at 15 N |
+| What is the wrist feeling? | `force_torque` ($780) | three forces and three torques between its two faces, 150 N and 5 N m range |
+| How far is the flask tipped? | `imu` ($25) | acceleration, turn rate, and its own estimate of "up" and of its tilt in degrees |
+| What is where, without tags? | `depth_camera` ($270) | a 32 x 24 image of distances, 87 x 58 degree view, 70 mm to 1.5 m, 10 Hz |
+| What is around the machine? | `lidar` ($90) | 180 ranges around its axis, 30 mm to 4 m, 10 Hz |
+
+Each is tested against a scene with a known answer (`tests/test_robot_builder_sensors.py`): a post at
+a known distance for the lidar and the depth camera, 20 mL put in a dish for the level sensor
+(read back as 20 mL within 0.5 mL), a gripper closing on a post for the tactile fingers, a known
+weight and lever arm for the force/torque sensor, gravity for the inertial unit.
 
 **Printed parts** (`printed`) can have any shape: up to 16 solids per part, each a box, cylinder,
 sphere, convex hull of 4 to 32 points, extruded outline (concave allowed) or profile revolved about
@@ -288,7 +304,7 @@ which the report says, with the joint to upsize.
 
 ## Detailed part models
 
-Each of the 24 part types has a detailed visual model in `robot_builder/cad/`, modelled on real
+Each of the 30 part types has a detailed visual model in `robot_builder/cad/`, modelled on real
 hardware of its class (T-slot extrusion, smart servo, belt stage, S-beam load cell, lab balance).
 The models are drawn over the simple shapes that collide and have mass, and looks never change
 physics: the tests compare bodies, joints, masses, inertias, colliders and the reference robots'
@@ -325,9 +341,11 @@ vacuum switch. One `t5_pour` episode (38 simulated seconds) took about 10 s on a
 The other machines in the pictures are showcase designs made from the same kit (six-axis arm,
 SCARA, gantry, two-arm cell, carousel, weighing station, turntable tower, printed end effectors).
 Each assembles and passes the start-pose check on the empty bench of `t1_reach`. None has a
-controller and none has been scored. Their design files are in `examples/showcase/` (plus a
-wheeled rover that is not in the bench pictures); `tests/test_robot_builder_showcase.py` checks
-that each still assembles.
+controller and none has been scored. Their design files are in `examples/showcase/`, with two
+more that are in no picture: a wheeled rover, and `sensing_pour_station.json`, a pour station
+that carries all six of the job sensors (level gauge over the dish, tactile fingers, wrist
+force/torque, IMU on the tilting link, depth camera and lidar on a mast; $1,943, passes `verify`
+with 0.35 kg). `tests/test_robot_builder_showcase.py` checks that each still assembles.
 
 ## Tests
 
@@ -348,7 +366,11 @@ because the package is not installed. The tests cover:
   unprintable shapes refused with the reason, a printed cup is hollow for collisions too;
 - `verify`: the frame analysis against closed-form answers (cantilever, L-frame, first natural
   frequency), servo holding torque, joint give against MuJoCo, tip-over margin, a printed jaw as a
-  cantilever, and that it never touches the simulation allowance.
+  cantilever, and that it never touches the simulation allowance;
+- the six job sensors, each against a scene with a known answer: the lidar ranges a post and turns
+  with its mount, the depth camera images a post, the bench and empty air, the IMU reads gravity
+  in its own axes, the wrist sensor reads a known weight and moment, the level gauge reads 20 mL
+  back within 0.5 mL, the tactile fingers read the squeeze on a post.
 
 ## What is and is not verified
 
@@ -373,9 +395,12 @@ Not verified, or known limits:
   frame. Bolts and port faces are not checked. Printed-part stress is a rough estimate (no
   infill, layer direction or stress concentration). Nothing has been compared with a measurement.
 - **Simplified sensing, liquid and suction.** The camera reports noisy positions of tagged
-  labware, not images. Liquid is the reduced-order model above. A suction seal is a weld that
+  labware, not images. The lidar and the depth camera cast rays at the collision shapes, so they
+  see a dish as a solid puck and glass as opaque; the level gauge reads dishes only, not what is
+  left in the flask; there is no temperature model, so no thermometer. Sensor ranges and noise
+  are typical figures for parts of that class, set by hand: not one maker's data sheet, not measured. Liquid is the reduced-order model above. A suction seal is a weld that
   forms within 1 mm and 10 degrees of a flat face and breaks above 6 N or 0.04 N m.
-- **Test coverage is narrow.** The tests cover part models, printed shapes and `verify`. The
+- **Test coverage is narrow.** The tests cover part models, printed shapes, sensors and `verify`. The
   design loader, the task scoring and the sandbox are exercised only through the two reference
   robots.
 

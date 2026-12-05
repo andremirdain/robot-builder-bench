@@ -1,0 +1,21 @@
+{
+  "name": "Pouring station that senses everything",
+  "parts": [
+    {"id": "base", "type": "base_plate", "mount": {"xy": [0.3, 0.2], "yaw": -90}},
+    {"id": "post", "type": "beam", "section": 40, "length": 0.2, "attach": {"to": "base.top"}},
+    {"id": "tilt", "type": "servo_l", "attach": {"to": "post.end", "with": "side", "roll": 90}, "init": 0.9},
+    {"id": "wrist", "type": "force_torque", "attach": {"to": "tilt.arm"}},
+    {"id": "hand", "type": "gripper_s", "attach": {"to": "wrist.out"}, "init": 0.06},
+    {"id": "fl", "type": "finger_tactile", "length": 0.06, "width": 0.03, "attach": {"to": "hand.jaw_l"}},
+    {"id": "fr", "type": "finger_tactile", "length": 0.06, "width": 0.03, "attach": {"to": "hand.jaw_r"}},
+    {"id": "gauge", "type": "base_plate", "mount": {"xy": [0.5, 0.26], "yaw": -90}},
+    {"id": "gpost", "type": "beam", "section": 30, "length": 0.12, "attach": {"to": "gauge.top"}},
+    {"id": "gboom", "type": "beam", "section": 30, "length": 0.18, "attach": {"to": "gpost.+x"}},
+    {"id": "level", "type": "level", "attach": {"to": "gboom.-x"}},
+    {"id": "pole", "type": "base_plate", "mount": {"xy": [0.62, -0.2], "yaw": 150}},
+    {"id": "pmast", "type": "beam", "section": 30, "length": 0.35, "attach": {"to": "pole.top"}},
+    {"id": "scan", "type": "lidar", "attach": {"to": "pmast.end"}},
+    {"id": "eye", "type": "depth_camera", "tilt": 35, "attach": {"to": "pmast.+x", "offset": [0.1, 0.0], "roll": 180}},
+    {"id": "unit", "type": "imu", "attach": {"to": "tilt.horn"}}
+  ]
+}

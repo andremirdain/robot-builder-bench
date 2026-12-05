@@ -159,6 +159,13 @@ class Episode:
         self.additive_body = m.body("additive_vessel").id if self.scene.layout.additive_xy is not None else -1
         self.agar_geom = {k: m.geom(labware.base_name(k) + "_agar").id for k in self.dish_ids}
         self.ray_groups = np.array([1, 0, 0, 1, 0, 0], dtype=np.uint8)
+        # The solid "grip" pucks that stand in for a dish or flask when fingers close on it are not surfaces a
+        # fine range sensor should see: they move to a group of their own, which only the coarse sensors include.
+        for g in range(m.ngeom):
+            if m.geom(g).name.endswith("_grip") and m.geom_group[g] == 3:
+                m.geom_group[g] = 4
+        self.ray_groups = np.array([1, 0, 0, 1, 1, 0], dtype=np.uint8)
+        self.surface_groups = np.array([1, 0, 0, 1, 0, 0], dtype=np.uint8)
         if self.scene.friction_scale != 1.0:
             for g in range(m.ngeom):
                 if self.geom_owner[g][0] in ("base", "lid", "flask"):
@@ -183,6 +190,14 @@ class Episode:
         self.sensor_sites = {pid: m.site(info.site).id for pid, info in self.compiled.sensors.items()}
         self.sensor_state: dict = {}
         self._force_totals = {pid: (int(m.sensor(info.mj_sensor).adr[0]), [0.0, 0.0]) for pid, info in self.compiled.sensors.items() if info.kind in ("load_cell", "scale")}
+        # a six-axis sensor averages all of force and torque over the control period, as the load cell does its axis
+        self._wrench_totals = {
+            pid: (int(m.sensor(info.mj_sensor).adr[0]), int(m.sensor(info.mj_sensor + ":torque").adr[0]), np.zeros(6), [0.0])
+            for pid, info in self.compiled.sensors.items()
+            if info.kind == "force_torque"
+        }
+        # a tactile pad reads the mean force pressing on it over the control period
+        self._pad_totals = {pid: ({m.geom(g).id for g in info.geoms}, [0.0, 0.0]) for pid, info in self.compiled.sensors.items() if info.kind == "tactile"}
         self.crushed: set = set()
         self.broken: set = set()
         self.robot_touch: set = set()
@@ -503,7 +518,127 @@ class Episode:
                 out[part] = round(float(value), 4)
             elif info.kind == "bumper":
                 out[part] = 1 if state.get("pressed") else 0
+            elif info.kind == "lidar":
+                if "scan" not in state or self.time - state["t"] >= 1.0 / info.params["rate_hz"] - 1e-9:
+                    count = int(info.params["rays"])
+                    low, high = info.params["range"]
+                    angles = np.arange(count) * (2.0 * math.pi / count)
+                    directions = np.outer(np.cos(angles), rot[:, 0]) + np.outer(np.sin(angles), rot[:, 1])
+                    hits = self._cast(pos, directions, int(m.site_bodyid[site]))
+                    noisy = hits + self.rng.normal(0.0, info.params["noise_m"], count)
+                    seen = (hits >= low) & (hits <= high)
+                    state["scan"], state["t"] = [round(float(v), 4) if ok else 0.0 for v, ok in zip(noisy, seen)], self.time
+                out[part] = {"t": round(state["t"], 3), "angle_step_deg": 360.0 / info.params["rays"], "ranges": state["scan"]}
+            elif info.kind == "depth_camera":
+                columns, rows = int(info.params["columns"]), int(info.params["rows"])
+                if "image" not in state or self.time - state["t"] >= 1.0 / info.params["rate_hz"] - 1e-9:
+                    low, high = info.params["range"]
+                    # pixel centres; the site's x axis is "down" in the image, minus its y axis is "right"
+                    across = (np.arange(columns) + 0.5) / columns * 2.0 - 1.0
+                    down = (np.arange(rows) + 0.5) / rows * 2.0 - 1.0
+                    u, v = np.meshgrid(across * math.tan(info.params["half_angle_h"]), down * math.tan(info.params["half_angle_v"]))
+                    rays = rot[:, 2][None, :] - u.reshape(-1, 1) * rot[:, 1][None, :] + v.reshape(-1, 1) * rot[:, 0][None, :]
+                    lengths = np.linalg.norm(rays, axis=1)
+                    hits = self._cast(pos, rays / lengths[:, None], int(m.site_bodyid[site]))
+                    depth = hits / lengths  # distance along the view axis, as a depth camera reports it
+                    sigma = info.params["noise_m"] + info.params["noise_per_m2"] * depth**2
+                    noisy = depth + self.rng.normal(0.0, 1.0, depth.shape) * sigma
+                    seen = (hits >= 0) & (depth >= low) & (depth <= high)
+                    image = np.where(seen, np.round(noisy, 4), 0.0).reshape(rows, columns)
+                    state["image"], state["t"] = image.tolist(), self.time
+                out[part] = {"t": round(state["t"], 3), "columns": columns, "rows": rows, "depth": state["image"]}
+            elif info.kind == "imu":
+                # Turn rate and velocity of the unit itself; acceleration is the change of its velocity since the
+                # last reading, with gravity as an accelerometer feels it (9.81 along "up" at rest).
+                local, world = np.zeros(6), np.zeros(6)
+                mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_SITE, site, local, 1)
+                mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_SITE, site, world, 0)
+                elapsed = d.time - state.get("t_v", d.time)
+                change = (world[3:] - state["v"]) / elapsed if elapsed > 1e-9 else np.zeros(3)
+                state["v"], state["t_v"] = world[3:].copy(), d.time
+                accel = rot.T @ (change - m.opt.gravity) + self.rng.normal(0.0, info.params["accel_noise"], 3)
+                gyro = local[:3] + self.rng.normal(0.0, info.params["gyro_noise"], 3)
+                up = rot.T @ np.array([0.0, 0.0, 1.0]) + self.rng.normal(0.0, 0.004, 3)
+                up /= np.linalg.norm(up)
+                out[part] = {
+                    "accel": [round(float(v), 3) for v in np.clip(accel, -info.params["accel_range"], info.params["accel_range"])],
+                    "gyro": [round(float(v), 4) for v in np.clip(gyro, -info.params["gyro_range"], info.params["gyro_range"])],
+                    "up": [round(float(v), 4) for v in up],
+                    "tilt_deg": round(math.degrees(math.acos(float(np.clip(up[2], -1.0, 1.0)))), 2),
+                }
+            elif info.kind == "level":
+                low, high = info.params["range"]
+                geom = np.zeros(1, dtype=np.int32)
+                own = int(m.site_bodyid[site])
+                hit = mujoco.mj_ray(m, d, pos, rot[:, 2], self.surface_groups, 1, own, geom)
+                for k in self.dish_ids:  # the floor of each dish, and the agar on it, are surfaces too
+                    surface = self._ray_into_dish(pos, rot[:, 2], k)
+                    if surface >= 0 and (hit < 0 or surface < hit):
+                        hit = surface
+                value = high if hit < 0 or hit > high else max(hit, low) + self.rng.normal(0.0, info.params["noise_m"])
+                out[part] = round(float(value), 5)
+            elif info.kind == "tactile":
+                _, total = self._pad_totals[part]
+                mean = total[0] / total[1] if total[1] else 0.0
+                total[0] = total[1] = 0.0
+                value = mean + self.rng.normal(0.0, info.params["noise_n"]) if mean > 0 else abs(self.rng.normal(0.0, info.params["noise_n"]))
+                out[part] = round(float(np.clip(value, 0.0, info.params["range_n"])), 3)
+            elif info.kind == "force_torque":
+                force_at, torque_at, total, count = self._wrench_totals[part]
+                if count[0]:
+                    wrench = -total / count[0]
+                else:
+                    wrench = -np.concatenate([d.sensordata[force_at : force_at + 3], d.sensordata[torque_at : torque_at + 3]])
+                total[:] = 0.0
+                count[0] = 0.0
+                force = wrench[:3] + self.rng.normal(0.0, info.params["noise_n"], 3)
+                torque = wrench[3:] + self.rng.normal(0.0, info.params["noise_nm"], 3)
+                out[part] = {
+                    "force": [round(float(v), 3) for v in np.clip(force, -info.params["range_n"], info.params["range_n"])],
+                    "torque": [round(float(v), 4) for v in np.clip(torque, -info.params["range_nm"], info.params["range_nm"])],
+                }
         return out
+
+    def _ray_into_dish(self, origin: np.ndarray, direction: np.ndarray, k: int) -> float:
+        """Distance along a ray to what it meets inside dish k: the top of the agar where there is agar, the
+        floor elsewhere. -1 if the ray does not come down inside the dish."""
+        d = self.data
+        dish = self.scene.spec.dish
+        body = self.base_body[k]
+        frame, centre = d.xmat[body].reshape(3, 3), d.xpos[body]
+        start, along = frame.T @ (origin - centre), frame.T @ direction  # in the dish's own frame
+        if along[2] > -1e-6 or start[2] < dish.base_floor_m:
+            return -1.0  # the inside of a dish is seen from above only
+        index = self.dish_ids.index(k)
+        volume = float(self.liquid.dish_volume[0, index]) if self.liquid is not None else 0.0
+        if volume >= 0.05 * ML:
+            travelled = (dish.base_floor_m + volume / dish.inner_area_m2 - start[2]) / along[2]
+            point = start + travelled * along
+            if travelled > 0 and math.hypot(point[0], point[1]) <= dish.inner_radius_m * max(0.05, math.sqrt(float(self.liquid.coverage[0, index]))):
+                return float(travelled)
+        travelled = (dish.base_floor_m - start[2]) / along[2]
+        point = start + travelled * along
+        return float(travelled) if math.hypot(point[0], point[1]) <= dish.inner_radius_m else -1.0
+
+    def _add_pad_forces(self) -> None:
+        m, d = self.model, self.data
+        pressed = {part: 0.0 for part in self._pad_totals}
+        wrench = np.zeros(6)
+        for i in range(d.ncon):
+            contact = d.contact[i]
+            for part, (geoms, _) in self._pad_totals.items():
+                if contact.geom1 in geoms or contact.geom2 in geoms:
+                    mujoco.mj_contactForce(m, d, i, wrench)
+                    pressed[part] += max(float(wrench[0]), 0.0)
+        for part, (_, total) in self._pad_totals.items():
+            total[0] += pressed[part]
+            total[1] += 1.0
+
+    def _cast(self, origin: np.ndarray, directions: np.ndarray, own_body: int) -> np.ndarray:
+        """Distance to the nearest surface along each unit direction, -1 where a ray meets nothing."""
+        m, d = self.model, self.data
+        geom = np.zeros(1, dtype=np.int32)
+        return np.array([mujoco.mj_ray(m, d, origin, direction, self.ray_groups, 1, own_body, geom) for direction in np.ascontiguousarray(directions, dtype=float)])
 
     def _observe(self) -> dict:
         return {
@@ -657,6 +792,12 @@ class Episode:
             for address, total in self._force_totals.values():
                 total[0] += self.data.sensordata[address + 2]
                 total[1] += 1.0
+            for force_at, torque_at, total, count in self._wrench_totals.values():
+                total[:3] += self.data.sensordata[force_at : force_at + 3]
+                total[3:] += self.data.sensordata[torque_at : torque_at + 3]
+                count[0] += 1.0
+            if self._pad_totals:
+                self._add_pad_forces()
             if self.cups:
                 self._update_seals()
         if self.data.warning[mujoco.mjtWarning.mjWARN_BADQACC].number > 0 or not np.all(np.isfinite(self.data.qpos)):

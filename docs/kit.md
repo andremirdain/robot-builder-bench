@@ -116,6 +116,12 @@ How far to trust it:
 | `scale` | sensor | $140 | Bench balance with a 130 mm pan 28 mm above the bench, 0.01 g steps, 2 kg range. A fixed root. |
 | `distance` | sensor | $12 | Time-of-flight range sensor along its +Z, 10 mm to 1 m, 1 mm noise. |
 | `bumper` | sensor | $4 | Contact switch with a 22 mm paddle. Reads 1 while something presses it. |
+| `lidar` | sensor | $90 | Scanning lidar: 180 ranges around its +Z every 2 degrees, 30 mm to 4 m, 10 Hz, 8 mm noise. |
+| `depth_camera` | sensor | $270 | Depth camera: a 32 x 24 image of distances, 87 x 58 degree view, 70 mm to 1.5 m, 10 Hz, noise 0.5 mm + 4 mm per metre squared. |
+| `imu` | sensor | $25 | Inertial unit: acceleration and turn rate on three axes, every control period. |
+| `force_torque` | sensor | $780 | Six-axis force and torque sensor between its two faces: 150 N and 5 N m range, 0.05 N and 0.002 N m noise. |
+| `level` | sensor | $320 | Laser displacement sensor along its +Z, 30 to 300 mm, 0.1 mm noise. It sees the surface of the liquid in a dish. |
+| `finger_tactile` | end effector | $38 | Flat finger whose rubber pad measures how hard it presses: 0 to 50 N, 0.05 N noise. Counts as a sensor. |
 
 A `+` means the price grows with size: a 20 mm beam is $3 + $20 per metre (30 mm: $4 + $32, 40 mm: $5 + $48), a plate $4 and a chassis deck $8, each + $300 per square metre, a linear stage $80 + $260 per metre of travel, a printed part $2 + $0.12 (PLA) or $0.20 (TPU) per cubic centimetre.
 
@@ -423,6 +429,26 @@ Command: 0 (off) or 1 (on).
 |---|---|---|---|---|---|---|
 | `base` | (0, 0, 0) | (0, 0, -1) | (1, 0, 0) | stem | none | no |
 
+### `finger_tactile`
+
+Flat finger whose rubber pad measures how hard it presses: 0 to 50 N, 0.05 N noise. Counts as a sensor.
+
+**$38 at the default size** · 22.5 g at the default size
+
+Reads the force in N pressing on its pad, as the mean over the last control period (20 ms). Close a gripper until both pads read a few newtons and the dish is held without cracking it (a dish cracks at 15 N).
+
+| parameter | values | default | |
+|---|---|---|---|
+| `length` | number, 0.02 to 0.1 | `0.05` | finger length along +Z |
+| `width` | number, 0.008 to 0.04 | `0.016` | pad width along Y |
+
+Sensor `tactile`: range_n 50.0, noise_n 0.05.
+
+| port | position | outward normal | reference x | on | offset span | several children |
+|---|---|---|---|---|---|---|
+| `base` | (0, 0, 0) | (0, 0, -1) | (1, 0, 0) | body | none | no |
+| `tip` | (-0.0045, 0, 0.05) | (0, 0, 1) | (1, 0, 0) | body | none | no |
+
 ## Locomotion
 
 ### `wheel_drive`
@@ -518,6 +544,81 @@ Contact switch with a 22 mm paddle. Reads 1 while something presses it.
 **$4** · 4 g
 
 Sensor `bumper`: .
+
+| port | position | outward normal | reference x | on | offset span | several children |
+|---|---|---|---|---|---|---|
+| `base` | (0, 0, 0) | (0, 0, -1) | (1, 0, 0) | body | none | no |
+
+### `lidar`
+
+Scanning lidar: 180 ranges around its +Z every 2 degrees, 30 mm to 4 m, 10 Hz, 8 mm noise.
+
+**$90** · 47 g
+
+Reads {t, angle_step_deg, ranges}: ranges[k] is the distance in metres to the nearest surface in the direction k x 2 degrees from the part's +X, turning towards its +Y, in the plane 27 mm above its mounting face. 0 means no return. It sees the bench, the labware and the robot's own moving parts, but not the rigid assembly it is bolted to.
+
+Sensor `lidar`: rays 180, range (0.03, 4.0), rate_hz 10.0, noise_m 0.008.
+
+| port | position | outward normal | reference x | on | offset span | several children |
+|---|---|---|---|---|---|---|
+| `base` | (0, 0, 0) | (0, 0, -1) | (1, 0, 0) | body | none | no |
+
+### `depth_camera`
+
+Depth camera: a 32 x 24 image of distances, 87 x 58 degree view, 70 mm to 1.5 m, 10 Hz, noise 0.5 mm + 4 mm per metre squared.
+
+**$270 at the default size** · 75 g at the default size
+
+Reads {t, columns, rows, depth}: depth[r][c] is the distance in metres along the view axis to the nearest surface seen by that pixel; 0 means no return. With tilt 90 the camera looks along the part's +X and the image is upright: row 0 is the top (the part's +Z side), column 0 the left as the camera sees it. It measures surfaces, not names: finding the dish in the image is the controller's job.
+
+| parameter | values | default | |
+|---|---|---|---|
+| `tilt` | number, 0 to 90 | `0.0` | degrees the view axis leans from the part's +Z towards its +X |
+
+Sensor `depth_camera`: columns 32, rows 24, half_angle_h 0.7592182246175333, half_angle_v 0.5061454830783556, range (0.07, 1.5), rate_hz 10.0, noise_m 0.0005, noise_per_m2 0.004.
+
+| port | position | outward normal | reference x | on | offset span | several children |
+|---|---|---|---|---|---|---|
+| `base` | (0, 0, 0) | (0, 0, -1) | (1, 0, 0) | body | none | no |
+
+### `imu`
+
+Inertial unit: acceleration and turn rate on three axes, every control period.
+
+**$25** · 3 g
+
+Reads {accel, gyro, up, tilt_deg}: accel in m/s^2 in the part's own axes, gravity included (at rest it reads 9.81 along whichever of its axes points up), noise 0.03 m/s^2; gyro in rad/s about the part's own axes, noise 0.003 rad/s; up is the unit's own fused estimate of which way is up, in the part's axes, and tilt_deg the angle between the part's +Z and straight up, good to about 0.3 degrees. On a gripper, tilt_deg is how far the flask is tipped.
+
+Sensor `imu`: accel_noise 0.03, gyro_noise 0.003, accel_range 156.0, gyro_range 34.9.
+
+| port | position | outward normal | reference x | on | offset span | several children |
+|---|---|---|---|---|---|---|
+| `base` | (0, 0, 0) | (0, 0, -1) | (1, 0, 0) | body | none | no |
+
+### `force_torque`
+
+Six-axis force and torque sensor between its two faces: 150 N and 5 N m range, 0.05 N and 0.002 N m noise.
+
+**$780** · 92 g
+
+Reads {force, torque}: what the load side applies to the sensor, in N and N m in the part's own axes, as the mean over the last control period (20 ms). force[2] is positive when the load pulls the two faces apart, negative when it presses them together.
+
+Sensor `force_torque`: range_n 150.0, range_nm 5.0, noise_n 0.05, noise_nm 0.002.
+
+| port | position | outward normal | reference x | on | offset span | several children |
+|---|---|---|---|---|---|---|
+| `base` | (0, 0, 0) | (0, 0, -1) | (1, 0, 0) | base | none | no |
+| `out` | (0, 0, 0.02) | (0, 0, 1) | (1, 0, 0) | out | none | no |
+
+### `level`
+
+Laser displacement sensor along its +Z, 30 to 300 mm, 0.1 mm noise. It sees the surface of the liquid in a dish.
+
+**$320** · 35 g
+
+Reads the distance in metres to the first surface along its beam (300 mm when nothing is in range). Held above an open dish it reads the agar surface: each millilitre poured into a 90 mm dish brings the reading 0.17 mm closer, so the volume in the dish is (empty reading - reading) x the dish's inner area. The beam leaves the sensor 12 mm towards its +Y from the centre of its top face.
+
+Sensor `level`: range (0.03, 0.3), noise_m 0.0001.
 
 | port | position | outward normal | reference x | on | offset span | several children |
 |---|---|---|---|---|---|---|

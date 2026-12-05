@@ -199,10 +199,12 @@ def compile_robot(design: Design) -> CompiledRobot:
                 site = PREFIX + part_id
                 lines.append(f'{inner}<site name="{site}" pos="{tf.fmt(position)}" quat="{tf.fmt(tf.quat_wxyz(rotation))}" size="0.003" rgba="0.1 0.9 0.3 0.6"/>')
                 info = SensorInfo(part_id, sensor.kind, site, name, dict(sensor.params))
-                info.geoms = [f"{PREFIX}{part_id}/{i}" for i, g in enumerate(part.build.geoms) if g.tag == "bumper"]
-                if sensor.kind in ("load_cell", "scale"):
+                info.geoms = [f"{PREFIX}{part_id}/{i}" for i, g in enumerate(part.build.geoms) if g.tag in ("bumper", "tactile")]
+                if sensor.kind in ("load_cell", "scale", "force_torque"):
                     info.mj_sensor = site
                     sensor_xml.append(f'    <force name="{site}" site="{site}"/>')
+                if sensor.kind == "force_torque":
+                    sensor_xml.append(f'    <torque name="{site}:torque" site="{site}"/>')
                 compiled.sensors[part_id] = info
         for other, part, joint, direction in links[body]:
             if other in visited:

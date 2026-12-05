@@ -33,7 +33,7 @@ import numpy as np
 from robot_builder import shapes as free
 from robot_builder import transforms as tf
 
-KIT_VERSION = "0.2"  # 0.2: printed parts of any shape (hulls, extruded outlines, turned profiles)
+KIT_VERSION = "0.3"  # 0.3: lidar, depth camera, inertial unit, force/torque, liquid level and tactile finger; 0.2: printed parts of any shape
 
 # -- materials -------------------------------------------------------------------------------------
 
@@ -140,7 +140,7 @@ class ActuatorSpec:
 
 @dataclass(frozen=True)
 class SensorSpec:
-    kind: str  # "camera" | "load_cell" | "scale" | "distance" | "bumper"
+    kind: str  # "camera" | "load_cell" | "scale" | "distance" | "bumper" | "lidar" | "depth_camera" | "imu" | "force_torque" | "level" | "tactile"
     group: str
     pos: tuple = (0.0, 0.0, 0.0)
     z: tuple = (0.0, 0.0, 1.0)  # sensing axis
@@ -745,6 +745,123 @@ def build_bumper() -> PartBuild:
     )
 
 
+LIDAR_RAYS = 180
+DEPTH_IMAGE = (32, 24)  # columns, rows
+
+
+def build_lidar() -> PartBuild:
+    """A small 360 degree scanning lidar of the kind used on desktop and floor robots."""
+    return PartBuild(
+        "lidar",
+        {"body": 0.047},
+        [
+            GeomSpec("box", (0.038, 0.038, 0.020), (0, 0, 0.010), material="housing"),
+            GeomSpec("cylinder", (0.0175, 0.014), (0, 0, 0.027), material="housing"),
+        ],
+        [_base_port()],
+        sensor=SensorSpec(
+            "lidar",
+            "body",
+            (0, 0, 0.027),
+            params={"rays": LIDAR_RAYS, "range": (0.03, 4.0), "rate_hz": 10.0, "noise_m": 0.008},
+        ),
+        cost=90.0,
+    )
+
+
+def build_depth_camera(tilt: float = 0.0) -> PartBuild:
+    """A close-range stereo depth camera on a tilt bracket."""
+    if not 0.0 <= tilt <= 90.0:
+        raise KitError("depth_camera: tilt must be between 0 and 90 degrees")
+    a = math.radians(tilt)
+    axis = (math.sin(a), 0.0, math.cos(a))
+    centre = (0.0, 0.0, 0.037)
+    return PartBuild(
+        "depth_camera",
+        {"body": 0.075},
+        [
+            GeomSpec("box", (0.044, 0.030, 0.012), (0, 0, 0.006), material="aluminium"),
+            GeomSpec("box", (0.042, 0.042, 0.023), centre, (0, tilt, 0), material="housing"),
+        ],
+        [_base_port()],
+        sensor=SensorSpec(
+            "depth_camera",
+            "body",
+            (centre[0] + 0.0115 * axis[0], 0.0, centre[2] + 0.0115 * axis[2]),
+            axis,
+            (math.cos(a), 0.0, -math.sin(a)),
+            {
+                "columns": DEPTH_IMAGE[0],
+                "rows": DEPTH_IMAGE[1],
+                "half_angle_h": math.radians(43.5),
+                "half_angle_v": math.radians(29.0),
+                "range": (0.07, 1.5),
+                "rate_hz": 10.0,
+                "noise_m": 0.0005,
+                "noise_per_m2": 0.004,
+            },
+        ),
+        cost=270.0,
+    )
+
+
+def build_imu() -> PartBuild:
+    """A six-axis inertial unit on a small board: accelerometer and gyroscope."""
+    return PartBuild(
+        "imu",
+        {"body": 0.003},
+        [GeomSpec("box", (0.020, 0.016, 0.004), (0, 0, 0.002), material="sensor")],
+        [_base_port()],
+        sensor=SensorSpec("imu", "body", (0, 0, 0.002), params={"accel_noise": 0.03, "gyro_noise": 0.003, "accel_range": 156.0, "gyro_range": 34.9}),
+        cost=25.0,
+    )
+
+
+def build_force_torque() -> PartBuild:
+    """A six-axis force and torque sensor that sits between two parts, usually at a wrist."""
+    return PartBuild(
+        "force_torque",
+        {"base": 0.050, "out": 0.042},
+        [
+            GeomSpec("cylinder", (0.0225, 0.010), (0, 0, 0.005), group="base", material="aluminium"),
+            GeomSpec("cylinder", (0.0225, 0.010), (0, 0, 0.015), group="out", material="aluminium"),
+        ],
+        [_base_port("base"), PortSpec("out", "out", (0, 0, 0.020), (0, 0, 1), (1, 0, 0), doc="load side")],
+        [JointSpec("", "fixed", "base", "out")],
+        sensor=SensorSpec("force_torque", "out", (0, 0, 0.010), params={"range_n": 150.0, "range_nm": 5.0, "noise_n": 0.05, "noise_nm": 0.002}),
+        cost=780.0,
+    )
+
+
+def build_level() -> PartBuild:
+    """A laser displacement sensor: a fine range reading that also sees the surface of a liquid."""
+    return PartBuild(
+        "level",
+        {"body": 0.035},
+        [GeomSpec("box", (0.020, 0.044, 0.025), (0, 0, 0.0125), material="housing")],
+        [_base_port()],
+        sensor=SensorSpec("level", "body", (0, 0.012, 0.0255), params={"range": (0.03, 0.30), "noise_m": 0.0001}),
+        cost=320.0,
+    )
+
+
+def build_finger_tactile(length: float = 0.05, width: float = 0.016) -> PartBuild:
+    """A flat finger whose rubber pad measures how hard it presses."""
+    spine, pad = 0.005, 0.002
+    pad_len = min(length, 0.030)
+    return PartBuild(
+        "finger_tactile",
+        {"body": 0.010 + 0.25 * length * width / 0.016},
+        [
+            GeomSpec("box", (spine, width, length), (-pad - spine / 2, 0, length / 2)),
+            GeomSpec("box", (pad, width, pad_len), (-pad / 2, 0, length - pad_len / 2), material="rubber", tag="tactile"),
+        ],
+        [_base_port(), PortSpec("tip", "body", (-pad - spine / 2, 0, length), (0, 0, 1), (1, 0, 0), doc="finger tip")],
+        sensor=SensorSpec("tactile", "body", (0.0, 0, length - pad_len / 2), (1, 0, 0), (0, 0, 1), params={"range_n": 50.0, "noise_n": 0.05}),
+        cost=38.0,
+    )
+
+
 # -- parameter checking ----------------------------------------------------------------------------
 
 
@@ -880,6 +997,64 @@ _register("load_cell", "sensor", "Inline force sensor: axial force between its t
 _register("scale", "sensor", "Bench balance with a 130 mm pan 28 mm above the bench, 0.01 g steps, 2 kg range. A fixed root.", {}, build_scale, "Root part. Reads the mass resting on the pan in grams, averaged over the last control period (20 ms).")
 _register("distance", "sensor", "Time-of-flight range sensor along its +Z, 10 mm to 1 m, 1 mm noise.", {}, build_distance)
 _register("bumper", "sensor", "Contact switch with a 22 mm paddle. Reads 1 while something presses it.", {}, build_bumper)
+_register(
+    "lidar",
+    "sensor",
+    "Scanning lidar: 180 ranges around its +Z every 2 degrees, 30 mm to 4 m, 10 Hz, 8 mm noise.",
+    {},
+    build_lidar,
+    "Reads {t, angle_step_deg, ranges}: ranges[k] is the distance in metres to the nearest surface in the direction k x 2 degrees from the part's +X, "
+    "turning towards its +Y, in the plane 27 mm above its mounting face. 0 means no return. It sees the bench, the labware and the robot's own moving parts, "
+    "but not the rigid assembly it is bolted to.",
+)
+_register(
+    "depth_camera",
+    "sensor",
+    "Depth camera: a 32 x 24 image of distances, 87 x 58 degree view, 70 mm to 1.5 m, 10 Hz, noise 0.5 mm + 4 mm per metre squared.",
+    {"tilt": Param("float", 0.0, 90.0, 0.0, doc="degrees the view axis leans from the part's +Z towards its +X")},
+    build_depth_camera,
+    "Reads {t, columns, rows, depth}: depth[r][c] is the distance in metres along the view axis to the nearest surface seen by that pixel; 0 means no return. "
+    "With tilt 90 the camera looks along the part's +X and the image is upright: row 0 is the top (the part's +Z side), column 0 the left as the camera sees it. "
+    "It measures surfaces, not names: finding the dish in the image is the controller's job.",
+)
+_register(
+    "imu",
+    "sensor",
+    "Inertial unit: acceleration and turn rate on three axes, every control period.",
+    {},
+    build_imu,
+    "Reads {accel, gyro, up, tilt_deg}: accel in m/s^2 in the part's own axes, gravity included (at rest it reads 9.81 along whichever of its axes points up), "
+    "noise 0.03 m/s^2; gyro in rad/s about the part's own axes, noise 0.003 rad/s; up is the unit's own fused estimate of which way is up, in the part's axes, "
+    "and tilt_deg the angle between the part's +Z and straight up, good to about 0.3 degrees. On a gripper, tilt_deg is how far the flask is tipped.",
+)
+_register(
+    "force_torque",
+    "sensor",
+    "Six-axis force and torque sensor between its two faces: 150 N and 5 N m range, 0.05 N and 0.002 N m noise.",
+    {},
+    build_force_torque,
+    "Reads {force, torque}: what the load side applies to the sensor, in N and N m in the part's own axes, as the mean over the last control period (20 ms). "
+    "force[2] is positive when the load pulls the two faces apart, negative when it presses them together.",
+)
+_register(
+    "level",
+    "sensor",
+    "Laser displacement sensor along its +Z, 30 to 300 mm, 0.1 mm noise. It sees the surface of the liquid in a dish.",
+    {},
+    build_level,
+    "Reads the distance in metres to the first surface along its beam (300 mm when nothing is in range). Held above an open dish it reads the agar surface: "
+    "each millilitre poured into a 90 mm dish brings the reading 0.17 mm closer, so the volume in the dish is (empty reading - reading) x the dish's inner area. "
+    "The beam leaves the sensor 12 mm towards its +Y from the centre of its top face.",
+)
+_register(
+    "finger_tactile",
+    "end effector",
+    "Flat finger whose rubber pad measures how hard it presses: 0 to 50 N, 0.05 N noise. Counts as a sensor.",
+    {"length": Param("float", 0.02, 0.10, 0.05, doc="finger length along +Z"), "width": Param("float", 0.008, 0.04, 0.016, doc="pad width along Y")},
+    build_finger_tactile,
+    "Reads the force in N pressing on its pad, as the mean over the last control period (20 ms). Close a gripper until both pads read a few newtons "
+    "and the dish is held without cracking it (a dish cracks at 15 N).",
+)
 
 
 def build_part(type_name: str, params: dict) -> PartBuild:
