@@ -1,0 +1,141 @@
+{
+ "generated": "2026-12-05T23:17:56Z",
+ "task": "pour an agar plate with the two prebuilt arms from camera pictures (camera in, motion out)",
+ "attempts_per_plate": 1,
+ "bench_commit": "3ec693c",
+ "time_score_from": "wetlab_bench/score.py at 9f4d67e",
+ "par": "the rating of the Systec Mediafill, up to 900 Petri dishes per hour (read on the vendor page, which ties the figure to no dish size or fill volume). Vendor-rated throughput of commercial plate pourers ranges from about 450 to 900 plates per hour: Systec Mediafill up to 900 (read on the vendor page); Teknolabo MiniPetri up to 450 (read on the spec page); bioMerieux APS ONE reported at 650 standard and 800 with its turbo kit in the current brochure, 850 at 18 mL in a 2015 brochure (reported second-hand, not opened by us). These are marketing ratings of dedicated machines, not measurements.",
+ "brief_mentions_time": false,
+ "summary": [
+  {
+   "model": "claude-fable-5-2",
+   "model_name": "Claude Fable 5.2",
+   "sensors": "colour",
+   "harness": "agent session: the model calls the bench command from its shell tool and opens each picture itself",
+   "reasoning_setting": "session default",
+   "plates": 5,
+   "plates_accepted": 1,
+   "rules_kept_per_plate": [
+    12,
+    11,
+    13,
+    14,
+    12
+   ],
+   "seeds": [
+    1000,
+    1001,
+    1002,
+    1003,
+    1004
+   ],
+   "bench_seconds": 123.82,
+   "plates_per_hour": 29.07,
+   "time_score": 0.0323,
+   "par_plates_per_hour": 900.0,
+   "standing_seconds": 8.0,
+   "cost_usd": null,
+   "void_episodes": 0
+  },
+  {
+   "model": "claude-fable-5-2",
+   "model_name": "Claude Fable 5.2",
+   "sensors": "colour and depth",
+   "harness": "agent session: the model calls the bench command from its shell tool and opens each picture itself",
+   "reasoning_setting": "session default",
+   "plates": 5,
+   "plates_accepted": 0,
+   "rules_kept_per_plate": [
+    11,
+    13,
+    12,
+    12,
+    12
+   ],
+   "seeds": [
+    1000,
+    1001,
+    1002,
+    1003,
+    1004
+   ],
+   "bench_seconds": 142.1,
+   "plates_per_hour": 0.0,
+   "time_score": 0.0,
+   "par_plates_per_hour": 900.0,
+   "standing_seconds": 8.0,
+   "cost_usd": null,
+   "void_episodes": 0
+  },
+  {
+   "model": "openai/gpt-6.2-astra",
+   "model_name": "GPT-6.2 Astra",
+   "sensors": "colour",
+   "harness": "API tool loop (model_runner/vision_api.py): function tools look, move, done and point; each picture is sent as an image",
+   "reasoning_setting": "high",
+   "plates": 1,
+   "plates_accepted": 0,
+   "rules_kept_per_plate": [
+    12
+   ],
+   "seeds": [
+    1000
+   ],
+   "bench_seconds": 20.74,
+   "plates_per_hour": 0.0,
+   "time_score": 0.0,
+   "par_plates_per_hour": 900.0,
+   "standing_seconds": 8.0,
+   "cost_usd": 0.4333,
+   "void_episodes": 10
+  },
+  {
+   "model": "openai/gpt-6.2-astra",
+   "model_name": "GPT-6.2 Astra",
+   "sensors": "colour and depth",
+   "harness": "API tool loop (model_runner/vision_api.py): function tools look, move, done and point; each picture is sent as an image",
+   "reasoning_setting": "high",
+   "plates": 0,
+   "plates_accepted": 0,
+   "rules_kept_per_plate": [],
+   "seeds": [],
+   "bench_seconds": 0.0,
+   "plates_per_hour": null,
+   "time_score": null,
+   "cost_usd": null,
+   "void_episodes": 8
+  },
+  {
+   "model": "claude-opus-5-5",
+   "model_name": "Claude Opus 5.5",
+   "sensors": "colour",
+   "harness": "agent session: the model calls the bench command from its shell tool and opens each picture itself",
+   "reasoning_setting": "session default",
+   "plates": 0,
+   "plates_accepted": 0,
+   "rules_kept_per_plate": [],
+   "seeds": [],
+   "bench_seconds": 0.0,
+   "plates_per_hour": null,
+   "time_score": null,
+   "cost_usd": null,
+   "void_episodes": 5
+  },
+  {
+   "model": "claude-opus-5-5",
+   "model_name": "Claude Opus 5.5",
+   "sensors": "colour and depth",
+   "harness": "agent session: the model calls the bench command from its shell tool and opens each picture itself",
+   "reasoning_setting": "session default",
+   "plates": 0,
+   "plates_accepted": 0,
+   "rules_kept_per_plate": [],
+   "seeds": [],
+   "bench_seconds": 0.0,
+   "plates_per_hour": null,
+   "time_score": null,
+   "cost_usd": null,
+   "void_episodes": 5
+  }
+ ]
+}

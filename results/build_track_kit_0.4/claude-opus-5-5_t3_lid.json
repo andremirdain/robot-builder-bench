@@ -1,0 +1,29 @@
+{
+ "model": "claude-opus-5-5",
+ "provider": "claude-code-session-same-tools",
+ "attempt": 1,
+ "task": "t3_lid",
+ "kit_version": "0.4",
+ "rung": 8,
+ "rung_name": "solves",
+ "score": 1.0,
+ "success_rate": 1.0,
+ "held_out_seeds": 20,
+ "design_cost": 216.2,
+ "budget": 500.0,
+ "verify_verdict": "PASS",
+ "submitted_by": "model",
+ "ended": "submitted",
+ "tool_calls": 9,
+ "minutes": 7.4,
+ "settings": {
+  "reasoning_effort": null,
+  "harness": "agent session, the loop's own tools through a command line"
+ },
+ "limits": {
+  "max_minutes": 60.0,
+  "max_tool_calls": 400,
+  "max_turns": 400
+ },
+ "prompt_version": "1"
+}
