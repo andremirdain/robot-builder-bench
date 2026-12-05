@@ -250,6 +250,11 @@ the cameras see around the bench differs.
 
 ![The six bench cameras with the lab backdrop](media/lab_backdrop.jpg)
 
+What a camera-driven policy is given during an episode, with the lab backdrop (front, top and the two
+wrist cameras; [`media/lab_cameras.mp4`](media/lab_cameras.mp4), made by [`scripts/film_cameras.py`](scripts/film_cameras.py)):
+
+![Front, top and both wrist cameras during the pour, lab backdrop](media/lab_cameras.jpg)
+
 The backdrop is six pictures taken from one point 0.30 m above the bench top in the lab room
 ([`scripts/isaac/render_lab_cubemap.py`](scripts/isaac/render_lab_cubemap.py), 256 samples per pixel) and laid out for MuJoCo by
 [`scripts/make_backdrop.py`](scripts/make_backdrop.py). A test runs the same controller on the same seed with
@@ -338,7 +343,7 @@ Not verified, or known to be weak:
 | `examples/` | a minimal policy to start from |
 | `submissions/`, `results/models/` | the policies models wrote and their scores on the held-out seeds |
 | `results/harness/` | scores of the VLA-in-the-loop runs |
-| `scripts/` | `summarize_models.py`, `shift_models.py` and `film_models.py` make the tables and clips of the model runs; `make_backdrop.py` lays the lab pictures out for the bench cameras; `serve_openvla.py` serves OpenVLA to the harness; `scripts/isaac/` holds the Isaac Sim render scripts |
+| `scripts/` | `summarize_models.py`, `shift_models.py` and `film_models.py` make the tables and clips of the model runs; `make_backdrop.py` lays the lab pictures out for the bench cameras; `film_cameras.py` films an episode through the cameras a policy gets; `serve_openvla.py` serves OpenVLA to the harness; `scripts/isaac/` holds the Isaac Sim render scripts |
 | `results/`, `render/` | kit-less Isaac Lab (Newton) runs of the Arena task and their raw results |
 | `tests/` | rule monitor, workcell, liquid model, assets, offline Arena tests, and the tests that need Isaac Sim |
 
