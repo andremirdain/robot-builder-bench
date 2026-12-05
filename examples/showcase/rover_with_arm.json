@@ -1,0 +1,23 @@
+{
+  "name": "Rover with arm and sensors",
+  "parts": [
+    {"id": "deck", "type": "chassis", "size": [0.3, 0.22], "mount": {"xy": [0.35, 0.0], "yaw": 25}},
+    {"id": "wl", "type": "wheel_drive", "attach": {"to": "deck.under", "offset": [0.0, 0.09]}},
+    {"id": "wr", "type": "wheel_drive", "attach": {"to": "deck.under", "offset": [0.0, -0.09]}},
+    {"id": "cf", "type": "caster", "attach": {"to": "deck.under", "offset": [0.12, 0.0]}},
+    {"id": "cb", "type": "caster", "attach": {"to": "deck.under", "offset": [-0.12, 0.0]}},
+    {"id": "turret", "type": "servo_l", "attach": {"to": "deck.top", "offset": [0.04, 0.0]}, "init": 0.3},
+    {"id": "post", "type": "beam", "length": 0.05, "attach": {"to": "turret.horn"}},
+    {"id": "sh", "type": "servo_m", "attach": {"to": "post.end", "with": "side", "roll": 90}, "init": 0.6},
+    {"id": "up", "type": "beam", "length": 0.18, "attach": {"to": "sh.arm"}},
+    {"id": "el", "type": "servo_m", "attach": {"to": "up.end", "with": "side"}, "init": 1.3},
+    {"id": "fo", "type": "beam", "length": 0.14, "attach": {"to": "el.arm"}},
+    {"id": "hand", "type": "gripper_s", "attach": {"to": "fo.end"}, "init": 0.05},
+    {"id": "fl", "type": "finger_flat", "attach": {"to": "hand.jaw_l"}},
+    {"id": "fr", "type": "finger_flat", "attach": {"to": "hand.jaw_r"}},
+    {"id": "mast", "type": "beam", "length": 0.22, "attach": {"to": "deck.top", "offset": [-0.12, 0.08]}},
+    {"id": "eye", "type": "camera", "tilt": 60, "attach": {"to": "mast.end"}},
+    {"id": "nose", "type": "bumper", "attach": {"to": "deck.top", "offset": [0.14, 0.0]}},
+    {"id": "range", "type": "distance", "attach": {"to": "deck.top", "offset": [0.13, -0.08]}}
+  ]
+}

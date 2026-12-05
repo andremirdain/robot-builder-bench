@@ -1,0 +1,16 @@
+{
+  "name": "Weigh-and-pour station",
+  "parts": [
+    {"id": "balance", "type": "scale", "mount": {"xy": [0.42, -0.02], "yaw": 0}},
+    {"id": "base", "type": "base_plate", "mount": {"xy": [0.3, 0.2], "yaw": -90}},
+    {"id": "post", "type": "beam", "section": 40, "length": 0.2, "attach": {"to": "base.top"}},
+    {"id": "tilt", "type": "servo_l", "attach": {"to": "post.end", "with": "side", "roll": 90}, "init": 0.9},
+    {"id": "cell", "type": "load_cell", "attach": {"to": "tilt.arm"}},
+    {"id": "hand", "type": "gripper_s", "attach": {"to": "cell.out"}, "init": 0.06},
+    {"id": "fl", "type": "finger_vee", "length": 0.06, "width": 0.03, "attach": {"to": "hand.jaw_l"}},
+    {"id": "fr", "type": "finger_vee", "length": 0.06, "width": 0.03, "attach": {"to": "hand.jaw_r"}},
+    {"id": "pole", "type": "base_plate", "mount": {"xy": [0.62, -0.2], "yaw": 150}},
+    {"id": "pmast", "type": "beam", "section": 30, "length": 0.35, "attach": {"to": "pole.top"}},
+    {"id": "eye", "type": "camera", "tilt": 55, "attach": {"to": "pmast.end"}}
+  ]
+}

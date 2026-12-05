@@ -1,0 +1,14 @@
+{
+  "name": "Turntable tower: lift, reach and wrist",
+  "parts": [
+    {"id": "base", "type": "base_plate", "mount": {"xy": [0.22, 0.0], "yaw": 0}},
+    {"id": "turn", "type": "turntable", "attach": {"to": "base.top"}, "init": 0.5},
+    {"id": "lift", "type": "linear_stage", "travel": 0.35, "attach": {"to": "turn.top", "with": "end_a"}, "init": 0.24},
+    {"id": "reach", "type": "linear_stage", "travel": 0.22, "attach": {"to": "lift.carriage", "with": "end_a", "roll": 180}, "init": 0.14},
+    {"id": "wrist", "type": "servo_m", "attach": {"to": "reach.carriage"}, "init": 0.6},
+    {"id": "hand", "type": "gripper_w", "attach": {"to": "wrist.horn"}, "init": 0.09},
+    {"id": "fl", "type": "finger_flat", "length": 0.07, "width": 0.02, "attach": {"to": "hand.jaw_l"}},
+    {"id": "fr", "type": "finger_flat", "length": 0.07, "width": 0.02, "attach": {"to": "hand.jaw_r"}},
+    {"id": "eye", "type": "camera", "tilt": 40, "attach": {"to": "lift.end_b"}}
+  ]
+}

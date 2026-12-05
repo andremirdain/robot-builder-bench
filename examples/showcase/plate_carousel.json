@@ -1,0 +1,21 @@
+{
+  "name": "Six-plate carousel with lid lifter",
+  "parts": [
+    {"id": "base", "type": "base_plate", "mount": {"xy": [0.4, 0.0], "yaw": 0}},
+    {"id": "table", "type": "turntable", "attach": {"to": "base.top"}, "init": 0.2},
+    {"id": "disc", "type": "plate", "size": [0.36, 0.36], "attach": {"to": "table.top"}},
+    {"id": "nest0", "type": "printed", "shapes": [{"type": "cylinder", "radius": 0.046, "length": 0.003, "pos": [0, 0, 0.0015]}, {"type": "cylinder", "radius": 0.004, "length": 0.012, "pos": [0.049, 0.0, 0.006]}, {"type": "cylinder", "radius": 0.004, "length": 0.012, "pos": [-0.024499999999999994, 0.0424352447854375, 0.006]}, {"type": "cylinder", "radius": 0.004, "length": 0.012, "pos": [-0.024500000000000022, -0.04243524478543748, 0.006]}], "attach": {"to": "disc.top", "offset": [0.125, 0.0]}},
+    {"id": "nest1", "type": "printed", "shapes": [{"type": "cylinder", "radius": 0.046, "length": 0.003, "pos": [0, 0, 0.0015]}, {"type": "cylinder", "radius": 0.004, "length": 0.012, "pos": [0.049, 0.0, 0.006]}, {"type": "cylinder", "radius": 0.004, "length": 0.012, "pos": [-0.024499999999999994, 0.0424352447854375, 0.006]}, {"type": "cylinder", "radius": 0.004, "length": 0.012, "pos": [-0.024500000000000022, -0.04243524478543748, 0.006]}], "attach": {"to": "disc.top", "offset": [0.0625, 0.1083]}},
+    {"id": "nest2", "type": "printed", "shapes": [{"type": "cylinder", "radius": 0.046, "length": 0.003, "pos": [0, 0, 0.0015]}, {"type": "cylinder", "radius": 0.004, "length": 0.012, "pos": [0.049, 0.0, 0.006]}, {"type": "cylinder", "radius": 0.004, "length": 0.012, "pos": [-0.024499999999999994, 0.0424352447854375, 0.006]}, {"type": "cylinder", "radius": 0.004, "length": 0.012, "pos": [-0.024500000000000022, -0.04243524478543748, 0.006]}], "attach": {"to": "disc.top", "offset": [-0.0625, 0.1083]}},
+    {"id": "nest3", "type": "printed", "shapes": [{"type": "cylinder", "radius": 0.046, "length": 0.003, "pos": [0, 0, 0.0015]}, {"type": "cylinder", "radius": 0.004, "length": 0.012, "pos": [0.049, 0.0, 0.006]}, {"type": "cylinder", "radius": 0.004, "length": 0.012, "pos": [-0.024499999999999994, 0.0424352447854375, 0.006]}, {"type": "cylinder", "radius": 0.004, "length": 0.012, "pos": [-0.024500000000000022, -0.04243524478543748, 0.006]}], "attach": {"to": "disc.top", "offset": [-0.125, 0.0]}},
+    {"id": "nest4", "type": "printed", "shapes": [{"type": "cylinder", "radius": 0.046, "length": 0.003, "pos": [0, 0, 0.0015]}, {"type": "cylinder", "radius": 0.004, "length": 0.012, "pos": [0.049, 0.0, 0.006]}, {"type": "cylinder", "radius": 0.004, "length": 0.012, "pos": [-0.024499999999999994, 0.0424352447854375, 0.006]}, {"type": "cylinder", "radius": 0.004, "length": 0.012, "pos": [-0.024500000000000022, -0.04243524478543748, 0.006]}], "attach": {"to": "disc.top", "offset": [-0.0625, -0.1083]}},
+    {"id": "nest5", "type": "printed", "shapes": [{"type": "cylinder", "radius": 0.046, "length": 0.003, "pos": [0, 0, 0.0015]}, {"type": "cylinder", "radius": 0.004, "length": 0.012, "pos": [0.049, 0.0, 0.006]}, {"type": "cylinder", "radius": 0.004, "length": 0.012, "pos": [-0.024499999999999994, 0.0424352447854375, 0.006]}, {"type": "cylinder", "radius": 0.004, "length": 0.012, "pos": [-0.024500000000000022, -0.04243524478543748, 0.006]}], "attach": {"to": "disc.top", "offset": [0.0625, -0.1083]}},
+    {"id": "lbase", "type": "base_plate", "mount": {"xy": [0.4, -0.3], "yaw": 90}},
+    {"id": "lift", "type": "linear_stage", "travel": 0.12, "attach": {"to": "lbase.top", "with": "end_a", "roll": 90}, "init": 0.08},
+    {"id": "lboom", "type": "beam", "section": 30, "length": 0.17, "attach": {"to": "lift.carriage"}},
+    {"id": "cup", "type": "vacuum_cup", "attach": {"to": "lboom.-x", "offset": [0.07, 0.0]}},
+    {"id": "pole", "type": "base_plate", "mount": {"xy": [0.62, 0.26], "yaw": 200}},
+    {"id": "pmast", "type": "beam", "section": 30, "length": 0.4, "attach": {"to": "pole.top"}},
+    {"id": "eye", "type": "camera", "tilt": 55, "attach": {"to": "pmast.end"}}
+  ]
+}

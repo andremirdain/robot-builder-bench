@@ -50,6 +50,44 @@ which is the quickest way to find a wrong roll.
 * At most 64 parts, 16 actuated parts, 8 sensors and 10 printed parts per design.
 * The robot must start inside the workspace: 0.15 m beyond the bench edges, 1.2 m above it.
 
+## Check the hardware before you simulate
+
+`rbb verify design.json [--payload KG] [--at PART[.PORT]] [--poses N] [--seed S] [--json]` answers
+"would this machine hold up as hardware?" by calculation. It needs no controller, runs no episode,
+takes a fraction of a second and is free: it never counts against the simulation allowance.
+`--payload` is the mass carried and `--at` where it hangs (default: the design's gripper or vacuum
+cup; without one, the part at the end of the chain). The report says which point it used.
+
+| check | what it reports | WARN | FAIL |
+|---|---|---|---|
+| 1 joint holding loads | the force or torque each driven joint must hold against gravity and the payload, at the start pose and at `--poses` sampled poses (default 64), against that actuator's limit | above 60 % of the limit | above 100 % |
+| 2 frame stiffness and strength | how far the load point moves under self-weight plus payload, with the joints giving and with the joints locked; the stiffness at the tool in N/mm; peak stress and safety factor of every beam; the reaction at every root | moves more than 2 mm, or a safety factor below 4 | more than 10 mm, or below 1.5 |
+| 3 first natural frequency | the slowest sway of the machine in Hz, and what gives most in it | below 8 Hz | below 3 Hz |
+| 4 tip-over | free root: how far the centre of mass (payload on board) stays inside the polygon of its wheels and feet, worst over the poses. Bolted root: the overturning moment, reported and not judged | less than 20 mm inside | outside |
+| 5 printed parts | a rough nominal stress in each printed part that carries something; for a printed jaw also its bend under the gripper's full force | safety factor below 4, or a jaw bending more than 2 mm | safety factor below 1.5 |
+| 6 end effector hold | payload weight against what the vacuum cup's seal or the grip friction holds | above 60 % | above 100 % |
+
+Every WARN and FAIL comes with a `fix:` line, such as "servo_m at `shoulder` holds 2.6 N m of its
+4 N m (65 %): use servo_l (10 N m) or shorten the arm". The last line is one overall verdict.
+
+How far to trust it:
+
+* **Exact** for the model: joint loads, base reactions and tip-over are rigid-body statics of the
+  same compiled model the simulator runs. Beam deflection and stress are linear beam theory
+  (Euler-Bernoulli elements, the section values in the catalogue, 6063-T5 aluminium).
+* **As the simulator does it**: a driven joint gives like a spring of its position gain (its force
+  limit over its error band), so "with the joints giving" is the sag you will see in an episode.
+  Beams, however, are rigid in the simulator: beam flex and stress are what the real machine
+  would add.
+* **Assumed**: the stiffness of each joint's bearing in the five directions its drive does not
+  control (1000 to 10000 N m/rad against tilting, by actuator size). Plates, brackets and
+  printed parts are rigid in the frame. Free hinges and wheels are locked, and a chassis is held
+  to the bench, for the frame solve.
+* **Rough**: the printed-part check slices the part and applies beam formulas to solid sections.
+  No infill, layer direction or stress concentration. Use it to catch a jaw that is far too thin.
+* **Not checked**: bolted connections and port faces, torsion and shear stress in beams, plates
+  bending, anything dynamic (the loads of acceleration, braking and impact).
+
 ## Price list
 
 | part | family | price | what it is |
@@ -65,21 +103,21 @@ which is the quickest way to find a wrong roll.
 | `servo_xl` | actuator | $480 | Position servo, 30 N m stall, 3 rad/s, +/-150 deg, 0.022 deg steps. |
 | `turntable` | actuator | $150 | Slewing stage, continuous rotation, 8 N m, 1 rad/s. |
 | `linear_stage` | actuator | $132+ | Belt-driven linear rail with a carriage, cut to travel. 80 N, 0.30 m/s, 0.02 mm steps. |
-| `hinge` | passive | $6+ | Free-turning bearing with the same ports as a servo. Optional damping, travel limits and return spring. |
+| `hinge` | passive | $6 | Free-turning bearing with the same ports as a servo. Optional damping, travel limits and return spring. |
 | `gripper_s` | end effector | $85 | Parallel jaw actuator, gap 0 to 70 mm, 30 N per jaw. Sold without fingers. |
 | `gripper_w` | end effector | $120 | Parallel jaw actuator, gap 30 to 140 mm, 10 N per jaw. Sold without fingers. |
-| `finger_flat` | end effector | $5+ | Flat finger with a rubber pad on its +X face. |
-| `finger_vee` | end effector | $9+ | Rubber-lined 120 degree V block for gripping cylinders. |
+| `finger_flat` | end effector | $5 | Flat finger with a rubber pad on its +X face. |
+| `finger_vee` | end effector | $9 | Rubber-lined 120 degree V block for gripping cylinders. |
 | `vacuum_cup` | end effector | $40 | Suction cup with its own pump and vacuum switch, 26 mm across. Command 1 = on. Holds 6 N. |
 | `wheel_drive` | locomotion | $30 | Gearmotor with a 70 mm rubber wheel, 0.8 N m, 15 rad/s. Command = wheel speed in rad/s. |
 | `caster` | locomotion | $5 | Ball caster, 70 mm tall to match the drive wheel. |
-| `camera` | sensor | $160+ | Fiducial tracking camera: reports where tagged labware is, 10 Hz, about 1 mm noise, 70 degree cone, 1.5 m range. |
+| `camera` | sensor | $160 | Fiducial tracking camera: reports where tagged labware is, 10 Hz, about 1 mm noise, 70 degree cone, 1.5 m range. |
 | `load_cell` | sensor | $45 | Inline force sensor: axial force between its two faces, 1 gram-force noise, 50 N range. |
 | `scale` | sensor | $140 | Bench balance with a 130 mm pan 28 mm above the bench, 0.01 g steps, 2 kg range. A fixed root. |
 | `distance` | sensor | $12 | Time-of-flight range sensor along its +Z, 10 mm to 1 m, 1 mm noise. |
 | `bumper` | sensor | $4 | Contact switch with a 22 mm paddle. Reads 1 while something presses it. |
 
-A `+` means the price grows with size: a 20 mm beam is $3 + $20 per metre (30 mm: $4 + $32, 40 mm: $5 + $48), a plate $2 + $400 per square metre, a linear stage $80 + $260 per metre of travel, a printed part $2 + $0.12 (PLA) or $0.20 (TPU) per cubic centimetre, a finger about $4 to $10.
+A `+` means the price grows with size: a 20 mm beam is $3 + $20 per metre (30 mm: $4 + $32, 40 mm: $5 + $48), a plate $4 and a chassis deck $8, each + $300 per square metre, a linear stage $80 + $260 per metre of travel, a printed part $2 + $0.12 (PLA) or $0.20 (TPU) per cubic centimetre.
 
 ## Structure
 

@@ -176,18 +176,68 @@ which is the quickest way to find a wrong roll.
 """
 
 
+# part types whose price depends on the size they are cut, or printed, to
+SIZED = ("beam", "plate", "chassis", "printed", "linear_stage")
+
+
+def verify_markdown() -> str:
+    """The "Check the hardware before you simulate" section, with the thresholds verify.py uses."""
+    from robot_builder import verify  # here, not at the top: only this section needs it
+
+    t = verify.THRESHOLDS
+    low, high = min(v[1] for v in verify.ASSUMED_BEARINGS.values()), max(v[1] for v in verify.ASSUMED_BEARINGS.values())
+    return f"""## Check the hardware before you simulate
+
+`rbb verify design.json [--payload KG] [--at PART[.PORT]] [--poses N] [--seed S] [--json]` answers
+"would this machine hold up as hardware?" by calculation. It needs no controller, runs no episode,
+takes a fraction of a second and is free: it never counts against the simulation allowance.
+`--payload` is the mass carried and `--at` where it hangs (default: the design's gripper or vacuum
+cup; without one, the part at the end of the chain). The report says which point it used.
+
+| check | what it reports | WARN | FAIL |
+|---|---|---|---|
+| 1 joint holding loads | the force or torque each driven joint must hold against gravity and the payload, at the start pose and at `--poses` sampled poses (default 64), against that actuator's limit | above {t['joint_use'][0] * 100:g} % of the limit | above {t['joint_use'][1] * 100:g} % |
+| 2 frame stiffness and strength | how far the load point moves under self-weight plus payload, with the joints giving and with the joints locked; the stiffness at the tool in N/mm; peak stress and safety factor of every beam; the reaction at every root | moves more than {t['droop_mm'][0]:g} mm, or a safety factor below {t['safety_factor'][0]:g} | more than {t['droop_mm'][1]:g} mm, or below {t['safety_factor'][1]:g} |
+| 3 first natural frequency | the slowest sway of the machine in Hz, and what gives most in it | below {t['frequency_hz'][0]:g} Hz | below {t['frequency_hz'][1]:g} Hz |
+| 4 tip-over | free root: how far the centre of mass (payload on board) stays inside the polygon of its wheels and feet, worst over the poses. Bolted root: the overturning moment, reported and not judged | less than {t['tip_margin_mm'][0]:g} mm inside | outside |
+| 5 printed parts | a rough nominal stress in each printed part that carries something; for a printed jaw also its bend under the gripper's full force | safety factor below {t['safety_factor'][0]:g}, or a jaw bending more than {t['printed_bend_mm'][0]:g} mm | safety factor below {t['safety_factor'][1]:g} |
+| 6 end effector hold | payload weight against what the vacuum cup's seal or the grip friction holds | above {t['hold_use'][0] * 100:g} % | above {t['hold_use'][1] * 100:g} % |
+
+Every WARN and FAIL comes with a `fix:` line, such as "servo_m at `shoulder` holds 2.6 N m of its
+4 N m (65 %): use servo_l (10 N m) or shorten the arm". The last line is one overall verdict.
+
+How far to trust it:
+
+* **Exact** for the model: joint loads, base reactions and tip-over are rigid-body statics of the
+  same compiled model the simulator runs. Beam deflection and stress are linear beam theory
+  (Euler-Bernoulli elements, the section values in the catalogue, 6063-T5 aluminium).
+* **As the simulator does it**: a driven joint gives like a spring of its position gain (its force
+  limit over its error band), so "with the joints giving" is the sag you will see in an episode.
+  Beams, however, are rigid in the simulator: beam flex and stress are what the real machine
+  would add.
+* **Assumed**: the stiffness of each joint's bearing in the five directions its drive does not
+  control ({low:g} to {high:g} N m/rad against tilting, by actuator size). Plates, brackets and
+  printed parts are rigid in the frame. Free hinges and wheels are locked, and a chassis is held
+  to the bench, for the frame solve.
+* **Rough**: the printed-part check slices the part and applies beam formulas to solid sections.
+  No infill, layer direction or stress concentration. Use it to catch a jaw that is far too thin.
+* **Not checked**: bolted connections and port faces, torsion and shear stress in beams, plates
+  bending, anything dynamic (the loads of acceleration, braking and impact).
+"""
+
+
 def kit_markdown() -> str:
     data = kit_data()
     limits = data["limits"]
     preamble = KIT_PREAMBLE
     for key, name in (("parts", "MAX_PARTS"), ("actuators", "MAX_ACTUATORS"), ("sensors", "MAX_SENSORS"), ("printed_parts", "MAX_PRINTED")):
         preamble = preamble.replace(name, str(limits[key]))
-    out = [preamble]
+    out = [preamble, verify_markdown()]
     out.append("## Price list\n\n| part | family | price | what it is |\n|---|---|---|---|")
     for entry in data["parts"]:
-        price = f"${entry['price']:g}" + ("+" if any(p.get("kind") in ("number", "list of 2 numbers", "shapes") for p in entry["params"].values()) else "")
+        price = f"${entry['price']:g}" + ("+" if entry["type"] in SIZED else "")
         out.append(f"| `{entry['type']}` | {entry['family']} | {price} | {entry['summary']} |")
-    out.append("\nA `+` means the price grows with size: a 20 mm beam is $3 + $20 per metre (30 mm: $4 + $32, 40 mm: $5 + $48), a plate $2 + $400 per square metre, a linear stage $80 + $260 per metre of travel, a printed part $2 + $0.12 (PLA) or $0.20 (TPU) per cubic centimetre, a finger about $4 to $10.\n")
+    out.append("\nA `+` means the price grows with size: a 20 mm beam is $3 + $20 per metre (30 mm: $4 + $32, 40 mm: $5 + $48), a plate $4 and a chassis deck $8, each + $300 per square metre, a linear stage $80 + $260 per metre of travel, a printed part $2 + $0.12 (PLA) or $0.20 (TPU) per cubic centimetre.\n")
     for family in FAMILIES:
         entries = [e for e in data["parts"] if e["family"] == family]
         if not entries:

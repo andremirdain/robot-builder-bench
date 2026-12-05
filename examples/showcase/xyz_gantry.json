@@ -1,0 +1,13 @@
+{
+  "name": "XYZ gantry with wide gripper",
+  "parts": [
+    {"id": "base", "type": "base_plate", "mount": {"xy": [0.15, 0.0], "yaw": 90}},
+    {"id": "x", "type": "linear_stage", "travel": 0.5, "attach": {"to": "base.top"}, "init": 0.2},
+    {"id": "y", "type": "linear_stage", "travel": 0.3, "attach": {"to": "x.carriage", "roll": -90, "with_offset": [-0.12, 0]}, "init": 0.2},
+    {"id": "z", "type": "linear_stage", "travel": 0.15, "attach": {"to": "y.carriage", "with": "end_a"}, "init": 0.09},
+    {"id": "boom", "type": "beam", "section": 30, "length": 0.08, "attach": {"to": "z.carriage"}},
+    {"id": "hand", "type": "gripper_w", "attach": {"to": "boom.-x"}, "init": 0.1},
+    {"id": "fl", "type": "finger_flat", "length": 0.06, "width": 0.02, "attach": {"to": "hand.jaw_l"}},
+    {"id": "fr", "type": "finger_flat", "length": 0.06, "width": 0.02, "attach": {"to": "hand.jaw_r"}}
+  ]
+}

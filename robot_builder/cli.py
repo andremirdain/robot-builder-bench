@@ -4,6 +4,9 @@
     rbb tasks                            the ladder
     rbb task t3                          one brief, with what the controller is told
     rbb check design.json [--task t3]    assemble a design; bill of materials; where everything is
+    rbb verify design.json [--payload 0.2] [--at hand] [--poses 64] [--seed 0] [--json]
+                                         will the hardware hold up: joint loads, frame flex and
+                                         stress, natural frequency, tip-over. Free: no simulation
     rbb run design.json controller.py --task t3 [--seed 0]
                                          one simulated episode with score, events, trace, pictures
     rbb submit design.json controller.py --task t3
@@ -120,6 +123,24 @@ def cmd_check(args) -> int:
     elif args.render:
         _print("--render needs --task (the picture shows the design in a task's scene).")
     return status
+
+
+def cmd_verify(args) -> int:
+    """Hand calculations and a frame analysis of the hardware. Runs no episode and never touches the ledger."""
+    from robot_builder import verify as hardware
+
+    try:
+        raw = json.loads(Path(args.design).read_text())
+    except (OSError, ValueError) as error:
+        _print(f"cannot read the design: {error}")
+        return 1
+    try:
+        result = hardware.verify(raw, payload_kg=args.payload, at=args.at, poses=args.poses, seed=args.seed)
+    except hardware.VerifyError as error:
+        _print(str(error))
+        return 2 if isinstance(error, hardware.LoadPointError) else 1
+    _print(json.dumps(result, indent=1) if args.json else hardware.report(result))
+    return 0
 
 
 def _feedback(result, rung: int, reasons: list, task, design) -> str:
@@ -252,6 +273,15 @@ def main(argv=None) -> int:
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--render", metavar="PNG", help="write a four-view picture of the start pose (needs --task)")
     p.set_defaults(run=cmd_check)
+
+    p = sub.add_parser("verify", help="check the hardware by calculation: joint loads, flex, stress, frequency, tip-over (free, no simulation)")
+    p.add_argument("design")
+    p.add_argument("--payload", type=float, default=0.0, metavar="KG", help="mass carried at the load point")
+    p.add_argument("--at", metavar="PART[.PORT]", help="where the payload hangs (default: the end effector)")
+    p.add_argument("--poses", type=int, default=64, metavar="N", help="poses sampled within the joint limits, besides the start pose")
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(run=cmd_verify)
 
     p = sub.add_parser("run", help="simulate one episode on a practice seed")
     p.add_argument("design")

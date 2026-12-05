@@ -14,6 +14,7 @@ wetlab_arena/assets/usd/wet_lab_room_*.json
 
 # run outputs and scratch renders
 runs/
+.rbb/
 *.blend
 *.blend1
 *.mp4
