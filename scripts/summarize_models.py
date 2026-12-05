@@ -28,7 +28,7 @@ REPO = Path(__file__).resolve().parent.parent
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
-from wetlab_bench.score import PAR_SOURCE, ScoreSpec, time_score  # noqa: E402 - needs the path above; imports no simulator
+from wetlab_bench.score import PAR_SOURCE, STANDING_SECONDS, ScoreSpec, ceiling, time_score  # noqa: E402 - needs the path above; imports no simulator
 
 ROOT = REPO / "results" / "models"
 # (track, wave, brief, title). ``wave`` in runs.json says which version of the brief a run was written
@@ -43,7 +43,7 @@ SECTIONS = (
     ("practice", 3, "timed", "With practice, timed brief (up to 25 episodes)"),
 )
 TIMED_FROM_WAVE = 3
-SCORE_KEYS = ("accepted", "episodes", "bench_seconds", "seconds_per_accepted_plate", "plates_per_hour", "time_score")
+SCORE_KEYS = ("accepted", "episodes", "bench_seconds", "seconds_per_accepted_plate", "mean_seconds_of_accepted_episode", "plates_per_hour", "time_score")
 NOT_ASKED = "Every policy in these tables was written before time was scored: the briefs they were written from asked for an accepted plate and said nothing about speed. Their time scores are a re-reading of runs already made, computed from the simulated seconds stored with each episode; nothing was run again and no result file was changed. They say how fast these policies happen to be, not how fast these models make a plate when asked to be quick."
 
 
@@ -92,7 +92,13 @@ def percent(score: dict) -> str:
 
 
 def seconds(score: dict) -> str:
+    """Bench seconds per accepted plate: all the time spent, rejected plates included, over the plates accepted."""
     return f"{score['bench_seconds'] / score['accepted']:.1f}" if score["accepted"] else "no plate"
+
+
+def episode_seconds(score: dict) -> str:
+    """Mean seconds of an accepted episode: how long making one accepted plate took, rejected plates left out."""
+    return f"{score['mean_seconds_of_accepted_episode']:.1f}" if score["accepted"] else "no plate"
 
 
 def sections(runs: list[dict]):
@@ -132,18 +138,18 @@ def table(runs: list[dict], spec: ScoreSpec | None = None) -> str:
     for track, _wave, _brief, title, chosen in sections(runs):
         lines += [f"### {title}", ""]
         practice = track == "practice"
-        lines.append("| Model | Run | Time score | Plates per hour | Plates accepted | Seconds per accepted plate | " + ("Practice episodes used | " if practice else "Its own estimate | ") + "Rules kept per plate | Rules broken (plates) |")
-        lines.append("|---|---|---|---|---|---|---|---|---|")
+        lines.append("| Model | Run | Time score | Plates per hour | Plates accepted | Bench seconds per accepted plate | Mean seconds of an accepted episode | " + ("Practice episodes used | " if practice else "Its own estimate | ") + "Rules kept per plate | Rules broken (plates) |")
+        lines.append("|---|---|---|---|---|---|---|---|---|---|")
         for run in by_time_score(chosen, lambda run: row(run, spec)):
             r = row(run, spec)
             if r["accepted"] is None:
-                lines.append(f"| {run['model']} | {run['name']} | | | {run.get('note', 'no result')} | | | | |")
+                lines.append(f"| {run['model']} | {run['name']} | | | {run.get('note', 'no result')} | | | | | |")
                 continue
             broken = ", ".join(f"`{rule}` ({count})" for rule, count in r["broken"].most_common()) or "none"
             if set(r["ended"]) - {"policy_finished"}:
                 broken += "; ended by " + ", ".join(f"{how} ({count})" for how, count in r["ended"].items() if how != "policy_finished")
             extra = f"{run.get('practice_episodes', '')} (first accepted plate: episode {run.get('first_accepted_at_episode') or 'none'})" if practice else (f"{run['self_estimate']:.2f}" if run.get("self_estimate") is not None else "not given")
-            lines.append(f"| {run['model']} | {run['name']} | **{percent(r)}** | {r['plates_per_hour']:.1f} | {r['accepted']} of {r['of']} | {seconds(r)} | {extra} | {r['rules_kept']:.1f} of {r['rules']} | {broken} |")
+            lines.append(f"| {run['model']} | {run['name']} | **{percent(r)}** | {r['plates_per_hour']:.1f} | {r['accepted']} of {r['of']} | {seconds(r)} | {episode_seconds(r)} | {extra} | {r['rules_kept']:.1f} of {r['rules']} | {broken} |")
         scored = [(run, row(run, spec)) for run in chosen if run["episodes"] is not None]
         if scored:
             plates, accepted = sum(r["of"] for _, r in scored), sum(r["accepted"] for _, r in scored)
@@ -153,7 +159,7 @@ def table(runs: list[dict], spec: ScoreSpec | None = None) -> str:
             highest = f" Highest time score: {percent(top)} (`{top_run['name']}`, {top['plates_per_hour']:.1f} plates per hour)." if top["accepted"] else ""
             lines += ["", f"{len(scored)} policies, {plates} plates: {accepted} accepted. Every plate accepted: {whole} of the policies. None accepted: {none}.{highest}"]
             lines.append("")
-            lines.append("| Model | Time score | Plates per hour | Plates accepted | Seconds per accepted plate | Policies | Policies with every plate accepted | Time score of its policies: mean (lowest to highest) |")
+            lines.append("| Model | Time score | Plates per hour | Plates accepted | Bench seconds per accepted plate | Policies | Policies with every plate accepted | Time score of its policies: mean (lowest to highest) |")
             lines.append("|---|---|---|---|---|---|---|---|")
             for m in model_rows(chosen, spec):
                 spread = f"{m['mean_time_score_of_policies'] * 100:.1f}% ({m['lowest_time_score_of_policies'] * 100:.1f}% to {m['highest_time_score_of_policies'] * 100:.1f}%)"
@@ -197,9 +203,13 @@ def data(runs: list[dict], root: Path | None = None, spec: ScoreSpec | None = No
         "generated_by": "python scripts/summarize_models.py --write",
         "plates_per_hour": "3600 * accepted / bench_seconds; bench_seconds adds up sim_seconds over all of a run's held-out episodes, rejected plates included",
         "time_score": "min(1, plates_per_hour / par_plates_per_hour); 0 when no plate was accepted",
-        "seconds_per_accepted_plate": "bench_seconds / accepted; null when no plate was accepted",
+        "seconds_per_accepted_plate": "bench_seconds / accepted, so the time spent on rejected plates is in it; null when no plate was accepted",
+        "mean_seconds_of_accepted_episode": "mean sim_seconds of the accepted episodes alone; null when no plate was accepted",
         "par_plates_per_hour": float(spec.par_plates_per_hour),
         "par_source": PAR_SOURCE,
+        "standing_seconds": STANDING_SECONDS,
+        "standing": "every episode's sim_seconds include the fixed time a poured plate must stand before it is judged, so no run can exceed the ceiling",
+        "ceiling": {key: ceiling(spec)[key] for key in ("plates_per_hour", "time_score")},
         "note": NOT_ASKED if not any(r["brief_scored_time"] for r in rows) else "Rows with brief_scored_time false were written before time was scored: their briefs asked for an accepted plate and said nothing about speed, and their time scores are a re-reading of runs already made.",
         "models_pool": "a model's row pools all of its policies in that group: every plate accepted over every bench second, through the same function; mean, lowest and highest are over its policies' own time scores",
         "scripted_reference": reference(root, spec),
@@ -214,6 +224,7 @@ def head(runs: list[dict], root: Path | None = None, spec: ScoreSpec | None = No
     spec = spec or ScoreSpec()
     scored = [run for run in runs if run["episodes"] is not None]
     rules = len(scored[0]["episodes"][0]["rules"]) if scored else 14
+    most = ceiling(spec)
     untimed = [run for run in scored if run.get("wave", 1) < TIMED_FROM_WAVE]
     lines = [
         "# Model-written policies on the held-out seeds",
@@ -225,10 +236,11 @@ def head(runs: list[dict], root: Path | None = None, spec: ScoreSpec | None = No
         "The headline number of a policy is its **time score**: accepted plates per hour of bench time, as a percentage of par.",
         "",
         f"- A plate is accepted when all {rules} rules hold. The rules are as they were: they decide whether a plate counts.",
-        "- Plates per hour = 3600 x plates accepted / bench seconds. Bench seconds are the simulated seconds of all of a policy's held-out episodes added up, the rejected plates too: time spent on a rejected plate is still spent. An episode's seconds run from its start to the judging of the plate, so they include the time the finished plate stands.",
+        "- Plates per hour = 3600 x plates accepted / bench seconds. Bench seconds are the simulated seconds of all of a policy's held-out episodes added up, the rejected plates too: time spent on a rejected plate is still spent.",
         f"- Time score = plates per hour / {spec.par_plates_per_hour:g}, and never more than 100%. No plate accepted gives 0, however fast.",
-        f"- Par is {spec.par_plates_per_hour:g} plates per hour: {PAR_SOURCE}. It is one number, `ScoreSpec.par_plates_per_hour` in [`wetlab_bench/score.py`](../../wetlab_bench/score.py).",
-        "- Seconds per accepted plate = bench seconds / plates accepted, so it also carries the time spent on rejected plates.",
+        f"- **The clock includes the fixed {STANDING_SECONDS:g} s a poured plate must stand before it is judged.** An episode's seconds run from its start to the judging of the plate, and the stand is the same for every policy. So no policy can make more than {most['plates_per_hour']:g} plates per hour on this track, a time score of {most['time_score'] * 100:g}%: that, not 100%, is the ceiling.",
+        f"- Par is {spec.par_plates_per_hour:g} plates per hour: {PAR_SOURCE} Par is one number, `ScoreSpec.par_plates_per_hour` in [`wetlab_bench/score.py`](../../wetlab_bench/score.py).",
+        "- Two columns of seconds. **Bench seconds per accepted plate** = bench seconds / plates accepted: all the time spent, rejected plates included, for each plate that counted (3600 over it is plates per hour). **Mean seconds of an accepted episode** is how long making one accepted plate took, rejected plates left out. They differ only where some plates were rejected.",
         "- A model's row pools all of its policies in that table through the same function: every plate they had accepted over every bench second they spent. The mean and the spread of its policies' own time scores stand next to it.",
         "- Rows are sorted by time score, highest first. Plates accepted keeps its own column.",
         "",
@@ -237,7 +249,7 @@ def head(runs: list[dict], root: Path | None = None, spec: ScoreSpec | None = No
         lines += [("**" + NOT_ASKED + "**") if len(untimed) == len(scored) else f"**{len(untimed)} of the {len(scored)} policies here were written before time was scored** (every table but those headed \"timed brief\"): their briefs asked for an accepted plate and said nothing about speed, and their time scores are a re-reading of runs already made, computed from the simulated seconds stored with each episode.", ""]
     ref = reference(root, spec)
     if ref is not None:
-        lines += [f"For comparison, the scripted reference on the bench as scored (seeds {', '.join(map(str, ref['seeds']))}, episodes stored in [`shifted.json`](shifted.json)): {ref['accepted']} of {ref['episodes']} plates accepted, {seconds(ref)} s per accepted plate, {ref['plates_per_hour']:.1f} plates per hour, time score {percent(ref)}. It was not written for speed either.", ""]
+        lines += [f"For comparison, the scripted reference on the bench as scored (seeds {', '.join(map(str, ref['seeds']))}, episodes stored in [`shifted.json`](shifted.json)): {ref['accepted']} of {ref['episodes']} plates accepted, {seconds(ref)} bench seconds per accepted plate, {ref['plates_per_hour']:.1f} plates per hour, time score {percent(ref)}. It was not written for speed either.", ""]
     return "\n".join(lines) + "\n"
 
 

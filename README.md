@@ -58,9 +58,9 @@ On a headless Linux machine set `MUJOCO_GL=egl` for anything that makes pictures
 | `python -m wetlab_bench run --variant NAME [--video FILE]` | the scripted reference (`pass`) or one of its deliberate failures |
 | `python -m wetlab_bench check --seeds 0 1 2` | every variant on those seeds; says whether each broke the rule it was meant to |
 | `python -m wetlab_bench demo --out media` | film every variant; writes clips, stills, the reel and the results table |
-| `python -m wetlab_bench brief [--first-try]` | the task as handed to whoever (or whatever) writes a policy |
+| `python -m wetlab_bench brief [--first-try] [--brief-version corrected]` | the task as handed to whoever (or whatever) writes a policy; the current version states the [time score](#scoring-accepted-plates-per-hour) |
 | `python -m wetlab_bench lint --policy FILE` | check that a policy loads and returns a well-formed action; runs no physics |
-| `python -m wetlab_bench eval --policy FILE [--seeds ...] [--held-out] [--trace FILE] [--stills DIR] [--video FILE]` | run a policy file and judge the plate |
+| `python -m wetlab_bench eval --policy FILE [--seeds ...] [--held-out] [--trace FILE] [--stills DIR] [--video FILE] [--json FILE]` | run a policy file, judge the plate and print the time score; `--json` writes the result file |
 | `python -m wetlab_bench harness --model smolvla_libero --mode subgoal\|alone --seeds ...` | put a vision-language-action model in the loop, with code that checks its sub-goal and takes over ([below](#a-vision-language-action-model-in-the-loop)) |
 | `python -m wetlab_bench demos --out DIR --seeds ... [--hz 10] [--check]` | write demonstrations for training a camera-driven policy: pictures, joint angles and joint targets of the scripted reference making accepted plates |
 | `python -m wetlab_bench contest first_try\|practice FOLDER` | set up a folder for a model that is to write a policy: brief, example, a wrapper limited to what the track allows, and the prompt used for every run here |
@@ -92,6 +92,82 @@ one there and the benchmark, the brief and the videos change with it.
 
 "Open" means the lid is more than 2.5 mm sideways or 2 mm up from its seat on the base. Distances
 to the flame are horizontal. Contamination is a rule verdict, not simulated biology: nothing grows.
+
+## Scoring: accepted plates per hour
+
+The headline number of a program is its **time score**: the accepted plates it makes per hour of
+bench time, as a fraction of what a commercial plate pourer is rated at.
+
+```
+plates_per_hour = 3600 * accepted_plates / total_bench_seconds
+time_score      = min(1, plates_per_hour / 900)
+```
+
+- **The rules stay the gate.** A plate counts only when all 14 rules hold, and no rule changed. A
+  rejected plate earns nothing however fast it was made, and its time still counts:
+  `total_bench_seconds` adds up the simulated seconds of every held-out episode, accepted or not.
+  No plate accepted gives 0.
+- **Why time.** Acceptance saturates. 18 of the 45 programs here have all ten plates accepted, so
+  the fraction accepted cannot tell them apart; their time scores run from 7.8% to 25.8%. Plates
+  accepted keeps its own column in every table.
+- **Par is 900 plates per hour**, one number: `ScoreSpec.par_plates_per_hour` in
+  [`wetlab_bench/score.py`](wetlab_bench/score.py). It is the rating of the Systec Mediafill, up to
+  900 Petri dishes per hour (read on the vendor page, which ties the figure to no dish size or fill
+  volume). Vendor-rated throughput of commercial plate pourers ranges from about 450 to 900 plates
+  per hour: Systec Mediafill up to 900 (read on the vendor page); Teknolabo MiniPetri up to 450
+  (read on the spec page); bioMerieux APS ONE reported at 650 standard and 800 with its turbo kit
+  in the current brochure, 850 at 18 mL in a 2015 brochure (reported second-hand, not opened by
+  us). These are marketing ratings of dedicated machines, not measurements.
+- **The clock includes the fixed 8 s a poured plate must stand before it is judged**
+  (`STANDING_SECONDS`, the number the harness runs every episode with). An episode's seconds run
+  from its start to the judging of the plate. So no program can make more than 450 plates per hour
+  on this track: the ceiling is a time score of 50%, not 100%. A result file records
+  `standing_seconds`, so the clock can be read another way later without running anything again.
+  (An episode the simulator stops as unstable is judged at once, without the stand; none of the 450
+  stored episodes ended that way: 430 ended when the program finished, 20 at the time limit.)
+- **One function.** `wetlab_bench.score.time_score(episodes)` computes all of it. `eval --json`
+  writes `plates_per_hour`, `time_score`, `bench_seconds`, `par_plates_per_hour` and
+  `standing_seconds` at the top of a result file. `scripts/summarize_models.py` runs the same
+  function on the episodes of the stored result files, which were written before time was scored
+  and were not rewritten, and writes the tables and
+  [`results/models/time_scores.json`](results/models/time_scores.json) (one row per run, for charts).
+
+Time score of each model, all of its programs in a column pooled (accepted plates per hour, plates
+accepted); per-run rows are in [`results/models/RESULTS.md`](results/models/RESULTS.md):
+
+| Model | First try, first brief | First try, corrected brief | With practice, earliest brief | With practice, corrected brief |
+|---|---|---|---|---|
+| Fable 5.2 | **5.7%** (51.4 per hour, 20 of 30) | **9.1%** (82.0 per hour, 30 of 30) | **16.7%** (150.4 per hour, 10 of 10) | **16.4%** (148.0 per hour, 20 of 20) |
+| Opus 5.5 | **5.1%** (46.1 per hour, 10 of 30) | **5.1%** (46.3 per hour, 23 of 60) | **18.9%** (169.7 per hour, 10 of 10) | **17.0%** (153.1 per hour, 19 of 20) |
+| Sonnet 5.5 | **0.0%** (0.0 per hour, 0 of 30) | **2.2%** (19.7 per hour, 10 of 60) | **18.2%** (163.7 per hour, 10 of 10) | **20.4%** (183.5 per hour, 20 of 20) |
+| Haiku 5.5 | **0.0%** (0.0 per hour, 0 of 30) | **0.0%** (0.0 per hour, 0 of 60) | **0.0%** (0.0 per hour, 0 of 10) | **6.0%** (53.9 per hour, 10 of 20) |
+
+The fastest single program is `haiku_3` after practice: 232.2 plates per hour, 25.8%. The scripted
+reference, from its three stored held-out episodes, makes 146.0 per hour: 16.2%.
+
+**Every program in these tables was written before time was scored.** The briefs they were written
+from asked for an accepted plate and said nothing about speed, so these numbers are a re-reading of
+runs already made: how fast the programs happen to be, not how fast a model makes a plate when
+asked to be quick. The brief now states the time score (`python -m wetlab_bench brief`; the one
+before it is `--brief-version corrected`), and runs made from it get their own tables.
+
+What the score does not capture:
+
+- **A lab's throughput.** It is simulated bench time for one plate, from start to judged: no dish
+  supply, stacking, flask refills, cooling or drying. Par is a pump-and-carousel machine's
+  marketing rating; the percentage is a yardstick, not a claim that two arms compete with one.
+- **Near misses.** A plate one rule short earns what no plate earns. Rules kept per plate stays in
+  the tables.
+- **Margin and carrying over.** A program can buy seconds by running closer to a limit (the dish
+  may be open 5 s). The score sees the seconds, not how close it came, and not whether the program
+  still works on a changed bench ([`results/models/SHIFTED.md`](results/models/SHIFTED.md)).
+- **Ten independent trials.** The held-out seeds differ by millimetres: in 34 of the 45 runs all
+  ten episodes last within 0.1 s of each other. A program's score is close to one measurement.
+- **The cost of a failure, evenly.** A rejected plate costs its own duration, so a program that
+  fails in 15 s is charged less than one that runs into the 60 s limit, and a model's pooled row
+  weighs its slow failures most.
+- **Anything but simulated seconds.** Not the wall clock, not compute, not the time or the practice
+  episodes a model took to write the program.
 
 ## The robots
 
@@ -155,7 +231,8 @@ state directly. It is the upper bound the benchmark is calibrated against, not a
 Four Claude models were each asked to write the controller, in two ways. Every policy was then
 run on ten seeds its author never ran. Full tables are in
 [`results/models/RESULTS.md`](results/models/RESULTS.md); the policies, how the runs were made and
-what they do not show are in [`submissions/`](submissions/README.md).
+what they do not show are in [`submissions/`](submissions/README.md). Those tables now lead with the
+[time score](#scoring-accepted-plates-per-hour); what follows here counts accepted plates, as before.
 
 | Model | First try, first brief | First try, corrected brief | With practice: up to 25 episodes |
 |---|---|---|---|

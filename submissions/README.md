@@ -67,6 +67,12 @@ The final file is scored on ten seeds the contestant never ran (1000 to 1009).
   the practice runs `_2` and `_3`.
   The groups are reported separately. Neither brief says how to do the task. The contestant prompt was the
   same, except that the second one also forbade printing the wrapper script.
+- **None of these policies was asked to be quick.** Time was not scored when they were written:
+  both briefs said the score was the fraction of plates accepted. The tables now lead with a time
+  score, accepted plates per hour against a commercial plate pourer's rating, computed from the
+  simulated seconds stored with each episode ([how](../README.md#scoring-accepted-plates-per-hour)).
+  For every run here that is a re-reading of a run already made. The brief that states the time
+  score is a third version (`wave` 3 in `runs.json`); no run has been made from it yet.
 - **Lint shows the start of an episode.** `lint` calls a policy's `reset` and its first `act`, so a
   contestant can print the start-of-episode `info` and the first observation for seed 0. Several
   did. That is the information a policy gets at run time anyway; no physics runs.

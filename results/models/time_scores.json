@@ -2,9 +2,16 @@
  "generated_by": "python scripts/summarize_models.py --write",
  "plates_per_hour": "3600 * accepted / bench_seconds; bench_seconds adds up sim_seconds over all of a run's held-out episodes, rejected plates included",
  "time_score": "min(1, plates_per_hour / par_plates_per_hour); 0 when no plate was accepted",
- "seconds_per_accepted_plate": "bench_seconds / accepted; null when no plate was accepted",
+ "seconds_per_accepted_plate": "bench_seconds / accepted, so the time spent on rejected plates is in it; null when no plate was accepted",
+ "mean_seconds_of_accepted_episode": "mean sim_seconds of the accepted episodes alone; null when no plate was accepted",
  "par_plates_per_hour": 900.0,
- "par_source": "the rated throughput of a commercial plate-pouring machine for 90 mm dishes (vendor-rated figures: Systec Mediafill 900 per hour; bioMerieux APS ONE with its turbo kit 850 per hour at 18 mL; Teknolabo MiniPetri 450 to 550 per hour)",
+ "par_source": "the rating of the Systec Mediafill, up to 900 Petri dishes per hour (read on the vendor page, which ties the figure to no dish size or fill volume). Vendor-rated throughput of commercial plate pourers ranges from about 450 to 900 plates per hour: Systec Mediafill up to 900 (read on the vendor page); Teknolabo MiniPetri up to 450 (read on the spec page); bioMerieux APS ONE reported at 650 standard and 800 with its turbo kit in the current brochure, 850 at 18 mL in a 2015 brochure (reported second-hand, not opened by us). These are marketing ratings of dedicated machines, not measurements.",
+ "standing_seconds": 8.0,
+ "standing": "every episode's sim_seconds include the fixed time a poured plate must stand before it is judged, so no run can exceed the ceiling",
+ "ceiling": {
+  "plates_per_hour": 450.0,
+  "time_score": 0.5
+ },
  "note": "Every policy in these tables was written before time was scored: the briefs they were written from asked for an accepted plate and said nothing about speed. Their time scores are a re-reading of runs already made, computed from the simulated seconds stored with each episode; nothing was run again and no result file was changed. They say how fast these policies happen to be, not how fast these models make a plate when asked to be quick.",
  "models_pool": "a model's row pools all of its policies in that group: every plate accepted over every bench second, through the same function; mean, lowest and highest are over its policies' own time scores",
  "scripted_reference": {
@@ -17,6 +24,7 @@
   "episodes": 3,
   "bench_seconds": 73.96,
   "seconds_per_accepted_plate": 24.65,
+  "mean_seconds_of_accepted_episode": 24.65,
   "plates_per_hour": 146.02,
   "time_score": 0.1622
  },
@@ -31,6 +39,7 @@
    "episodes": 10,
    "bench_seconds": 425.78,
    "seconds_per_accepted_plate": 42.58,
+   "mean_seconds_of_accepted_episode": 42.58,
    "plates_per_hour": 84.55,
    "time_score": 0.0939
   },
@@ -44,6 +53,7 @@
    "episodes": 10,
    "bench_seconds": 459.94,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -57,6 +67,7 @@
    "episodes": 10,
    "bench_seconds": 515.86,
    "seconds_per_accepted_plate": 51.59,
+   "mean_seconds_of_accepted_episode": 51.59,
    "plates_per_hour": 69.79,
    "time_score": 0.0775
   },
@@ -70,6 +81,7 @@
    "episodes": 10,
    "bench_seconds": 257.24,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -83,6 +95,7 @@
    "episodes": 10,
    "bench_seconds": 266.06,
    "seconds_per_accepted_plate": 26.61,
+   "mean_seconds_of_accepted_episode": 26.61,
    "plates_per_hour": 135.31,
    "time_score": 0.1503
   },
@@ -96,6 +109,7 @@
    "episodes": 10,
    "bench_seconds": 258.04,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -109,6 +123,7 @@
    "episodes": 10,
    "bench_seconds": 183.66,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -122,6 +137,7 @@
    "episodes": 10,
    "bench_seconds": 386.98,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -135,6 +151,7 @@
    "episodes": 10,
    "bench_seconds": 231.4,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -148,6 +165,7 @@
    "episodes": 10,
    "bench_seconds": 227.74,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -161,6 +179,7 @@
    "episodes": 10,
    "bench_seconds": 156.8,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -174,6 +193,7 @@
    "episodes": 10,
    "bench_seconds": 193.34,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -187,6 +207,7 @@
    "episodes": 10,
    "bench_seconds": 470.02,
    "seconds_per_accepted_plate": 47.0,
+   "mean_seconds_of_accepted_episode": 47.0,
    "plates_per_hour": 76.59,
    "time_score": 0.0851
   },
@@ -200,6 +221,7 @@
    "episodes": 10,
    "bench_seconds": 424.5,
    "seconds_per_accepted_plate": 42.45,
+   "mean_seconds_of_accepted_episode": 42.45,
    "plates_per_hour": 84.81,
    "time_score": 0.0942
   },
@@ -213,6 +235,7 @@
    "episodes": 10,
    "bench_seconds": 422.02,
    "seconds_per_accepted_plate": 42.2,
+   "mean_seconds_of_accepted_episode": 42.2,
    "plates_per_hour": 85.3,
    "time_score": 0.0948
   },
@@ -226,6 +249,7 @@
    "episodes": 10,
    "bench_seconds": 391.34,
    "seconds_per_accepted_plate": 39.13,
+   "mean_seconds_of_accepted_episode": 39.13,
    "plates_per_hour": 91.99,
    "time_score": 0.1022
   },
@@ -239,6 +263,7 @@
    "episodes": 10,
    "bench_seconds": 194.18,
    "seconds_per_accepted_plate": 64.73,
+   "mean_seconds_of_accepted_episode": 19.42,
    "plates_per_hour": 55.62,
    "time_score": 0.0618
   },
@@ -252,6 +277,7 @@
    "episodes": 10,
    "bench_seconds": 291.44,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -265,6 +291,7 @@
    "episodes": 10,
    "bench_seconds": 276.6,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -278,6 +305,7 @@
    "episodes": 10,
    "bench_seconds": 330.8,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -291,6 +319,7 @@
    "episodes": 10,
    "bench_seconds": 303.36,
    "seconds_per_accepted_plate": 30.34,
+   "mean_seconds_of_accepted_episode": 30.34,
    "plates_per_hour": 118.67,
    "time_score": 0.1319
   },
@@ -304,6 +333,7 @@
    "episodes": 10,
    "bench_seconds": 302.76,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -317,6 +347,7 @@
    "episodes": 10,
    "bench_seconds": 234.24,
    "seconds_per_accepted_plate": 23.42,
+   "mean_seconds_of_accepted_episode": 23.42,
    "plates_per_hour": 153.69,
    "time_score": 0.1708
   },
@@ -330,6 +361,7 @@
    "episodes": 10,
    "bench_seconds": 142.64,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -343,6 +375,7 @@
    "episodes": 10,
    "bench_seconds": 217.52,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -356,6 +389,7 @@
    "episodes": 10,
    "bench_seconds": 680.0,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -369,6 +403,7 @@
    "episodes": 10,
    "bench_seconds": 252.14,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -382,6 +417,7 @@
    "episodes": 10,
    "bench_seconds": 205.4,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -395,6 +431,7 @@
    "episodes": 10,
    "bench_seconds": 205.2,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -408,6 +445,7 @@
    "episodes": 10,
    "bench_seconds": 185.44,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -421,6 +459,7 @@
    "episodes": 10,
    "bench_seconds": 279.3,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -434,6 +473,7 @@
    "episodes": 10,
    "bench_seconds": 151.98,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -447,6 +487,7 @@
    "episodes": 10,
    "bench_seconds": 306.12,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -460,6 +501,7 @@
    "episodes": 10,
    "bench_seconds": 239.3,
    "seconds_per_accepted_plate": 23.93,
+   "mean_seconds_of_accepted_episode": 23.93,
    "plates_per_hour": 150.44,
    "time_score": 0.1672
   },
@@ -473,6 +515,7 @@
    "episodes": 10,
    "bench_seconds": 212.1,
    "seconds_per_accepted_plate": 21.21,
+   "mean_seconds_of_accepted_episode": 21.21,
    "plates_per_hour": 169.73,
    "time_score": 0.1886
   },
@@ -486,6 +529,7 @@
    "episodes": 10,
    "bench_seconds": 219.9,
    "seconds_per_accepted_plate": 21.99,
+   "mean_seconds_of_accepted_episode": 21.99,
    "plates_per_hour": 163.71,
    "time_score": 0.1819
   },
@@ -499,6 +543,7 @@
    "episodes": 10,
    "bench_seconds": 680.0,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -512,6 +557,7 @@
    "episodes": 10,
    "bench_seconds": 232.76,
    "seconds_per_accepted_plate": 23.28,
+   "mean_seconds_of_accepted_episode": 23.28,
    "plates_per_hour": 154.67,
    "time_score": 0.1719
   },
@@ -525,6 +571,7 @@
    "episodes": 10,
    "bench_seconds": 253.8,
    "seconds_per_accepted_plate": 25.38,
+   "mean_seconds_of_accepted_episode": 25.38,
    "plates_per_hour": 141.84,
    "time_score": 0.1576
   },
@@ -538,6 +585,7 @@
    "episodes": 10,
    "bench_seconds": 230.78,
    "seconds_per_accepted_plate": 25.64,
+   "mean_seconds_of_accepted_episode": 23.08,
    "plates_per_hour": 140.39,
    "time_score": 0.156
   },
@@ -551,6 +599,7 @@
    "episodes": 10,
    "bench_seconds": 216.1,
    "seconds_per_accepted_plate": 21.61,
+   "mean_seconds_of_accepted_episode": 21.61,
    "plates_per_hour": 166.59,
    "time_score": 0.1851
   },
@@ -564,6 +613,7 @@
    "episodes": 10,
    "bench_seconds": 187.58,
    "seconds_per_accepted_plate": 18.76,
+   "mean_seconds_of_accepted_episode": 18.76,
    "plates_per_hour": 191.92,
    "time_score": 0.2132
   },
@@ -577,6 +627,7 @@
    "episodes": 10,
    "bench_seconds": 204.8,
    "seconds_per_accepted_plate": 20.48,
+   "mean_seconds_of_accepted_episode": 20.48,
    "plates_per_hour": 175.78,
    "time_score": 0.1953
   },
@@ -590,6 +641,7 @@
    "episodes": 10,
    "bench_seconds": 512.82,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0
   },
@@ -603,6 +655,7 @@
    "episodes": 10,
    "bench_seconds": 155.04,
    "seconds_per_accepted_plate": 15.5,
+   "mean_seconds_of_accepted_episode": 15.5,
    "plates_per_hour": 232.2,
    "time_score": 0.258
   }
@@ -619,6 +672,7 @@
    "episodes": 30,
    "bench_seconds": 1401.58,
    "seconds_per_accepted_plate": 70.08,
+   "mean_seconds_of_accepted_episode": 47.08,
    "plates_per_hour": 51.37,
    "time_score": 0.0571,
    "mean_time_score_of_policies": 0.0571,
@@ -637,6 +691,7 @@
    "episodes": 30,
    "bench_seconds": 781.34,
    "seconds_per_accepted_plate": 78.13,
+   "mean_seconds_of_accepted_episode": 26.61,
    "plates_per_hour": 46.07,
    "time_score": 0.0512,
    "mean_time_score_of_policies": 0.0501,
@@ -655,6 +710,7 @@
    "episodes": 30,
    "bench_seconds": 802.04,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0,
    "mean_time_score_of_policies": 0.0,
@@ -673,6 +729,7 @@
    "episodes": 30,
    "bench_seconds": 577.88,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0,
    "mean_time_score_of_policies": 0.0,
@@ -691,6 +748,7 @@
    "episodes": 30,
    "bench_seconds": 1316.54,
    "seconds_per_accepted_plate": 43.88,
+   "mean_seconds_of_accepted_episode": 43.88,
    "plates_per_hour": 82.03,
    "time_score": 0.0911,
    "mean_time_score_of_policies": 0.0914,
@@ -709,6 +767,7 @@
    "episodes": 60,
    "bench_seconds": 1787.72,
    "seconds_per_accepted_plate": 77.73,
+   "mean_seconds_of_accepted_episode": 32.74,
    "plates_per_hour": 46.32,
    "time_score": 0.0515,
    "mean_time_score_of_policies": 0.0493,
@@ -727,6 +786,7 @@
    "episodes": 60,
    "bench_seconds": 1829.3,
    "seconds_per_accepted_plate": 182.93,
+   "mean_seconds_of_accepted_episode": 23.42,
    "plates_per_hour": 19.68,
    "time_score": 0.0219,
    "mean_time_score_of_policies": 0.0285,
@@ -745,6 +805,7 @@
    "episodes": 60,
    "bench_seconds": 1333.44,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0,
    "mean_time_score_of_policies": 0.0,
@@ -763,6 +824,7 @@
    "episodes": 10,
    "bench_seconds": 212.1,
    "seconds_per_accepted_plate": 21.21,
+   "mean_seconds_of_accepted_episode": 21.21,
    "plates_per_hour": 169.73,
    "time_score": 0.1886,
    "mean_time_score_of_policies": 0.1886,
@@ -781,6 +843,7 @@
    "episodes": 10,
    "bench_seconds": 219.9,
    "seconds_per_accepted_plate": 21.99,
+   "mean_seconds_of_accepted_episode": 21.99,
    "plates_per_hour": 163.71,
    "time_score": 0.1819,
    "mean_time_score_of_policies": 0.1819,
@@ -799,6 +862,7 @@
    "episodes": 10,
    "bench_seconds": 239.3,
    "seconds_per_accepted_plate": 23.93,
+   "mean_seconds_of_accepted_episode": 23.93,
    "plates_per_hour": 150.44,
    "time_score": 0.1672,
    "mean_time_score_of_policies": 0.1672,
@@ -817,6 +881,7 @@
    "episodes": 10,
    "bench_seconds": 680.0,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0,
    "mean_time_score_of_policies": 0.0,
@@ -835,6 +900,7 @@
    "episodes": 20,
    "bench_seconds": 392.38,
    "seconds_per_accepted_plate": 19.62,
+   "mean_seconds_of_accepted_episode": 19.62,
    "plates_per_hour": 183.5,
    "time_score": 0.2039,
    "mean_time_score_of_policies": 0.2042,
@@ -853,6 +919,7 @@
    "episodes": 20,
    "bench_seconds": 446.88,
    "seconds_per_accepted_plate": 23.52,
+   "mean_seconds_of_accepted_episode": 22.31,
    "plates_per_hour": 153.06,
    "time_score": 0.1701,
    "mean_time_score_of_policies": 0.1705,
@@ -871,6 +938,7 @@
    "episodes": 20,
    "bench_seconds": 486.56,
    "seconds_per_accepted_plate": 24.33,
+   "mean_seconds_of_accepted_episode": 24.33,
    "plates_per_hour": 147.98,
    "time_score": 0.1644,
    "mean_time_score_of_policies": 0.1648,
@@ -889,6 +957,7 @@
    "episodes": 20,
    "bench_seconds": 667.86,
    "seconds_per_accepted_plate": 66.79,
+   "mean_seconds_of_accepted_episode": 15.5,
    "plates_per_hour": 53.9,
    "time_score": 0.0599,
    "mean_time_score_of_policies": 0.129,
@@ -911,6 +980,7 @@
    "episodes": 60,
    "bench_seconds": 2718.12,
    "seconds_per_accepted_plate": 54.36,
+   "mean_seconds_of_accepted_episode": 45.16,
    "plates_per_hour": 66.22,
    "time_score": 0.0736,
    "mean_time_score_of_policies": 0.0742,
@@ -931,6 +1001,7 @@
    "episodes": 90,
    "bench_seconds": 2569.06,
    "seconds_per_accepted_plate": 77.85,
+   "mean_seconds_of_accepted_episode": 30.88,
    "plates_per_hour": 46.24,
    "time_score": 0.0514,
    "mean_time_score_of_policies": 0.0496,
@@ -951,6 +1022,7 @@
    "episodes": 90,
    "bench_seconds": 2631.34,
    "seconds_per_accepted_plate": 263.13,
+   "mean_seconds_of_accepted_episode": 23.42,
    "plates_per_hour": 13.68,
    "time_score": 0.0152,
    "mean_time_score_of_policies": 0.019,
@@ -971,6 +1043,7 @@
    "episodes": 90,
    "bench_seconds": 1911.32,
    "seconds_per_accepted_plate": null,
+   "mean_seconds_of_accepted_episode": null,
    "plates_per_hour": 0.0,
    "time_score": 0.0,
    "mean_time_score_of_policies": 0.0,
@@ -991,6 +1064,7 @@
    "episodes": 30,
    "bench_seconds": 612.28,
    "seconds_per_accepted_plate": 20.41,
+   "mean_seconds_of_accepted_episode": 20.41,
    "plates_per_hour": 176.39,
    "time_score": 0.196,
    "mean_time_score_of_policies": 0.1968,
@@ -1011,6 +1085,7 @@
    "episodes": 30,
    "bench_seconds": 658.98,
    "seconds_per_accepted_plate": 22.72,
+   "mean_seconds_of_accepted_episode": 21.93,
    "plates_per_hour": 158.43,
    "time_score": 0.176,
    "mean_time_score_of_policies": 0.1766,
@@ -1031,6 +1106,7 @@
    "episodes": 30,
    "bench_seconds": 725.86,
    "seconds_per_accepted_plate": 24.2,
+   "mean_seconds_of_accepted_episode": 24.2,
    "plates_per_hour": 148.79,
    "time_score": 0.1653,
    "mean_time_score_of_policies": 0.1656,
@@ -1051,6 +1127,7 @@
    "episodes": 30,
    "bench_seconds": 1347.86,
    "seconds_per_accepted_plate": 134.79,
+   "mean_seconds_of_accepted_episode": 15.5,
    "plates_per_hour": 26.71,
    "time_score": 0.0297,
    "mean_time_score_of_policies": 0.086,

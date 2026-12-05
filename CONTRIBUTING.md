@@ -48,10 +48,22 @@ run so far.
 3. Check the transcript: no tool call outside the folder, no web. Say what you found, whatever it is.
 4. Put the file it wrote in `submissions/<track>/<name>/policy.py`, unedited.
 5. Score it once: `python -m wetlab_bench eval --policy submissions/<track>/<name>/policy.py --held-out --json results/models/<track>/<name>.json`.
-6. Add an entry to `results/models/runs.json` (model, track, practice episodes used or its own
-   estimate, what the check of its tool calls found) and run `python scripts/summarize_models.py --write`.
+6. Add an entry to `results/models/runs.json` (model, track, `wave`: the version of the brief the
+   folder was made with, 3 for the current one, which states the time score; practice episodes used
+   or its own estimate; what the check of its tool calls found) and run
+   `python scripts/summarize_models.py --write`. It scores every run by accepted plates per hour
+   (`wetlab_bench/score.py`) from the episodes in the result files and rewrites `RESULTS.md` and
+   `time_scores.json`; it never rewrites a result file.
 7. If every plate was accepted, `python scripts/shift_models.py --write` adds it to the table of
    benches it was not written for.
 
 A change to the bench (layout, labware, rules, liquid model) means every submission is scored
 again; say so in `submissions/README.md`.
+
+## Changing the score or the brief
+
+Par and the standing time live in `wetlab_bench/score.py`; change one there, run
+`python scripts/summarize_models.py --write` and commit the tables with it. A change to what a
+contestant is told is a new version in `wetlab_bench/brief.py` (`VERSIONS`), with a new `wave`
+number and its own tables in `scripts/summarize_models.py` (`SECTIONS`): never edit an older
+version's text, since results stay labelled by the brief they were run under.
