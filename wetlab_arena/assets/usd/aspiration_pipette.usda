@@ -19,9 +19,9 @@ def Xform "Pipette" (prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAP
                 uniform token info:implementationSource = "sourceAsset"
                 uniform asset info:mdl:sourceAsset = @OmniGlass.mdl@
                 uniform token info:mdl:sourceAsset:subIdentifier = "OmniGlass"
-                color3f inputs:glass_color = (0.91, 0.97, 0.98)
+                color3f inputs:glass_color = (1, 1, 1)
                 float inputs:glass_ior = 1.52
-                float inputs:frosting_roughness = 0.055
+                float inputs:frosting_roughness = 0.035
                 bool inputs:thin_walled = 0
                 token outputs:out
             }
@@ -30,11 +30,11 @@ def Xform "Pipette" (prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAP
             {
                 uniform token info:id = "UsdPreviewSurface"
                 float inputs:metallic = 0
-                float inputs:opacity = 0.24
+                float inputs:opacity = 0.12
                 float inputs:ior = 1.52
                 int inputs:useSpecularWorkflow = 0
-                color3f inputs:diffuseColor = (0.91, 0.97, 0.98)
-                float inputs:roughness = 0.055
+                color3f inputs:diffuseColor = (1, 1, 1)
+                float inputs:roughness = 0.035
                 token outputs:surface
             }
         }

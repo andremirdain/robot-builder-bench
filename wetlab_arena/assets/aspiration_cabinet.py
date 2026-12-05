@@ -24,7 +24,7 @@ PAGE = "https://www.innerscene.com/tools/library/3d-parts/" + ASSET_ID
 URL = "https://www.innerscene.com/api/library/" + ASSET_ID + "/download"
 LICENSE = "https://creativecommons.org/publicdomain/zero/1.0/"
 BUNDLED_GLB = Path(__file__).with_name("usd") / "class-ii-biosafety-cabinet-1-8-m-on-stand.glb"
-CONVERSION_VERSION = 2
+CONVERSION_VERSION = 3
 
 
 def _acquire(cache):
@@ -212,9 +212,11 @@ def _convert(source, path):
     for i,m in enumerate([*materials,{}]):
         p=m.get("pbrMetallicRoughness",{})
         color=p.get("baseColorFactor",(.72,.73,.75,1))
-        glass=_is_glass(m)
+        # The published sash explicitly uses glTF alpha blending. Treating
+        # its two faces as a solid refractive volume obscures the workcell.
+        glass=_is_glass(m) and m.get("alphaMode") != "BLEND"
         surface=Surface(f"Finish{i}",tuple(color[:3]),p.get("roughnessFactor",.45),
-                        p.get("metallicFactor",0),min(color[3],.18) if glass else color[3],
+                        p.get("metallicFactor",0),color[3],
                         glass=glass,thin_walled=glass)
         looks.append(material_usd(surface,"/Cabinet/Looks"))
     with tempfile.NamedTemporaryFile(dir=path.parent,mode="w",suffix=".usda",delete=False) as f:

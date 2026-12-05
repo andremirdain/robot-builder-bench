@@ -25,7 +25,7 @@ FINGER_DEPTH = .1034  # panda_hand origin to finger-pad midpoint
 HOME_Q = np.array([0., -.53, 0., -2.25, 0., 1.74, .7854])
 
 
-def check_kit_runtime():
+def check_kit_runtime(*, cameras=True):
     """Fail before loading room assets if this Kit lacks the task's required APIs."""
     from importlib import metadata
     from isaaclab_physx.physics import PhysxManager
@@ -34,7 +34,6 @@ def check_kit_runtime():
     from isaacsim.core.version import get_version
     from isaacsim.storage.native import get_assets_root_path
     from omni.physx import get_physx_simulation_interface
-    import omni.replicator.core as rep
 
     version = get_version()[0]
     if not version:
@@ -43,15 +42,17 @@ def check_kit_runtime():
         except metadata.PackageNotFoundError:
             version = 'unknown'
     required = [stage_utils.add_reference_to_stage, get_assets_root_path,
-                get_physx_simulation_interface, rep.create.render_product,
-                rep.AnnotatorRegistry.get_annotator, PhysxManager.get_physics_sim_view,
+                get_physx_simulation_interface, PhysxManager.get_physics_sim_view,
                 RigidBodyView.get_transforms, ArticulationView.get_jacobians,
                 ArticulationView.get_dof_positions, ArticulationView.get_dof_limits,
                 ArticulationView.set_dof_positions, ArticulationView.set_dof_position_targets,
                 ArticulationView.set_dof_stiffnesses, ArticulationView.set_dof_dampings]
+    if cameras:
+        import omni.replicator.core as rep
+        required.extend([rep.create.render_product, rep.AnnotatorRegistry.get_annotator])
     if not all(callable(api) for api in required):
         raise RuntimeError('An Isaac Sim robot, PhysX, or RGB camera API is unavailable')
-    print(f'[startup] Isaac Sim {version} robot, PhysX, and camera APIs are importable', flush=True)
+    print(f'[startup] Isaac Sim {version} required APIs are importable (cameras={cameras})', flush=True)
 
 
 def _rotation(quat_wxyz):
@@ -238,6 +239,33 @@ class IsaacAspirationController:
 
     def _poses(self):
         return {k: _pose(v) for k,v in self.objects.items()}
+
+    def diagnostics(self):
+        """Read back PhysX arm state at the last commanded target, without advancing time."""
+        arms = {}
+        for side, arm in self.arms.items():
+            command = self.commands[side]
+            target, target_rotation = self._target(side, command)
+            actual, rotation = arm.tcp()
+            candidate = self.held[side] or self._candidate(side)
+            object_position, object_rotation = _pose(self.objects[candidate])
+            grasp_site = object_position + object_rotation.apply(self.marker[candidate])
+            q = arm.art.get_dof_positions().numpy()[0]
+            fingers = {name: float(q[index]) for index, name in enumerate(arm.art.shared_metatype.dof_names)
+                       if name.startswith('panda_finger_joint')}
+            arms[side] = {
+                'logical_command': dict(command), 'held': self.held[side], 'candidate': candidate,
+                'target_tcp_world_m': target.tolist(), 'measured_tcp_world_m': actual.tolist(),
+                'target_wxyz': _quat(target_rotation).tolist(), 'measured_wxyz': _quat(rotation).tolist(),
+                'tcp_error_mm': float(np.linalg.norm(target - actual) * 1000),
+                'orientation_error_deg': float(np.degrees((target_rotation * rotation.inv()).magnitude())),
+                'grasp_site_error_mm': float(np.linalg.norm(grasp_site - actual) * 1000),
+                'measured_arm_joints_rad': q[arm.joints].tolist(), 'joint_targets_rad': arm.q_target.tolist(),
+                'measured_finger_joints_m': fingers,
+            }
+            if len(fingers) == 2:
+                arms[side]['finger_aperture_m'] = sum(fingers.values())
+        return arms
 
     def _logical_tcp(self, side):
         obj = self.held[side]

@@ -72,26 +72,30 @@ if modal.is_local():
     )
 
 
-def expected_artifacts(variant):
-    if variant == "smoke":
+def expected_artifacts(phase):
+    if phase == "smoke":
         return ["smoke-workcell.png", "smoke-dish.png"]
-    episodes = EPISODES if variant == "all" else (variant,)
-    names = [f"{episode}.{extension}" for episode in episodes for extension in ("mp4", "json")]
-    if variant == "all":
-        names.append("reel.mp4")
-    return names
+    if phase == "pass-physics":
+        return ["pass-physics.json"]
+    if phase == "reel":
+        return ["reel.mp4"]
+    return [f"{phase}.mp4", f"{phase}.json"]
 
 
-def run_recorder(project, out, variant, seed, seconds):
+def run_recorder(project, out, phase, seed, seconds):
+    args = {
+        "pass-physics": ("--variant", "pass", "--physics-check"),
+        "reel": ("--assemble-existing",),
+    }.get(phase, ("--variant", phase))
     command = [
         "timeout", "--kill-after=15", str(seconds), ISAAC_LAB, "-p",
         str(project / "scripts/isaac/record_aspiration.py"),
-        "--variant", variant, "--seed", str(seed), "--out", str(out),
+        *args, "--seed", str(seed), "--out", str(out),
         "--asset-cache", str(STORE / "cabinet-cache"),
     ]
     # Stream Kit diagnostics to the dashboard and keep the log with the frames
     # if Kit fails or hits the hard deadline.
-    with (out / f"{variant}.log").open("w") as log:
+    with (out / f"{phase}.log").open("w") as log:
         try:
             with subprocess.Popen(
                 command, cwd=project, env={**os.environ, "VIRTUAL_ENV": "/opt/isaaclab-venv",
@@ -106,7 +110,7 @@ def run_recorder(project, out, variant, seed, seconds):
             log.write(f"Recorder process failed: {exc}\n")
             status = 1
         if status == 0:
-            missing = [name for name in expected_artifacts(variant)
+            missing = [name for name in expected_artifacts(phase)
                        if not (out / name).is_file() or (out / name).stat().st_size == 0]
             if missing:
                 message = "Missing or empty recorder artifacts: " + ", ".join(missing)
@@ -117,7 +121,7 @@ def run_recorder(project, out, variant, seed, seconds):
             try:
                 latest = max(KIT_LOG_DIR.glob("kit_*.log"), key=lambda p: p.stat().st_mtime_ns, default=None)
                 if latest:
-                    shutil.copyfile(latest, out / f"{variant}-{latest.name}")
+                    shutil.copyfile(latest, out / f"{phase}-{latest.name}")
                     log.write(f"Retained full Kit log {latest.name}\n")
             except OSError as exc:
                 log.write(f"Could not retain the Kit log: {exc}\n")
@@ -139,15 +143,34 @@ def render(run_id: str, variant: str, seed: int):
         # The room generator writes its derived USD alongside the packaged USD.
         project = Path(tmp) / "project"
         shutil.copytree(SOURCE, project)
-        status = run_recorder(project, out, "smoke", seed, 23 * 60)
-        volume.commit()
-        smoke_files = sorted(path.name for path in out.iterdir() if path.is_file())
-        yield status, smoke_files
-        if status == 0 and variant != "smoke":
-            remaining = max(1, int(deadline - time.monotonic()))
-            status = run_recorder(project, out, variant, seed, remaining)
+        phases = ["smoke"]
+        if variant == "all":
+            phases.extend(["pass-physics", *EPISODES, "reel"])
+        elif variant != "smoke":
+            phases.append(variant)
+        sent = set()
+        camera_check_failed = False
+        for phase in phases:
+            remaining = int(deadline - time.monotonic())
+            if remaining <= 0:
+                (out / "deadline.log").write_text(f"55 minute limit reached before {phase}.\n")
+                status = 124
+            else:
+                seconds = min(remaining, 23 * 60) if phase == "smoke" else remaining
+                status = run_recorder(project, out, phase, seed, seconds)
             volume.commit()
-            yield status, sorted(path.name for path in out.iterdir() if path.is_file() and path.name not in smoke_files)
+            current = {path.name for path in out.iterdir() if path.is_file()}
+            yield status, sorted(current - sent)
+            if phase == "smoke" and status and variant == "all":
+                # If only exposure failed, the physics-only trajectory can
+                # still diagnose the robot in this same warmed worker.
+                smoke_log = out / "smoke.log"
+                camera_check_failed = smoke_log.is_file() and "[startup] Finished first robot control step" in smoke_log.read_text()
+                if not camera_check_failed:
+                    return
+            elif status or camera_check_failed:
+                return
+            sent = current
 
 
 @app.local_entrypoint()
@@ -159,6 +182,7 @@ def main(variant: str = "smoke", seed: int = 0, out: str = "runs/isaac_aspiratio
     local = Path(out).expanduser().resolve() / run_id
     local.mkdir(parents=True, exist_ok=False)
     print(f"Modal Volume {VOLUME_NAME} /runs/{run_id}\nLocal files {local}", flush=True)
+    failed = 0
     for status, names in render.remote_gen(run_id, variant, seed):
         for name in names:
             target = local / name
@@ -169,4 +193,6 @@ def main(variant: str = "smoke", seed: int = 0, out: str = "runs/isaac_aspiratio
             partial.replace(target)
         print(f"Downloaded {len(names)} files to {local}", flush=True)
         if status:
-            raise RuntimeError(f"Recorder exited with code {status}. Diagnostics and any footage are in {local}")
+            failed = status
+    if failed:
+        raise RuntimeError(f"Recorder exited with code {failed}. Diagnostics and any footage are in {local}")

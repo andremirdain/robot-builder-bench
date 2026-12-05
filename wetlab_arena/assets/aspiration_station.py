@@ -28,7 +28,10 @@ DISH_GRIP = (-.074, 0., .0065)
 LID_GRIP = (.056, 0., .004)
 SPEC = PetriDishSpec()
 
-GLASS = Surface("Glass", (.91, .97, .98), roughness=.055, opacity=.24, glass=True, ior=1.52)
+# The clear vessel and pipette have no bulk colour. Their actual inner and
+# outer interfaces supply the Fresnel highlights and refraction under RTX.
+GLASS = Surface("Glass", (1., 1., 1.), roughness=.035, opacity=.12, glass=True, ior=1.52)
+POLYSTYRENE = Surface("Polystyrene", (1., 1., 1.), roughness=.025, opacity=.10, glass=True, ior=1.59)
 STEEL = Surface("Steel", (.60, .65, .67), roughness=.26, metallic=.94)
 POLYMER = Surface("PEEK", (.70, .43, .17), roughness=.36)
 RUBBER = Surface("Silicone", (.13, .16, .17), roughness=.68)
@@ -188,7 +191,7 @@ def write_local_assets(out=USD_DIR):
                                     SPEC.base_floor_m, SPEC.base_height_m)
             extra += ('    def Xform "AspirationContacts"\n    {\n        uniform token purpose = "guide"\n'
                       + (floor+walls).replace('/{ROOT}/Looks/Contact','/Dish/Looks/Contact') + '\n    }\n')
-        layer = _layer(name, extra, [POLYMER])
+        layer = _layer(name, extra, [POLYMER, POLYSTYRENE])
         layer = layer.replace(f'def Xform "{name}"\n', f'def Xform "{name}" (prepend references = @./{file}.usda@)\n', 1)
         assets["aspiration_"+name.lower()+".usda"] = layer
     # Fixed 50 mL waste receiver. Override the preloaded liquid and leave its

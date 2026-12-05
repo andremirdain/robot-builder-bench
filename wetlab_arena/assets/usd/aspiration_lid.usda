@@ -37,6 +37,35 @@ def Xform "Lid" (prepend references = @./dish_lid.usda@)
                 token outputs:surface
             }
         }
+        def Material "Polystyrene"
+        {
+            token outputs:surface.connect = </Lid/Looks/Polystyrene/Preview.outputs:surface>
+            token outputs:mdl:surface.connect = </Lid/Looks/Polystyrene/Mdl.outputs:out>
+
+            def Shader "Mdl"
+            {
+                uniform token info:implementationSource = "sourceAsset"
+                uniform asset info:mdl:sourceAsset = @OmniGlass.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "OmniGlass"
+                color3f inputs:glass_color = (1, 1, 1)
+                float inputs:glass_ior = 1.59
+                float inputs:frosting_roughness = 0.025
+                bool inputs:thin_walled = 0
+                token outputs:out
+            }
+
+            def Shader "Preview"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                float inputs:metallic = 0
+                float inputs:opacity = 0.1
+                float inputs:ior = 1.59
+                int inputs:useSpecularWorkflow = 0
+                color3f inputs:diffuseColor = (1, 1, 1)
+                float inputs:roughness = 0.025
+                token outputs:surface
+            }
+        }
     }
     def Xform "Grip"
     {

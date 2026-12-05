@@ -21,6 +21,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 VARIANTS = ("pass", "scrape", "spill", "tip_contact")
+EXPECTED_RULES = {"pass": set(), "scrape": {"floor"}, "spill": {"spill", "transfer"},
+                  "tip_contact": {"tool_contact"}}
 PHYSICS_DT = 0.005
 CONTROL_DT = 4 * PHYSICS_DT
 FPS = 25
@@ -78,15 +80,28 @@ def locate_stage_assets(stage):
 
 
 class CameraPair:
-    def __init__(self, stage, station):
+    def __init__(self, stage, station, sim):
+        import carb.eventdispatcher
+        import carb.settings
+        import omni.graph.core as og
         import omni.replicator.core as rep
+        import omni.syntheticdata._syntheticdata as syntheticdata
+        import omni.usd
+        from isaaclab_physx.renderers.isaac_rtx_renderer_utils import ensure_isaac_rtx_render_update
         from pxr import Gf, UsdGeom
-        self.rep = rep
+        self.sim = sim
+        self.pump = ensure_isaac_rtx_render_update
         self.products = []
         self.sensors = []
         self.station = station
-        rep.orchestrator.set_capture_on_play(False)
-        for name, focal, size in (("Workcell", 27., (768, 480)), ("Dish", 48., (512, 480))):
+        # A view through the closed lid, media and dish crosses several interfaces.
+        settings = carb.settings.get_settings()
+        settings.set_int("/rtx/rtpt/maxBounces", 8)
+        settings.set_int("/rtx/rtpt/maxSpecularAndTransmissionBounces", 8)
+        settings.set_bool("/rtx/pathtracing/fractionalCutoutOpacity", True)
+        self.frame_counts = {}
+        self.warmed = False
+        for name, focal, size in (("Workcell", 10., (768, 480)), ("Dish", 48., (512, 480))):
             camera = UsdGeom.Camera.Define(stage, f"/World/AspirationCameras/{name}")
             camera.CreateHorizontalApertureAttr(36.)
             camera.CreateVerticalApertureAttr(36. * size[1]/size[0])
@@ -94,7 +109,8 @@ class CameraPair:
             camera.CreateClippingRangeAttr(Gf.Vec2f(0.005, 24.))
             op = camera.AddTransformOp()
             if name == "Workcell":
-                self.aim(op, station.world((0.12, -1.38, 0.64)), station.world((0., 0., 0.21)))
+                # Mount the wide camera 40 mm below the cabinet ceiling, inside the sash.
+                self.aim(op, station.world((0., -.18, 1.09)), station.world((0., .08, .25)))
             else:
                 self.detail_pose = op
             with startup_step(f"{name} RTX render product and RGB annotator"):
@@ -103,6 +119,23 @@ class CameraPair:
                 sensor.attach([product])
             self.products.append(product)
             self.sensors.append(sensor)
+            self.frame_counts[str(product.path)] = 0
+        # Kit's NEW_FRAME event names the render product that actually finished.
+        # Identical pixels at a stationary pose can still be a fresh exposure.
+        self.syntheticdata = syntheticdata.acquire_syntheticdata_interface()
+        self.graphs = og.Controller()
+        self.pipeline = self.graphs.graph("/Render/PostProcess/SDGPipeline")
+        self.events = carb.eventdispatcher.get_eventdispatcher().observe_event(
+            event_name=omni.usd.get_context().stage_rendering_event_name(
+                omni.usd.StageRenderingEventType.NEW_FRAME, True),
+            on_event=self._on_frame, observer_name="AspirationCameraPair.new_frame")
+
+    def _on_frame(self, event):
+        path, *_ = self.syntheticdata.parse_rendered_simulation_event(
+            event["product_path_handle"], event["results"])
+        path = str(path)
+        if path in self.frame_counts:
+            self.frame_counts[path] += 1
 
     @staticmethod
     def aim(op, position, target):
@@ -115,19 +148,28 @@ class CameraPair:
         from PIL import Image
         centre = self.station.world(obs["dish_pos"])
         self.aim(self.detail_pose, (centre[0] + .025, centre[1] - .118, centre[2] + .135), centre)
-        # Zero timeline advance: rendering two views must not move the robot
-        # or run physics behind the monitor's back.
-        for _ in range(4):
-            self.rep.orchestrator.step(rt_subframes=2, delta_time=0., pause_timeline=False)
+        before = dict(self.frame_counts)
+        minimum = 1 if self.warmed else 4
+        # Isaac Lab's headless RTX pump disables Kit-driven physics while it
+        # flushes scene transforms and renders. Both cameras share one update.
+        for _ in range(24):
+            self.sim.render()
+            self.pump(force=True)
+            if any(self.frame_counts[path] < count + minimum for path, count in before.items()):
+                continue
+            self.graphs.evaluate_sync(graph_id=self.pipeline)
             frames = [np.asarray(sensor.get_data()) for sensor in self.sensors]
-            if all(f.ndim == 3 and f.shape[2] >= 3 and f[..., :3].std(axis=(0, 1)).max() > 1
+            if all(f.ndim == 3 and f.shape[2] >= 3 and f[::8, ::8, :3].std(axis=(0, 1)).max() > 1
                    for f in frames):
+                self.warmed = True
                 return [Image.fromarray(f[..., :3].astype("uint8")) for f in frames]
-        raise RuntimeError("RTX did not return usable RGB data for both cameras")
+        raise RuntimeError(f"RTX camera capture failed at {obs['t']:.3f}s. "
+                           f"Completed frames before {before}, after {self.frame_counts}.")
 
     def close(self):
+        self.events = None
         for sensor, product in zip(self.sensors, self.products):
-            sensor.detach()
+            sensor.detach([product.path])
             product.destroy()
 
 
@@ -215,13 +257,21 @@ def run_one(args, sim):
     plumbing.update(obs, model)
     args.out.mkdir(parents=True, exist_ok=True)
     if args.variant == "smoke":
-        camera = CameraPair(stage, station)
+        camera = CameraPair(stage, station, sim)
         try:
             with startup_step("first robot control step"):
                 obs = controller.step({}, dt=CONTROL_DT)
             plumbing.update(obs, model)
             with startup_step("first RTX frame capture from both cameras"):
                 workcell, dish = camera.read(obs)
+            import numpy as np
+            after = controller.observe()
+            for key in ("dish_pos", "lid_pos", "pipette_pos", "tip_pos"):
+                if not np.allclose(after[key], obs[key], rtol=0., atol=1e-5):
+                    raise RuntimeError(f"Camera capture moved {key} from {obs[key]} to {after[key]}")
+            for side in ("left", "right"):
+                if not np.allclose(after["arm_q"][side], obs["arm_q"][side], rtol=0., atol=1e-5):
+                    raise RuntimeError(f"Camera capture advanced the {side} arm's measured joints")
             workcell.save(args.out / "smoke-workcell.png")
             dish.save(args.out / "smoke-dish.png")
             print("Captured both Isaac RTX cameras after a dual-arm PhysX control step.", flush=True)
@@ -233,10 +283,11 @@ def run_one(args, sim):
     if callable(getattr(policy, "reset", None)):
         policy.reset({"seed": args.seed, "physics_dt_s": PHYSICS_DT, "control_dt_s": CONTROL_DT,
                       "radius_m": SPEC.inner_radius_m, "initial_ml": model.initial_ml})
-    camera = CameraPair(stage, station)
     name = args.variant if args.policy is None else "policy"
+    camera = None if args.physics_check else CameraPair(stage, station, sim)
     held = set()
     phase = "Starting pose"
+    phases = []
     info = {"saw_open_full": False, "saw_lift_level": False, "sequence_error": None}
     before_time = None
 
@@ -267,20 +318,23 @@ def run_one(args, sim):
     try:
         with tempfile.TemporaryDirectory(dir=args.out) as scratch:
             output = Path(scratch)/"episode.mp4"
-            film = Film(output)
+            film = Film(output) if camera is not None else None
             try:
                 for tick in range(round(120/CONTROL_DT)+1):
                     if tick % 2 == 0:
-                        liquid.update()
-                        plumbing.update(obs, model)
-                        images = camera.read(obs)
-                        if (film.before is None and obs["lid_parked"] and obs["dish_supported"]
-                                and model.waste_ml == 0 and model.spilled_ml == 0):
-                            film.before = images[1].copy()
+                        before_eligible = (before_time is None and obs["lid_parked"] and obs["dish_supported"]
+                                           and model.waste_ml == 0 and model.spilled_ml == 0)
+                        if before_eligible:
                             before_time = obs["t"]
-                        first = next(iter(model.failures.values()), None)
-                        flag = f"FAIL  {first['rule']} at {first['t']:.2f} s" if first else None
-                        film.send(film.frame(images, obs, phase, model.read(), verdict=flag))
+                        if film is not None:
+                            liquid.update()
+                            plumbing.update(obs, model)
+                            images = camera.read(obs)
+                            if before_eligible:
+                                film.before = images[1].copy()
+                            first = next(iter(model.failures.values()), None)
+                            flag = f"FAIL  {first['rule']} at {first['t']:.2f} s" if first else None
+                            film.send(film.frame(images, obs, phase, model.read(), verdict=flag))
                     if tick >= round(120/CONTROL_DT):
                         break
                     try:
@@ -294,8 +348,13 @@ def run_one(args, sim):
                     current_phase = str(getattr(policy, "phase", "External controller")).replace("_", " ")
                     if phase != current_phase:
                         phase = current_phase
+                        phases.append({"t": obs["t"], "phase": phase})
                         print(f"[{name}] {obs['t']:.2f}s  {phase}", flush=True)
-                    obs = controller.step(action, dt=CONTROL_DT, on_substep=measure)
+                    try:
+                        obs = controller.step(action, dt=CONTROL_DT, on_substep=measure)
+                    except Exception as exc:
+                        ended = f"physics step error: {type(exc).__name__}: {exc}"
+                        break
                     obs["liquid"] = model.read()
                 # Observe stability after withdrawal. Continue the last commanded
                 # targets, so a dropped or unstable plate cannot pass instantly.
@@ -305,7 +364,6 @@ def run_one(args, sim):
                         obs["liquid"] = model.read()
                 liquid.update()
                 plumbing.update(obs, model)
-                images = camera.read(obs)
                 report = model.report()
                 dry = (liquid.mesh.ComputeVisibility() == UsdGeom.Tokens.invisible
                        and len(liquid.mesh.GetPointsAttr().Get()) == 0
@@ -325,33 +383,74 @@ def run_one(args, sim):
                       f"{ended}; required supported level dish, withdrawn tip, and suction off")
                 check("media_visual", dry == (model.remaining_ml == 0),
                       "Measured remaining media and USD mesh disagree")
-                report.update(variant=name, backend="Isaac Sim / PhysX / RTX Replicator",
+                report.update(variant=name, backend="Isaac Sim / PhysX" if film is None else "Isaac Sim / PhysX / RTX Replicator",
                               passed=not report["broken"], ended=ended, final_dish_level=level,
-                              final_dry_mesh=dry, before_frame_s=before_time)
+                              final_dry_mesh=dry, before_frame_s=before_time if film is not None else None,
+                              open_level_inspection_s=before_time, phases=phases)
                 if args.policy is None:
-                    targets = {"pass":set(), "spill":{"spill","transfer"},
-                               "scrape":{"floor"}, "tip_contact":{"tool_contact"}}
-                    success = set(report["broken"]) == targets[args.variant] and film.before is not None
+                    success = (ended == "finished" and set(report["broken"]) == EXPECTED_RULES[args.variant]
+                               and before_time is not None)
                 else:
                     success = report["passed"]
-                label = "PASS" if report["passed"] else "FAIL  " + ", ".join(report["broken"])
-                final_frame = film.frame(images, obs, "Final dish inspection", model.read(),
-                                         before_after=True, verdict=label)
-                film.send(final_frame, repeat=FPS*3)
                 stem = name if success else name + "-unexpected"
-                final_frame.save(args.out / (stem + "-final.jpg"))
-                if film.before is not None:
-                    film.before.save(args.out / (stem + "-before.png"))
-                images[1].save(args.out / (stem + "-after.png"))
-                (args.out / (stem + ".json")).write_text(json.dumps(report, indent=2) + "\n")
+                if not success:
+                    report["diagnostics"] = {"phase": phase, "last_complete_observation": obs}
+                    try:
+                        report["diagnostics"]["arms"] = controller.diagnostics()
+                    except RuntimeError as exc:
+                        report["diagnostics"]["arm_readback_error"] = str(exc)
+                if film is None:
+                    stem = f"{name}-physics"
+                else:
+                    images = camera.read(obs)
+                    label = "PASS" if report["passed"] else "FAIL  " + ", ".join(report["broken"])
+                    final_frame = film.frame(images, obs, "Final dish inspection", model.read(),
+                                             before_after=True, verdict=label)
+                    film.send(final_frame, repeat=FPS*3)
+                    final_frame.save(args.out / (stem + "-final.jpg"))
+                    if film.before is not None:
+                        film.before.save(args.out / (stem + "-before.png"))
+                    images[1].save(args.out / (stem + "-after.png"))
+                report["matched_expected_outcome"] = bool(success)
+                (args.out / (stem + ".json")).write_text(
+                    json.dumps(report, indent=2, default=lambda scalar: scalar.item()) + "\n")
             finally:
-                film.close()
-            os.replace(output, args.out / (stem + ".mp4"))
+                if film is not None:
+                    film.close()
+            if film is not None:
+                os.replace(output, args.out / (stem + ".mp4"))
     finally:
-        camera.close()
+        if camera is not None:
+            camera.close()
         controller.close()
     print(f"{stem}: {report['measured']}  {report['broken']}", flush=True)
+    if not success:
+        print(f"[{name}] Last phase {phase} at {obs['t']:.3f}s, {ended}. "
+              f"Diagnostics in {args.out / (stem + '.json')}", flush=True)
     return 0 if success else 1
+
+
+def join_clips(out):
+    """Assemble the four real, scored episodes produced for the same seed."""
+    seeds = set()
+    for variant in VARIANTS:
+        clip = out / f"{variant}.mp4"
+        score = json.loads((out / f"{variant}.json").read_text())
+        if (score["variant"] != variant or set(score["broken"]) != EXPECTED_RULES[variant]
+                or score["passed"] != (variant == "pass") or score["ended"] != "finished"
+                or score.get("before_frame_s") is None or not clip.is_file() or not clip.stat().st_size):
+            raise ValueError(f"{variant} has no complete clip with the expected measured outcome")
+        seeds.add(score["seed"])
+    if len(seeds) != 1:
+        raise ValueError("Reel episodes have different seeds")
+    with tempfile.TemporaryDirectory(dir=out) as tmp:
+        manifest = Path(tmp)/"clips.txt"
+        manifest.write_text("".join(f"file '../{variant}.mp4'\n" for variant in VARIANTS))
+        movie = Path(tmp)/"reel.mp4"
+        subprocess.run([encoder(), "-v", "error", "-f", "concat", "-safe", "0", "-i",
+                        str(manifest), "-map", "0:v:0", "-c", "copy", "-movflags", "+faststart",
+                        str(movie)], check=True)
+        os.replace(movie, out/"reel.mp4")
 
 
 def main(argv=None):
@@ -362,10 +461,19 @@ def main(argv=None):
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--asset-cache", type=Path, help="Cache for the real cabinet model")
     parser.add_argument("--policy", type=Path, help="Trusted Python file defining act(obs)")
+    parser.add_argument("--physics-check", action="store_true",
+                        help="Run the same control loop and grade without taking camera frames or encoding video")
+    parser.add_argument("--assemble-existing", action="store_true",
+                        help="Join four recorded and scored MP4s already in --out, without starting Kit")
     args = parser.parse_args(argv)
-    if args.variant == "smoke" and args.policy:
+    if args.variant == "smoke" and (args.policy or args.physics_check):
         parser.error("The smoke check exercises only the built-in robot and camera initialization.")
     args.out = args.out.resolve()
+    if args.assemble_existing:
+        if args.policy or args.physics_check or args.variant != "all":
+            parser.error("--assemble-existing requires the four recorded reference variants")
+        join_clips(args.out)
+        return 0
     if args.variant == "all" and not args.policy:
         args.out.mkdir(parents=True, exist_ok=True)
         for variant in VARIANTS:
@@ -373,14 +481,11 @@ def main(argv=None):
                    "--seed", str(args.seed), "--out", str(args.out), "--device", args.device]
             if args.asset_cache:
                 cmd.extend(["--asset-cache", str(args.asset_cache)])
+            if args.physics_check:
+                cmd.append("--physics-check")
             subprocess.run(cmd, check=True)
-        with tempfile.TemporaryDirectory(dir=args.out) as tmp:
-            manifest = Path(tmp)/"clips.txt"
-            manifest.write_text("".join(f"file '../{variant}.mp4'\n" for variant in VARIANTS))
-            movie = Path(tmp)/"reel.mp4"
-            subprocess.run([encoder(), "-v", "error", "-f", "concat", "-safe", "0", "-i",
-                            str(manifest), "-c", "copy", "-movflags", "+faststart", str(movie)], check=True)
-            os.replace(movie, args.out/"reel.mp4")
+        if not args.physics_check:
+            join_clips(args.out)
         return 0
     if args.variant == "smoke":
         faulthandler.dump_traceback_later(120, repeat=True)
@@ -400,12 +505,15 @@ def run_kit(args):
                            enable_scene_query_support=True, physics=PhysxCfg())
     # Isaac Lab 3.0's minimal rendering experience only exposes Python modules
     # from enabled Kit extensions. The prims manifest depends on core.experimental.utils.
-    kit_args = "--enable isaacsim.core.experimental.prims --enable isaacsim.storage.native --enable isaacsim.core.version"
-    with launch_simulation(config, {"headless": True, "enable_cameras": True, "device": args.device,
+    # Use the same synchronous Hydra settings as NVIDIA's 6.2 zero-delay experience.
+    kit_args = ("--enable isaacsim.core.experimental.prims --enable isaacsim.storage.native "
+                "--enable isaacsim.core.version --/app/hydraEngine/waitIdle=true "
+                "--/app/updateOrder/checkForHydraRenderComplete=1000")
+    with launch_simulation(config, {"headless": True, "enable_cameras": not args.physics_check, "device": args.device,
                                     "kit_args": kit_args}):
         with startup_step("checking Isaac Sim version and required robot APIs"):
             from wetlab_arena.tasks.isaac_aspiration_control import check_kit_runtime
-            check_kit_runtime()
+            check_kit_runtime(cameras=not args.physics_check)
         with startup_step("SimulationContext creation"):
             sim = SimulationContext(config)
         try:
