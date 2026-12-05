@@ -1,0 +1,123 @@
+{
+ "model": "lerobot/smolvla_libero",
+ "mode": "alone",
+ "episodes": [
+  {
+   "seed": 1000,
+   "model": "smolvla_libero",
+   "mode": "alone",
+   "passed": false,
+   "rules_kept": 11,
+   "broken": [
+    "no_collision",
+    "fill",
+    "coverage"
+   ],
+   "ended": "policy_finished",
+   "error": "",
+   "stages": [
+    {
+     "stage": "everything",
+     "goal": "Take the lid off the Petri dish, pour 20 mL of agar from the flask into the dish, put the lid back on and put the flask back on the bench.",
+     "reached": false,
+     "seconds": 45.0,
+     "model_calls": 450
+    }
+   ],
+   "measured": {
+    "dish_ml": 0.0,
+    "coverage": 0.0,
+    "spilled_ml": 0.0,
+    "flask_left_ml": 147.2,
+    "open_s": 0.0,
+    "dish_to_flame_cm_max_while_open": 0.0,
+    "pour_to_flame_cm_max": 0.0,
+    "lid_tilt_deg_max_while_open": 0.0,
+    "pour_temperature_c": 0.0,
+    "max_force_on_flask_n": 0.0,
+    "max_gripper_force_on_dish_n": 0.0,
+    "max_collision_force_n": 449.8,
+    "sim_seconds": 53.0
+   },
+   "wall_seconds": 95.0
+  },
+  {
+   "seed": 1001,
+   "model": "smolvla_libero",
+   "mode": "alone",
+   "passed": false,
+   "rules_kept": 11,
+   "broken": [
+    "no_collision",
+    "fill",
+    "coverage"
+   ],
+   "ended": "policy_finished",
+   "error": "",
+   "stages": [
+    {
+     "stage": "everything",
+     "goal": "Take the lid off the Petri dish, pour 20 mL of agar from the flask into the dish, put the lid back on and put the flask back on the bench.",
+     "reached": false,
+     "seconds": 45.0,
+     "model_calls": 450
+    }
+   ],
+   "measured": {
+    "dish_ml": 0.0,
+    "coverage": 0.0,
+    "spilled_ml": 0.0,
+    "flask_left_ml": 147.3,
+    "open_s": 0.0,
+    "dish_to_flame_cm_max_while_open": 0.0,
+    "pour_to_flame_cm_max": 0.0,
+    "lid_tilt_deg_max_while_open": 0.0,
+    "pour_temperature_c": 0.0,
+    "max_force_on_flask_n": 0.0,
+    "max_gripper_force_on_dish_n": 0.0,
+    "max_collision_force_n": 522.8,
+    "sim_seconds": 53.0
+   },
+   "wall_seconds": 103.5
+  },
+  {
+   "seed": 1002,
+   "model": "smolvla_libero",
+   "mode": "alone",
+   "passed": false,
+   "rules_kept": 11,
+   "broken": [
+    "no_collision",
+    "fill",
+    "coverage"
+   ],
+   "ended": "policy_finished",
+   "error": "",
+   "stages": [
+    {
+     "stage": "everything",
+     "goal": "Take the lid off the Petri dish, pour 20 mL of agar from the flask into the dish, put the lid back on and put the flask back on the bench.",
+     "reached": false,
+     "seconds": 45.0,
+     "model_calls": 450
+    }
+   ],
+   "measured": {
+    "dish_ml": 0.0,
+    "coverage": 0.0,
+    "spilled_ml": 0.0,
+    "flask_left_ml": 150.5,
+    "open_s": 0.0,
+    "dish_to_flame_cm_max_while_open": 0.0,
+    "pour_to_flame_cm_max": 0.0,
+    "lid_tilt_deg_max_while_open": 0.0,
+    "pour_temperature_c": 0.0,
+    "max_force_on_flask_n": 0.0,
+    "max_gripper_force_on_dish_n": 0.0,
+    "max_collision_force_n": 417.4,
+    "sim_seconds": 53.0
+   },
+   "wall_seconds": 85.3
+  }
+ ]
+}

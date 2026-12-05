@@ -17,7 +17,13 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent / "results" / "models"
-TRACKS = {"first_try": "First try (no practice episodes)", "practice": "With practice (up to 25 episodes)"}
+# (track, wave, title). Each track was run in two waves, from two versions of the brief.
+SECTIONS = (
+    ("first_try", 1, "First try, first brief (no practice episodes)"),
+    ("first_try", 2, "First try, corrected brief (no practice episodes)"),
+    ("practice", 1, "With practice, earliest brief (up to 25 episodes)"),
+    ("practice", 2, "With practice, corrected brief (up to 25 episodes)"),
+)
 
 
 def load() -> list[dict]:
@@ -45,8 +51,8 @@ def row(run: dict) -> dict:
 
 def table(runs: list[dict]) -> str:
     lines = []
-    for track, title in TRACKS.items():
-        chosen = [run for run in runs if run["track"] == track]
+    for track, wave, title in SECTIONS:
+        chosen = [run for run in runs if run["track"] == track and run.get("wave", 1) == wave]
         if not chosen:
             continue
         lines += [f"### {title}", ""]
@@ -68,7 +74,7 @@ def table(runs: list[dict]) -> str:
             plates, accepted = sum(r["of"] for r in scored), sum(r["accepted"] for r in scored)
             whole = sum(r["accepted"] == r["of"] for r in scored)
             none = sum(r["accepted"] == 0 for r in scored)
-            lines += ["", f"{len(scored)} policies, {plates} plates: {accepted} accepted. {whole} policies had every plate accepted, {none} had none."]
+            lines += ["", f"{len(scored)} policies, {plates} plates: {accepted} accepted. Every plate accepted: {whole} of the policies. None accepted: {none}."]
             by_model: dict[str, list] = {}
             for run in chosen:
                 if run["episodes"] is not None:

@@ -11,7 +11,9 @@ from the viewer, +Y to the left, +Z up.
 from __future__ import annotations
 
 import math
+import os
 from dataclasses import dataclass
+from pathlib import Path
 
 import mujoco
 import numpy as np
@@ -30,6 +32,11 @@ if mujoco.__version__ != VERIFIED_MUJOCO:
 
     warnings.warn(f"wetlab_bench is verified with mujoco=={VERIFIED_MUJOCO}; this is {mujoco.__version__}, and results will not match the published ones.", stacklevel=2)
 SETTLE_S = 0.5
+# What the cameras see around the bench. "plain" is an empty sky and a grid on the bench top. "lab" is
+# six path-traced pictures of the lab room (made in Isaac Sim from NVIDIA's SimReady assets), seen
+# from the task bench, as the far background. Pictures only: nothing that is simulated differs.
+BACKDROPS = {"plain": None, "lab": Path(__file__).resolve().parent / "backdrops" / "lab"}
+DEFAULT_BACKDROP = "plain"
 JOINT_SPEED_RAD_S = np.array(BODIES["panda"].speed_rad_s)  # the Panda's published limits; each arm carries its own in ``Arm.speed``
 
 
@@ -55,7 +62,9 @@ def quat_from_matrix(matrix) -> np.ndarray:
 
 
 class Workcell:
-    def __init__(self, seed: int = 0, layout: CellLayout | None = None, rules: RuleSpec | None = None, agar_ml: float = 150.0, tips: dict | None = None, robot: str = "panda"):
+    def __init__(self, seed: int = 0, layout: CellLayout | None = None, rules: RuleSpec | None = None, agar_ml: float = 150.0, tips: dict | None = None, robot: str = "panda", backdrop: str | None = None):
+        """``backdrop`` is what the cameras see around the bench: "plain" or "lab" (see ``BACKDROPS``).
+        It changes pictures only; the physics and the rules are the same. Default: ``WETLAB_BACKDROP``, else ``DEFAULT_BACKDROP``."""
         import torch
 
         from wetlab_arena.physics.liquid_sim import LiquidSim
@@ -69,7 +78,13 @@ class Workcell:
         self.dish_xy, self.flask_xy, self.flame_xy = jitter(self.layout.dish_xy), jitter(self.layout.flask_xy), tuple(self.layout.flame_xy)
         scene = labware.SceneLayout(bench_size=self.layout.bench_size, dishes=(labware.DishStart(0, self.dish_xy),), flask_xy=self.flask_xy, lamp_xy=self.flame_xy)
         self.scene = scene
-        mjspec = mujoco.MjSpec.from_string(labware.scene_xml(self.spec, scene, timestep=TIMESTEP))
+        self.backdrop = backdrop or os.environ.get("WETLAB_BACKDROP") or DEFAULT_BACKDROP
+        if self.backdrop not in BACKDROPS:
+            raise ValueError(f"no backdrop {self.backdrop!r}; there are {sorted(BACKDROPS)}")
+        folder = BACKDROPS[self.backdrop]
+        if folder is not None and not all((folder / f"{face}.png").is_file() for face in labware.SKY_FACES):
+            raise FileNotFoundError(f"the pictures of the {self.backdrop!r} backdrop are missing from {folder}")
+        mjspec = mujoco.MjSpec.from_string(labware.scene_xml(self.spec, scene, timestep=TIMESTEP, backdrop=None if folder is None else str(folder)))
         tips = {"pour": VEE, "lid": WIDE, **(tips or {})}
         self.robot = BODIES[robot]
         attach_arm(mjspec, "pour", (*self.layout.pour_base[:2], 0.0), self.layout.pour_base[2], tips["pour"], self.robot)

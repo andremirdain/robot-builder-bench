@@ -8,6 +8,12 @@
     brief    print the task as it is handed to whoever writes a policy
     eval     run a policy file and judge the plate it makes
     lint     check that a policy file loads and returns a well-formed action (no physics)
+    contest  set up a folder (brief, wrapper, prompt) for a model that is to write a policy
+    harness  put a vision-language-action model in the loop, with code that checks it and takes over
+    demos    write demonstrations (pictures, joints, joint targets) of the scripted reference for training
+
+``--backdrop lab`` on run, demo, eval, harness and demos puts the pictures of the lab room around the bench
+(what the cameras see; the physics and the rules do not change). ``WETLAB_BACKDROP=lab`` does the same.
 """
 
 from __future__ import annotations
@@ -258,11 +264,50 @@ def main(argv=None) -> int:
     evaluate.add_argument("--trace", help="JSON file of what happened, five times a second")
     evaluate.add_argument("--json")
     evaluate.set_defaults(run=_eval)
+    from wetlab_bench import contest as contest_module
     from wetlab_bench.robots import BODIES
 
-    for command in (run, check, demo, brief, evaluate, lint):
+    contest = commands.add_parser("contest", description=contest_module.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    contest.add_argument("track", choices=contest_module.TRACKS)
+    contest.add_argument("folder")
+    contest.add_argument("--episodes", type=int, default=25, help="practice episodes the wrapper allows (practice track)")
+    contest.add_argument("--calc-python", help="interpreter the prompt offers for the contestant's own arithmetic; default: this one")
+    contest.set_defaults(run=contest_module.main)
+    from wetlab_bench import harness as harness_module
+
+    harness = commands.add_parser("harness", description=harness_module.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    harness.add_argument("--model", default="smolvla_libero", choices=["smolvla_libero", "openvla", "hold_still"])
+    harness.add_argument("--mode", default="subgoal", choices=sorted(harness_module.MODES), help="subgoal: the VLA is asked to pick up the flask, code checks and finishes; alone: the VLA gets the whole instruction")
+    harness.add_argument("--seeds", type=int, nargs="+", default=[0])
+    harness.add_argument("--limit", type=float, default=None, help="seconds the VLA gets (default: 8 for subgoal, 45 for alone)")
+    harness.add_argument("--url", default="http://127.0.0.1:8765", help="where scripts/serve_openvla.py listens (openvla only)")
+    harness.add_argument("--unnorm-key", default="bridge_orig", help="which dataset's action statistics OpenVLA un-normalises with")
+    harness.add_argument("--robot", default="panda")
+    harness.add_argument("--video", default=None)
+    harness.add_argument("--json", default=None)
+    harness.set_defaults(run=harness_module.main)
+    from wetlab_bench import demos as demos_module
+    from wetlab_bench.vla import CAMERAS
+
+    demos = commands.add_parser("demos", description=demos_module.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    demos.add_argument("--out", default="demos")
+    demos.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2, 3, 4])
+    demos.add_argument("--hz", type=float, default=10.0, help="steps recorded per simulated second (the bench runs at 50)")
+    demos.add_argument("--size", type=int, default=224, help="pictures are size x size")
+    demos.add_argument("--cameras", nargs="+", default=[name for name, _ in CAMERAS], help="front, top, wrist_pour, wrist_lid")
+    demos.add_argument("--check", action="store_true", help="play each episode's actions back and say whether the plate is accepted again")
+    demos.set_defaults(run=demos_module.main)
+    for command in (run, check, demo, brief, evaluate, lint, contest, demos):
         command.add_argument("--robot", default="panda", choices=sorted(BODIES), help="which arm body both arms are")
+    from wetlab_bench.workcell import BACKDROPS
+
+    for command in (run, demo, evaluate, harness, demos):
+        command.add_argument("--backdrop", choices=sorted(BACKDROPS), help="what the cameras see around the bench; default: WETLAB_BACKDROP, else this branch's default")
     args = parser.parse_args(argv)
+    if getattr(args, "backdrop", None):
+        import os
+
+        os.environ["WETLAB_BACKDROP"] = args.backdrop  # every bench built from here on, in this process and its workers
     return args.run(args)
 
 

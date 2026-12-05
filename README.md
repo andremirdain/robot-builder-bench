@@ -23,9 +23,9 @@ rule breaks. Single clips and what the monitor saw in each are in [`media/RESULT
 > before quoting a number.
 
 <!-- headline:start -->
-**Result so far.** Given up to 25 practice episodes, Fable 5.2, Opus 5.5 and Sonnet 5.5 each wrote a controller that
-makes 10 of 10 acceptable plates on unseen seeds; Haiku 5.5 did not make one. Given no practice and one submission,
-**1 of 9 controllers** made a plate, from 3 Claude models. [Details below.](#what-models-did-with-it)
+**Result so far.** Given up to 25 practice episodes, **9 of 12 controllers** made
+10 of 10 acceptable plates on unseen seeds (Fable 5.2 3 of 3, Opus 5.5 2 of 3, Sonnet 5.5 3 of 3 and Haiku 5.5 1 of 3). Given no practice and one submission,
+**9 of 33 controllers** made every plate and 23 made none. With another flask or fill, 6 of the 9 first-try controllers that worked still work, and 0 of the 9 tuned by practice. [Details below.](#what-models-did-with-it)
 <!-- headline:end -->
 
 ## Quick start
@@ -59,6 +59,12 @@ On a headless Linux machine set `MUJOCO_GL=egl` for anything that makes pictures
 | `python -m wetlab_bench brief [--first-try]` | the task as handed to whoever (or whatever) writes a policy |
 | `python -m wetlab_bench lint --policy FILE` | check that a policy loads and returns a well-formed action; runs no physics |
 | `python -m wetlab_bench eval --policy FILE [--seeds ...] [--held-out] [--trace FILE] [--stills DIR] [--video FILE]` | run a policy file and judge the plate |
+| `python -m wetlab_bench harness --model smolvla_libero --mode subgoal\|alone --seeds ...` | put a vision-language-action model in the loop, with code that checks its sub-goal and takes over ([below](#a-vision-language-action-model-in-the-loop)) |
+| `python -m wetlab_bench demos --out DIR --seeds ... [--hz 10] [--check]` | write demonstrations for training a camera-driven policy: pictures, joint angles and joint targets of the scripted reference making accepted plates |
+| `python -m wetlab_bench contest first_try\|practice FOLDER` | set up a folder for a model that is to write a policy: brief, example, a wrapper limited to what the track allows, and the prompt used for every run here |
+
+`run`, `demo`, `eval` and `harness` take `--backdrop lab` to put the lab room around the bench for the
+cameras ([training bench and evaluation bench](#training-bench-and-evaluation-bench)).
 
 ## The rules
 
@@ -129,7 +135,8 @@ planning and control under rules, **not perception**.
 A vision-language-action model goes through the same runner and the same rules behind
 [`wetlab_bench/vla.py`](wetlab_bench/vla.py). It gets three camera pictures, the joints of both arms
 and one sentence of instruction, and nothing privileged; it returns joint targets, one step or a
-chunk. The adapter is tested with a stand-in that holds still. **No such model has been run yet.**
+chunk. One has been run, through a harness that checks it and takes over:
+[below](#a-vision-language-action-model-in-the-loop).
 
 ```python
 from wetlab_bench.vla import VLAPolicy
@@ -148,36 +155,126 @@ run on ten seeds its author never ran. Full tables are in
 [`results/models/RESULTS.md`](results/models/RESULTS.md); the policies, how the runs were made and
 what they do not show are in [`submissions/`](submissions/README.md).
 
-| Model | First try: no simulator, one submission | With practice: up to 25 episodes |
-|---|---|---|
-| Claude Fable 5.2 | not finished | **10 of 10 plates**; used 11 episodes, first accepted plate on the third |
-| Claude Opus 5.5 | 10 of 30 plates, from 3 policies; the best kept 14.0 of 14 rules | **10 of 10 plates**; used 6 episodes, first accepted plate on the third |
-| Claude Sonnet 5.5 | 0 of 30 plates, from 3 policies; the best kept 13.0 of 14 rules | **10 of 10 plates**; used 17 episodes, first accepted plate on the fifth |
-| Claude Haiku 5.5 | 0 of 30 plates, from 3 policies; the best kept 12.0 of 14 rules | **0 of 10 plates**; used 24 episodes, never had a plate accepted in practice |
+| Model | First try, first brief | First try, corrected brief | With practice: up to 25 episodes |
+|---|---|---|---|
+| Fable 5.2 | **2 of 3** policies made every plate (plates of 10: 10, 0, 10) | **3 of 3** policies made every plate (plates of 10: 10, 10, 10) | **3 of 3** policies made every plate (plates of 10: 10, 10, 10; episodes used: 11, 6, 5) |
+| Opus 5.5 | **1 of 3** policies made every plate (plates of 10: 0, 10, 0) | **2 of 6** policies made every plate (plates of 10: 10, 3, 0, 0, 0, 10) | **2 of 3** policies made every plate (plates of 10: 10, 9, 10; episodes used: 6, 7, 7) |
+| Sonnet 5.5 | **0 of 3** policies made every plate (plates of 10: 0, 0, 0) | **1 of 6** policies made every plate (plates of 10: 0, 10, 0, 0, 0, 0) | **3 of 3** policies made every plate (plates of 10: 10, 10, 10; episodes used: 17, 8, 14) |
+| Haiku 5.5 | **0 of 3** policies made every plate (plates of 10: 0, 0, 0) | **0 of 6** policies made every plate (plates of 10: 0, 0, 0, 0, 0, 0) | **1 of 3** policies made every plate (plates of 10: 0, 0, 10; episodes used: 24, 8, 17) |
+
+"First try" means no simulator and one submission. The first brief had a wrong sentence about the
+arm and left out some measurements; the corrected one fixed that and says no more about how to do
+the task ([what differed](submissions/README.md)).
 
 ![One still per model-written policy on a held-out seed](media/models.jpg)
 
 **Video:** [`media/models_reel.mp4`](media/models_reel.mp4), the same checklist and banners as the scripted clips.
+The same policies on a bench that is not the one in the brief ([`media/models_shifted_reel.mp4`](media/models_shifted_reel.mp4)):
 
-- **With feedback the task is within reach of the larger models.** Fable 5.2, Opus 5.5 and Sonnet 5.5 each had a plate
-  accepted within their first five practice episodes and then made 10 of 10 on unseen seeds.
-  Haiku 5.5 used 24 episodes and never had a plate accepted, in practice or on the unseen seeds.
-- **Without feedback most controllers make no plate at all.** 9 first-try policies, 90 plates, 10 accepted:
-  1 made all ten (Opus 5.5), 8 made none. (First-try runs of Fable 5.2 had not finished when this was written.)
-- **2 more were one rule short on every plate.** One (Opus) poured 21.7 to 22.0 mL with the dish open 4.8 to 4.9 s, then, putting the lid back, brought the lid hand down on the rim of the dish with up to 97 N; the rule allows 15 N. One (Sonnet) kept every sterility rule and stopped at 18.9 to 19.1 mL, 92 to 93% of the floor, having been told that about 21 mL is needed.
-- **What goes wrong unaided:** the floor not covered (60 plates), something squeezed or knocked too hard (58 plates), the dish open longer than 5 s (49 plates), the lid not back on (48 plates), too little or too much agar (47 plates).
-- **They saw it coming.** First-try authors put their own chance of an accepted plate at
-  0.05 to 0.30; the one that worked said 0.30.
+![Three policies that made ten of ten, on a changed flask](media/models_shifted.jpg)
 
-So this separates two things that usually come bundled: getting a physical procedure right from a
-specification, and debugging towards it. A real bench sits between the two. People learn by
-practising as well, but a contaminated plate is found days later and every one costs something.
+- **With feedback the task is within reach.** 12 practice runs: 9 then made 10 of 10 on unseen seeds (Fable 5.2 3 of 3, Opus 5.5 2 of 3, Sonnet 5.5 3 of 3 and Haiku 5.5 1 of 3), Opus 5.5 `opus_2` made 9, and 2 made none. Every run by Fable 5.2, Opus 5.5 and Sonnet 5.5 had a plate accepted within its first five practice episodes and used at most 17 of the 25. Haiku 5.5 got there in 1 of 3 runs: `haiku_3` had its first accepted plate at practice episode 13 of the 17 it used and then made 10 of 10. Its other 2 used 24 and 8 episodes and never had a plate accepted, in practice or on the unseen seeds.
+- **Without feedback most attempts make no plate.** 33 first-try policies, 330 plates: 9 policies made all ten,
+  1 made some, 23 made none. From the first brief 3 of 12 made all ten; from the corrected brief 6 of 21.
+  A policy's plates go together: the seeds differ by millimetres.
+- **4 of the policies that made no plate were one rule short on every plate:** something squeezed or knocked too hard (Opus); the floor not covered (Sonnet); the dish open longer than 5 s (2 by Sonnet).
+- **What goes wrong unaided**, in plates out of 330: the dish open longer than 5 s (160), something squeezed or knocked too hard (155), the floor not covered (150), too little or too much agar (146), the lid not back on (127).
+- **They saw it coming, roughly.** First-try authors put their chance of an accepted plate at 0.03 to 0.40. Those whose policy made every plate had said 0.15, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.35 and 0.40; those whose policy made none had said 0.03 to 0.30 (median 0.10). Opus 5.5 `opus_5` said 0.30 and made 3 of 10.
+- **Passing the test is not the same as carrying over.** The 18 policies that made ten of ten were run again on benches that break
+  one promise of the brief at a time ([`results/models/SHIFTED.md`](results/models/SHIFTED.md), 3 seeds each). Moving the dish or the flask by 10 to 30 mm, or
+  swapping the Pandas for FR3 arms, cost 4 of them plates (`opus_4`, `fable_2` after practice, `fable_3` after practice, `haiku_3` after practice). Another fill (250 mL, not 150) or a smaller flask cost far more: 6 of the 9
+  first-try policies kept every plate on both (`fable_1`, `fable_3`, `opus_2`, `fable_4`, `fable_5`, `fable_6`), and 0 of the 9 tuned by practice.
+  The scripted reference failed both at first as well: its waiting tilt was a constant for 150 mL. It now follows the flask.
 
-Read this with its limits: three first-try runs and one practice run per model, one family of
-models, isolation by instruction and transcript audit, and no perception (poses and millilitres are
-given). The bench was corrected once after scoring began and everything was scored again; see
+So this separates things that usually come bundled: getting a physical procedure right from a
+specification, debugging towards it, and ending up with something that still works when the bench
+is not quite the one described. A real bench sits between them. People learn by practising as well,
+but a contaminated plate is found days later and every one costs something.
+
+Read this with its limits: a handful of first-try runs and up to three practice runs per model, one family
+of models, isolation by instruction and transcript audit, and no perception (poses and millilitres
+are given). The bench was corrected once after scoring began and everything was scored again; see
 [`submissions/README.md`](submissions/README.md).
 <!-- results:end -->
+
+## A vision-language-action model in the loop
+
+[`wetlab_bench/harness.py`](wetlab_bench/harness.py) runs a VLA the way
+[X-Harness](https://arxiv.org/abs/2611.34778) found works best: code gives the VLA a short
+sub-goal in words and a time limit, checks from the bench whether the sub-goal was reached, and
+carries on or takes over. The paper's reasoning model writes that code over about ten practice
+episodes; here the practice track above already is that loop (a model revising a controller from
+episode feedback), and the harness adds the missing piece, a VLA as one of the controller's tools.
+
+The VLA run is [SmolVLA](https://huggingface.co/lerobot/smolvla_libero) (450 M parameters), the
+checkpoint fine-tuned on LIBERO, whose robot is a simulated Panda like the pour arm. It was used
+**as downloaded, with no training on this bench**. It sees two 256 x 256 camera pictures and the
+tool pose and returns tool steps for the pour arm, about 0.7 s per chunk on a laptop.
+
+| Mode | What the VLA is asked | Seeds | Result |
+|---|---|---|---|
+| `subgoal` | "pick up the flask", 8 s, then code checks that the flask left the bench | 1000 to 1004 | sub-goal reached **0 of 5**; code took over each time and **5 of 5** plates were accepted |
+| `alone` | the whole task in one sentence, 45 s, pour arm only | 1000 to 1002 | **0 of 3** plates; 11 of 14 rules kept; it drove the arm into the bench (`no_collision`) and poured nothing |
+
+![Left: the harness took over and the plate was accepted. Right: the VLA alone hit the bench](media/vla_harness.jpg)
+
+Clips: [`media/vla_subgoal_1000.mp4`](media/vla_subgoal_1000.mp4), [`media/vla_alone_1000.mp4`](media/vla_alone_1000.mp4).
+Scores: [`results/harness/`](results/harness).
+
+With the lab backdrop (`--backdrop lab`, seeds 1000 to 1002) both rows came out the same: sub-goal
+reached 0 of 3 and 3 of 3 plates accepted after the take-over; alone, 0 of 3.
+
+What this does and does not show. A VLA trained on another bench does nothing useful here
+unaided, which is what one would expect, and the 14 rules catch it. The harness makes that safe
+to try: a sub-goal that is not reached costs 8 seconds and no rule. It does not show what a VLA
+*trained for this bench* would do; none has been trained. The mapping from LIBERO's conventions
+(action scale, frames, which way up the pictures are) was set by reading its documentation, not
+tuned, and only one arm was given to the model.
+
+```bash
+pip install lerobot
+python -m wetlab_bench harness --model smolvla_libero --mode subgoal --seeds 1000 1001 --video out.mp4
+```
+
+OpenVLA (7 B parameters) plugs into the same harness over HTTP
+([`scripts/serve_openvla.py`](scripts/serve_openvla.py) on a GPU machine, `--model openvla --url ...`).
+The server and client are written and the client is tested against a stand-in, but **OpenVLA itself
+was not run**: its 15 GB of weights did not finish downloading in the time there was.
+
+## Training bench and evaluation bench
+
+The bench comes with two looks. The physics, the rules and the scores are the same; only what
+the cameras see around the bench differs.
+
+| | `--backdrop plain` | `--backdrop lab` |
+|---|---|---|
+| Around the bench | a plain sky and a grid on the bench top | the teaching lab below, path-traced in Isaac Sim, as a far backdrop; no grid; a cabinet under the bench top and a row of bench clutter along its far edge (towel roll, wash bottle, media bottle, tip box, gloves, pen, timer) that only the cameras see |
+| Default on branch | `main` | [`eval`](../../tree/eval) |
+| Meant for | writing and training controllers | scoring them where the pictures look like a lab |
+
+![The six bench cameras with the lab backdrop](media/lab_backdrop.jpg)
+
+What a camera-driven policy is given during an episode, with the lab backdrop (front, top and the two
+wrist cameras; [`media/lab_cameras.mp4`](media/lab_cameras.mp4), made by [`scripts/film_cameras.py`](scripts/film_cameras.py)):
+
+![Front, top and both wrist cameras during the pour, lab backdrop](media/lab_cameras.jpg)
+
+The backdrop is six pictures taken from one point 0.30 m above the bench top in the lab room
+([`scripts/isaac/render_lab_cubemap.py`](scripts/isaac/render_lab_cubemap.py), 256 samples per pixel) and laid out for MuJoCo by
+[`scripts/make_backdrop.py`](scripts/make_backdrop.py). A test runs the same controller on the same seed with
+both and requires identical measurements. It is a picture, not a room: things in it do not shift
+as a camera moves, nothing in it can be touched, and the bench's own lighting does not change. The
+clutter on the bench has no mass and touches nothing, so an arm could pass through it; it stands
+where the reference's arms do not go.
+Running the whole two-arm task inside Isaac Sim is not built.
+
+**Demonstrations for training.** `python -m wetlab_bench demos --out demos --seeds 0 1 2 3 4` writes one
+file per seed with what a camera-driven policy would have lived through while the scripted reference
+made an accepted plate: the pictures of three cameras, the 16-number state (joints and finger opening
+of both arms) and the 16-number action (the joint targets the bench was given), at 10 Hz, in the layout
+[`wetlab_bench/vla.py`](wetlab_bench/vla.py) expects a model to return. With `--check` each episode's actions are
+played back through that adapter; on seeds 0 and 1 the played-back plate was accepted at 10 Hz and
+at 50 Hz. The ten held-out seeds are refused. No model has been trained on these yet.
 
 ## Where this sits among existing benchmarks
 
@@ -209,6 +306,9 @@ What a sceptical reviewer would say, and where it stands:
 - *One task.* True.
 - *First-try failure is just a budget artefact.* It is a budget effect and that is the point of
   reporting both tracks; see the results.
+- *Ten seeds that differ by millimetres show one bench memorised.* Largely true of the policies
+  tuned by practice, less so of the first-try ones; that is what
+  [`results/models/SHIFTED.md`](results/models/SHIFTED.md) measures.
 - *Some thresholds are assumed.* They are marked in the rules table and each is one field to change.
 
 ## What is verified
@@ -221,8 +321,14 @@ Run on a laptop (MuJoCo 3.12, Python 3.12), reproducible with the commands above
 - Each of the 13 failure variants breaks the rule it was written to break on seeds 0 to 2; the rule
   monitor, not the script, makes the call. `media/RESULTS.md` lists what else falls with it.
 - On the FR3 the same holds: the reference keeps all 14 rules and each of the 13 variants breaks its
-  rule, on seeds 0 to 2. The FR3 has not been run on the held-out seeds or by a model.
+  rule, on seeds 0 to 2. On held-out seeds 1000 to 1002 the reference and the six model-written
+  policies that made ten of ten are all accepted on the FR3 as well, unchanged.
+- The reference also keeps every rule with 250 mL in the flask, and with the smaller 250 mL flask
+  the bench picks for 100 mL (seeds 1000 to 1002). It did not until its waiting tilt was made to
+  follow the flask; on the standard bench it is unchanged.
 - The model results above: every policy is in `submissions/`, every score in `results/models/`.
+- The VLA harness runs above (scores in `results/harness/`), and that the lab backdrop changes no
+  measurement: the reference on seed 1000 gives the same numbers with either.
 - `pytest tests/test_rules.py tests/test_workcell.py`: the rule monitor on a stand-in bench, and
   the workcell in simulation.
 
@@ -236,7 +342,8 @@ Not verified, or known to be weak:
 - Rules 5, 7, 8, 10 and 11 and the fill window use assumed numbers, not sourced ones; see the table.
 - The 5 s limit is tight: the reference uses 4.6 s. Whether a careful human meets it is a question
   for the biologist.
-- No vision-language-action model has been run, and no model outside the Claude family.
+- One vision-language-action model has been run, untrained for this bench and on a few seeds
+  ([above](#a-vision-language-action-model-in-the-loop)); none trained for it, and no language model outside the Claude family.
 - The 14-rule monitor runs only on the MuJoCo bench. The Isaac Lab-Arena task shares the protocol
   numbers and the liquid model, and passes three of its five tests in Isaac Sim; see below.
 
@@ -249,7 +356,9 @@ Not verified, or known to be weak:
 | `media/` | clips, stills and the results table of the scripted runs |
 | `examples/` | a minimal policy to start from |
 | `submissions/`, `results/models/` | the policies models wrote and their scores on the held-out seeds |
-| `scripts/`, `results/`, `render/` | kit-less Isaac Lab (Newton) runs of the Arena task and their raw results; `scripts/isaac/` holds the Isaac Sim render scripts |
+| `results/harness/` | scores of the VLA-in-the-loop runs |
+| `scripts/` | `summarize_models.py`, `shift_models.py` and `film_models.py` make the tables and clips of the model runs; `make_backdrop.py` lays the lab pictures out for the bench cameras; `film_cameras.py` films an episode through the cameras a policy gets; `serve_openvla.py` serves OpenVLA to the harness; `scripts/isaac/` holds the Isaac Sim render scripts |
+| `results/`, `render/` | kit-less Isaac Lab (Newton) runs of the Arena task and their raw results |
 | `tests/` | rule monitor, workcell, liquid model, assets, offline Arena tests, and the tests that need Isaac Sim |
 
 ### The same protocol in Isaac Sim

@@ -271,7 +271,10 @@ def defaults_xml() -> str:
   </default>"""
 
 
-def assets_xml(spec: WetlabSpec, layout: SceneLayout) -> str:
+SKY_FACES = ("right", "left", "up", "down", "front", "back")  # MuJoCo's names for the six pictures of a skybox
+
+
+def assets_xml(spec: WetlabSpec, layout: SceneLayout, backdrop: str | None = None) -> str:
     dish = spec.dish
     r_out, r_in, t, h = dish.base_outer_radius_m, dish.inner_radius_m, dish.base_floor_m, dish.base_height_m
     lr_out, lr_in, lt, lh = dish.lid_outer_radius_m, dish.lid_inner_radius_m, dish.lid_top_m, dish.lid_height_m
@@ -293,7 +296,9 @@ def assets_xml(spec: WetlabSpec, layout: SceneLayout) -> str:
     return "\n    ".join(
         [
             '<texture name="epoxy" type="2d" builtin="flat" rgb1="0.05 0.05 0.055" width="64" height="64"/>',
-            '<texture name="sky" type="skybox" builtin="gradient" rgb1="0.93 0.94 0.96" rgb2="0.70 0.74 0.80" width="64" height="384"/>',
+            '<texture name="sky" type="skybox" builtin="gradient" rgb1="0.93 0.94 0.96" rgb2="0.70 0.74 0.80" width="64" height="384"/>'
+            if backdrop is None
+            else '<texture name="sky" type="skybox" ' + " ".join(f'file{face}="{backdrop}/{face}.png"' for face in SKY_FACES) + "/>",
             '<material name="bench" rgba="0.16 0.16 0.17 1" specular="0.2" shininess="0.3"/>',
             '<material name="polystyrene" rgba="0.85 0.90 0.95 0.33" specular="0.8" shininess="0.9"/>',
             '<material name="glass" rgba="0.80 0.90 0.95 0.30" specular="0.9" shininess="0.95"/>',
@@ -317,7 +322,40 @@ def _flasks(spec: WetlabSpec, layout: SceneLayout) -> list[ErlenmeyerSpec]:
 # -- bodies ----------------------------------------------------------------------------------------
 
 
-def bench_xml(layout: SceneLayout) -> str:
+def bench_clutter(depth: float, width: float) -> list[str]:
+    """Things a lab bench has on it, along the far edge where no arm goes. Seen by the cameras only:
+    they have no mass and touch nothing."""
+    x = depth - 0.10  # the row stands 10 cm from the far edge
+    solid = lambda kind, pos, size, rgba: f'<geom class="visual" type="{kind}" pos="{fmt(pos)}" size="{fmt(size)}" rgba="{rgba}"/>'  # noqa: E731
+    y = width / 2
+    return [
+        # a roll of paper towel
+        solid("cylinder", [x, y - 0.14, 0.12], [0.055, 0.12], "0.93 0.92 0.88 1"),
+        solid("cylinder", [x, y - 0.14, 0.12], [0.018, 0.122], "0.55 0.45 0.33 1"),
+        # a wash bottle with a red cap
+        solid("cylinder", [x - 0.02, y - 0.34, 0.07], [0.030, 0.07], "0.92 0.93 0.95 0.75"),
+        solid("cylinder", [x - 0.02, y - 0.34, 0.155], [0.016, 0.015], "0.80 0.12 0.12 1"),
+        # a media bottle, a third full, with a blue cap
+        solid("cylinder", [x, -y + 0.52, 0.03], [0.0385, 0.03], "0.78 0.62 0.25 0.9"),
+        solid("cylinder", [x, -y + 0.52, 0.08], [0.040, 0.08], "0.80 0.88 0.92 0.30"),
+        solid("cylinder", [x, -y + 0.52, 0.172], [0.022, 0.012], "0.10 0.30 0.70 1"),
+        # a box of pipette tips
+        solid("box", [x, -y + 0.32, 0.03], [0.042, 0.062, 0.03], "0.15 0.35 0.65 1"),
+        solid("box", [x, -y + 0.32, 0.067], [0.044, 0.064, 0.007], "0.75 0.82 0.90 0.6"),
+        # a box of gloves
+        solid("box", [x, -y + 0.13, 0.035], [0.06, 0.115, 0.035], "0.38 0.30 0.62 1"),
+        solid("box", [x, -y + 0.13, 0.0705], [0.022, 0.05, 0.0006], "0.80 0.84 0.95 1"),
+        # a marker pen and a timer
+        solid("capsule", [x - 0.10, y - 0.50, 0.008], [0.008, 0.06], "0.08 0.08 0.10 1").replace("<geom ", '<geom euler="1.5708 0.44 0" '),
+        solid("box", [x - 0.02, y - 0.56, 0.012], [0.03, 0.04, 0.012], "0.92 0.92 0.90 1"),
+        solid("box", [x - 0.02, y - 0.56, 0.0245], [0.02, 0.026, 0.0006], "0.25 0.32 0.28 1"),
+    ]
+
+
+def bench_xml(layout: SceneLayout, in_lab: bool = False) -> str:
+    """The bench top, the floor and the fixtures. ``in_lab`` changes only what the cameras see: no
+    grid on the bench top, a floor the colour of the lab's, and a cabinet under the bench top that
+    nothing can touch."""
     depth, width, thickness = layout.bench_size
     fixtures = "".join(
         f'\n    <geom name="{f["name"]}" class="world" type="box" pos="{fmt(f["pos"])}" size="{fmt(f["size"])}" '
@@ -332,10 +370,16 @@ def bench_xml(layout: SceneLayout) -> str:
         grid.append(f'<geom class="visual" type="box" pos="{fmt([depth / 2, j * 0.1, 0.0002])}" size="{fmt([depth / 2, 0.0006, 0.0002])}" rgba="0.45 0.46 0.48 1"/>')
     grid.append('<geom class="visual" type="box" pos="0.05 0 0.0006" size="0.05 0.003 0.0006" rgba="0.90 0.15 0.15 1"/>')
     grid.append('<geom class="visual" type="box" pos="0 0.05 0.0006" size="0.003 0.05 0.0006" rgba="0.15 0.70 0.20 1"/>')
-    grid_xml = "\n    ".join(grid)
+    floor_z, inset = -0.92, 0.04
+    if in_lab:
+        seen = f'<geom class="visual" type="box" pos="{fmt([depth / 2, 0, (floor_z - thickness) / 2])}" size="{fmt([depth / 2 - inset, width / 2 - inset, (-thickness - floor_z) / 2])}" rgba="0.80 0.76 0.68 1"/>'
+        seen += "\n    " + "\n    ".join(bench_clutter(depth, width))
+    else:
+        seen = "\n    ".join(grid)
+    floor_rgba = "0.71 0.62 0.48 1" if in_lab else "0.72 0.71 0.66 1"
     return f"""    <geom name="bench" class="world" type="box" pos="{fmt([depth / 2, 0, -thickness / 2])}" size="{fmt([depth / 2, width / 2, thickness / 2])}" material="bench" friction="0.5 0.003 0.0001"/>
-    <geom name="floor" class="world" type="plane" pos="0 0 -0.92" size="3 3 0.1" rgba="0.72 0.71 0.66 1"/>{fixtures}
-    {grid_xml}"""
+    <geom name="floor" class="world" type="plane" pos="{fmt([0, 0, floor_z])}" size="3 3 0.1" rgba="{floor_rgba}"/>{fixtures}
+    {seen}"""
 
 
 def dish_xml(spec: WetlabSpec, start: DishStart, clearance: float = 0.0002) -> str:
@@ -429,9 +473,14 @@ def labware_xml(spec: WetlabSpec, layout: SceneLayout, agar_ml: float | None = N
 
 
 def scene_xml(
-    spec: WetlabSpec, layout: SceneLayout, robot_bodies: str = "", robot_extras: str = "", timestep: float = 0.002, markers: str = ""
+    spec: WetlabSpec, layout: SceneLayout, robot_bodies: str = "", robot_extras: str = "", timestep: float = 0.002, markers: str = "", backdrop: str | None = None
 ) -> str:
-    """A complete MJCF model: bench, labware and (optionally) a compiled robot and task markers."""
+    """A complete MJCF model: bench, labware and (optionally) a compiled robot and task markers.
+
+    ``backdrop`` is a folder with six pictures (``SKY_FACES``) that the cameras see far behind the
+    bench in place of the plain sky; the grid drawn on the bench top goes away with it. Nothing
+    that is simulated changes.
+    """
     return f"""<mujoco model="wetlab_bench">
   <compiler angle="radian" autolimits="true"/>
   <option timestep="{timestep}" integrator="implicitfast" cone="elliptic" impratio="10">
@@ -446,7 +495,7 @@ def scene_xml(
   </visual>
 {defaults_xml()}
   <asset>
-    {assets_xml(spec, layout)}
+    {assets_xml(spec, layout, backdrop)}
   </asset>
   <worldbody>
     <light name="key" pos="0.2 -0.6 1.6" dir="0.1 0.4 -1" diffuse="0.6 0.6 0.6" castshadow="true"/>
@@ -455,7 +504,7 @@ def scene_xml(
     <camera name="top" pos="0.35 0 1.6" xyaxes="0 -1 0 1 0 0" fovy="42"/>
     <camera name="front" pos="-0.9 0 0.35" xyaxes="0 -1 0 0.2 0 0.98" fovy="42"/>
     <camera name="side" pos="0.35 -1.3 0.35" xyaxes="1 0 0 0 0.2 0.98" fovy="42"/>
-{bench_xml(layout)}
+{bench_xml(layout, in_lab=backdrop is not None)}
 {labware_xml(spec, layout)}
 {markers}
 {robot_bodies}

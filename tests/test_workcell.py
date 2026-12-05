@@ -3,6 +3,8 @@
 Needs the robot model (``python -m wetlab_bench fetch``); skipped where it has not been fetched.
 """
 
+import math
+
 import numpy as np
 import pytest
 
@@ -131,6 +133,29 @@ def test_reference_keeps_every_rule(seed):
 
 
 @needs_robot
+@pytest.mark.parametrize("agar_ml, flask_ml", [(250.0, 500), (100.0, 250)])
+def test_reference_follows_the_flask_it_is_given(agar_ml, flask_ml):
+    """Another fill, or the smaller flask the bench picks for 100 mL: the waiting tilts move with the tilt at which that flask starts to pour."""
+    from wetlab_bench.policy import run_policy
+
+    cell = Workcell(seed=1000, agar_ml=agar_ml)
+    assert cell.spec.flask.nominal_ml == flask_ml
+    script = scripted.Scripted(cell)
+    starts = scripted.spill_tilt(cell.liquid.flask_vessel, agar_ml)
+    assert script.READY < script.NEARLY < starts, "the flask must not pour while it waits beside the dish"
+    report = run_policy(script, 1000, cell=cell)
+    assert report["passed"], report["broken"]
+
+
+@needs_robot
+def test_reference_waits_at_the_tilts_it_was_filmed_with():
+    cell = Workcell(seed=0)
+    script = scripted.Scripted(cell)
+    assert (script.READY, script.NEARLY) == (scripted.Scripted.READY, scripted.Scripted.NEARLY)
+    assert math.degrees(scripted.spill_tilt(cell.liquid.flask_vessel, 150.0)) == pytest.approx(88.8, abs=0.1)
+    cell.close()
+
+
 @pytest.mark.parametrize("name", [name for name in scripted.VARIANTS if name != "pass"])
 def test_each_failure_breaks_its_rule(name):
     report = scripted.run(name, 0)
@@ -301,3 +326,103 @@ def test_what_the_brief_says_about_the_hands_is_what_the_model_has():
         assert np.all(limits[:, 0] < obs["arms"][name]["q"]) and np.all(obs["arms"][name]["q"] < limits[:, 1])
     assert info["labware"]["dish"]["seated_lid_underside_above_bench_m"] == pytest.approx(obs["objects"]["dish_lid"]["pos"][2], abs=3e-4)
     cell.close()
+
+
+@needs_robot
+def test_a_contestant_folder_offers_only_what_its_track_allows(tmp_path):
+    import subprocess
+
+    from wetlab_bench import contest
+
+    first = contest.set_up("first_try", tmp_path / "first")
+    assert {path.name for path in first.iterdir()} == {"BRIEF.md", "PROMPT.md", "example_open_and_close.py", "wb"}
+    assert str(first) in (first / "PROMPT.md").read_text() and "no practice episodes" in (first / "PROMPT.md").read_text()
+    run = lambda folder, *words: subprocess.run(["./wb", *words], cwd=folder, capture_output=True, text=True)  # noqa: E731
+    assert "lint ok" in run(first, "lint", "--policy", "example_open_and_close.py").stdout
+    refused = run(first, "eval", "--policy", "example_open_and_close.py")
+    assert refused.returncode == 2 and "no practice episodes" in refused.stdout
+    assert "5 s" in run(first, "rules").stdout or "5 seconds" in run(first, "rules").stdout
+    practice = contest.set_up("practice", tmp_path / "practice", episodes=1)
+    assert "1 development episodes" in (practice / "PROMPT.md").read_text()
+    assert run(practice, "eval", "--policy", "example_open_and_close.py", "--held-out").returncode == 2
+    once = run(practice, "eval", "--policy", "example_open_and_close.py", "--seed", "0")
+    assert "development episodes used: 1 of 1" in once.stdout, once.stdout + once.stderr
+    assert "refused" in run(practice, "eval", "--policy", "example_open_and_close.py", "--seed", "1").stdout
+    (first / "policy.py").write_text("def act(obs):\n    return None\n")
+    with pytest.raises(FileExistsError):
+        contest.set_up("first_try", first)
+
+
+@needs_robot
+def test_a_harness_takes_over_when_the_vla_does_not_reach_its_sub_goal():
+    """Code calls the VLA for one sub-goal, checks it, and does the job itself when the time is up."""
+    from wetlab_bench.harness import EndEffectorVLA, Harness, Stage, flask_lifted, hold_still
+    from wetlab_bench.policy import run_policy
+
+    policy = Harness(EndEffectorVLA(hold_still), [Stage("grasp", "pick up the flask", reached=flask_lifted(), limit_s=1.0)], then=scripted.Scripted())
+    report = run_policy(policy, seed=0)
+    assert policy.log == [{"stage": "grasp", "goal": "pick up the flask", "reached": False, "seconds": 1.0, "model_calls": 10}]
+    assert report["passed"], report["broken"]  # the stand-in broke nothing, so the code's plate still counts
+
+
+@needs_robot
+def test_a_vla_s_end_effector_steps_move_one_arm_and_nothing_else():
+    """Rows of (dx, dy, dz, rx, ry, rz, gripper) are steps in the arm's own frame, from pictures and its own state only."""
+    from wetlab_bench.harness import EndEffectorVLA, Harness, Stage
+    from wetlab_bench.policy import run_policy
+
+    seen = []
+
+    def up(images, state, instruction):
+        seen.append((images, state, instruction))
+        return np.array([[0, 0, 1.0, 0, 0, 0, -1.0]] * 5)  # a chunk: straight up, fingers open
+
+    cell = Workcell(seed=0)
+    policy = Harness(EndEffectorVLA(up), [Stage("lift", "raise the hand", limit_s=1.0)])
+    before = cell.start()["arms"]
+    report = run_policy(policy, seed=0, cell=cell)
+    images, state, instruction = seen[0]
+    assert list(images) == ["front", "wrist"] and all(image.shape == (256, 256, 3) for image in images.values())
+    assert state.shape == (8,) and instruction == "raise the hand"
+    assert len(seen) == 2 and policy.log[0]["reached"] is False  # ten steps a second, five per chunk, for one second
+    after = cell.observe()["arms"]
+    assert after["pour"]["tool_pos"][2] - before["pour"]["tool_pos"][2] > 0.05, "the pour hand should have risen"
+    assert np.linalg.norm(after["lid"]["tool_pos"] - before["lid"]["tool_pos"]) < 0.002, "the other arm was not asked to move"
+    assert report["ended"] == "policy_finished"
+
+
+@needs_robot
+def test_the_lab_backdrop_changes_what_cameras_see_and_nothing_else():
+    """Same seed, same controller: the plate and every number measured on it are identical; the pictures are not."""
+    from wetlab_bench.policy import run_policy
+
+    reports, pictures, sizes = {}, {}, {}
+    for backdrop in ("plain", "lab"):
+        cell = Workcell(seed=1, backdrop=backdrop)
+        sizes[backdrop] = (cell.model.nq, cell.model.nv, cell.model.nu, cell.model.nbody)
+        reports[backdrop] = run_policy(scripted.Scripted(), 1, cell=cell)
+        pictures[backdrop] = cell.render("front", (96, 128))
+    assert sizes["plain"] == sizes["lab"]
+    assert reports["plain"]["passed"] and reports["lab"]["passed"]
+    assert reports["plain"]["measured"] == reports["lab"]["measured"]
+    assert reports["plain"]["broken"] == reports["lab"]["broken"]
+    assert np.abs(pictures["plain"].astype(int) - pictures["lab"].astype(int)).mean() > 5
+    with pytest.raises(ValueError):
+        Workcell(seed=1, backdrop="nowhere")
+
+
+@needs_robot
+def test_demonstrations_play_back_to_an_accepted_plate_and_never_come_from_held_out_seeds():
+    from wetlab_bench import demos
+
+    arrays, report = demos.record(2, cameras=(("front", (32, 32)), ("wrist_pour", (32, 32))), hold=5)
+    assert report["passed"]
+    frames = len(arrays["state"])
+    assert arrays["state"].shape == (frames, 16) and arrays["action"].shape == (frames, 16) and frames > 100
+    assert arrays["image_front"].shape == (frames, 32, 32, 3) and arrays["image_wrist_pour"].dtype == np.uint8
+    assert np.abs(arrays["action"][:-1, :7] - arrays["state"][1:, :7]).max() < 0.2  # a target is near where the arm is next
+    again = demos.play_back(arrays["action"], 2, hold=5)  # through the adapter a camera-driven model uses
+    assert again["passed"], again["broken"]
+    with pytest.raises(ValueError):
+        demos.record(1003)
+
