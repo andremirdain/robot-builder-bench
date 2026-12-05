@@ -403,6 +403,14 @@ priced parts kit, lives on the branch
 
 ### Glass pipette aspiration in Isaac Sim
 
+The [hackathon demo](media/aspiration_demo.mp4) shows the scripted reference and three
+failure cases. In the [full passing trial](media/aspiration_pass.mp4), the robot moved
+13.69 mL of media to waste with zero measured scrape or spill. The
+[final inspection](media/aspiration_before_after.jpg) shows the dish level and empty.
+The [floor scrape](media/aspiration_scrape.mp4), [spill](media/aspiration_spill.mp4) and
+[lid contact](media/aspiration_tip_contact.mp4) each have a [measured score](results/aspiration).
+All four recordings used seed 0 and the same scripted controller in Isaac Sim 6.2.
+
 This second task places two Franka Panda arms in a Class II biosafety cabinet in the teaching
 lab. The right arm parks the lid and grips the glass pipette. The left arm lifts the dish level,
 then tilts it to pool the media at one edge. The right arm aspirates there, switches suction off
