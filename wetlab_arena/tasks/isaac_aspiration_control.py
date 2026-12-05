@@ -436,7 +436,12 @@ class IsaacAspirationController:
                          not any(path == body or path.startswith(body + '/') for body in BODIES.values()))):
                     hits.add('station')
                 return True
-            self.scene_query.overlap_sphere(TIP_RADIUS_M, Float3(*map(float, centre)), static_hit, False)
+            if self.scene_query is not None:
+                try:
+                    self.scene_query.overlap_sphere(TIP_RADIUS_M, Float3(*map(float, centre)), static_hit, False)
+                except (AttributeError, RuntimeError) as error:
+                    print(f'[contacts] Static scene query unavailable: {error}', flush=True)
+                    self.scene_query = None
         return {'t': self.t, 'left_pos': self._logical_tcp('left'), 'right_pos': self._logical_tcp('right'),
                 'left_held': self.held['left'], 'right_held': self.held['right'],
                 'left_grip': self.closed['left'], 'right_grip': self.closed['right'],

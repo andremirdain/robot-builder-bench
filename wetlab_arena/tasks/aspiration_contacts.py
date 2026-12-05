@@ -47,7 +47,7 @@ class PipetteContactView:
             if view is None or not view.check() or view.filter_count != len(self.filters):
                 raise RuntimeError('Could not bind the pipette and its contact filters')
             self.view = view
-        except (AttributeError, RuntimeError, ValueError) as error:
+        except (AssertionError, AttributeError, RuntimeError, ValueError) as error:
             print(f'[contacts] Native pipette contact view unavailable: {error}', flush=True)
 
     def points(self):
@@ -67,6 +67,6 @@ class PipetteContactView:
                         # Contact offsets can produce speculative points in free air.
                         if separations[i] <= 0 or (abs(impulses[i]) > 0 and separations[i] <= .0001):
                             yield other, points[i]
-        except (AttributeError, RuntimeError, ValueError) as error:
+        except (AssertionError, AttributeError, RuntimeError, ValueError) as error:
             print(f'[contacts] Native pipette contact view interrupted: {error}', flush=True)
             self.view = None
