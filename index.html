@@ -38,8 +38,11 @@
 <body>
   <main>
     <header><strong>Robot Builder Bench</strong><span>Isaac Sim 6.2 · Wet lab</span></header>
-    <h1>Can a robot empty a culture dish without scraping it?</h1>
-    <p class="intro">When a scientist removes media from a dish of adherent mammalian cells, the sample they need to keep is attached to the bottom. A glass pipette dragged across that surface can dislodge cells even if every drop of media reaches the waste flask. In this simulation, the right arm sets the lid aside and picks up the pipette. The left arm tilts the dish so the pink media pools at the rim, where the pipette draws it into a waste flask.</p>
+    <h1>Can a robot remove the liquid without disturbing the cells?</h1>
+    <div class="intro">
+      <p>Imagine testing whether a drug slows the growth of human cells. A scientist can grow the same kind of cells in several shallow dishes, add the drug to half of them, and compare cell growth in the treated and untreated dishes. Keeping cells alive and growing outside the body like this is called <strong>cell culture</strong>. In this kind of culture, the cells grow attached to the bottom of the dish. The liquid above them, called <strong>media</strong>, supplies the nutrients they need.</p>
+      <p>As the cells use nutrients and release waste into the liquid, the scientist periodically replaces the old media with fresh media. The video shows the first part of that change. One robot arm tilts the dish so the pink media pools at the rim. The other draws it away with a glass pipette. Fresh media would go in next. If the tip scrapes cells off the bottom, a scientist who later counts fewer cells could mistake a handling error for an effect of the drug.</p>
+    </div>
     <div class="layout">
       <section aria-label="Video player">
         <video id="player" controls playsinline preload="metadata" poster="media/aspiration_demo_preview.jpg" aria-labelledby="clip-title" src="media/aspiration_demo.mp4"></video>
