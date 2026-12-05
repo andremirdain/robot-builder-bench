@@ -22,7 +22,7 @@ under `media/videos/model_built_machines/`. Nothing here has been built as hardw
 | `kit_robot_pours.mp4` | the reference pourer (9 parts, $533 of a $1,500 budget) pours 20 mL of agar into a dish: task `t5_pour`, seed 0, score 1.0, 19.85 mL in the dish, none spilled | a real scored episode, 37.8 simulated seconds shown in 9.9 s. Drawn for the film only: stronger liquid colour, the liquid in the flask and the stream redrawn along the simulated path, bench grid and axis marks hidden. Details in `task_clips_facts.json` |
 | `kit_robot_lifts_lid.mp4` | the reference lid lifter (4 parts, $172.40) lifts a dish lid, holds it as a shield and puts it back: task `t3_lid`, seed 0, score 1.0 | a real scored episode |
 | `arm_assembles.mp4`, `arm_comes_apart.mp4`, `parts_swap.mp4` | the six-axis arm sliding together part by part, coming apart, and trading its hand for other end effectors | single shots of `modularity.mp4`; parts slide in leaning along the arm so the motion reads from this camera |
-| `arm_assembles_topdown.mp4` | the arm's 14 parts lying apart seen from straight above, then joining in assembly order | ends with the arm lying flat |
+| `arm_assembles_topdown.mp4`, `arm_assembles_then_stands.mp4` | the arm's 14 parts lying apart seen from straight above, then joining in assembly order; the second cut continues as the arm tips up onto its base plate and the camera comes round to the studio view | the first ends with the arm lying flat |
 | `tray_to_robot.mp4`, `tray_to_pourer.mp4` | the whole kit as a tray; the parts one design needs lift out and build the machine beside it (the six-axis arm, the reference pourer) | fixed camera from above; unused parts stay in the tray |
 | `arm_pours.mp4` | a reference arm of four joint modules ($1,442.30 of a $1,500 budget) pours 20 mL of agar: task `t5_pour`, seed 0, score 1.0, 19.83 mL in the dish, none spilled | a real scored episode, 45.4 simulated seconds shown in 16 s; what is drawn differently from the simulation is listed in `arm_pours_facts.json`. Its design and controller are in `reference/t5_pour_arm/` (branch `bench-ready` until merged here) |
 | `lab_trailer.mp4` | showcase machines moving in the lab room | interim cut. The motions are scripted for the camera; they are not task attempts |
@@ -40,4 +40,3 @@ under `media/videos/model_built_machines/`. Nothing here has been built as hardw
 | `arm_flatlay.jpg`, `arm_flatlay_pathtraced.jpg` | the six-axis arm taken apart, its 14 parts from straight above; the second is path-traced |
 | `kit_flatlay_pathtraced.jpg` | the whole kit from above, path-traced |
 | `machines_wall.jpg` | all 48 machines of the switching film on one wall |
-| `combinations.jpg` | machines grouped by what was swapped: end effector, arm, base |
