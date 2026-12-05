@@ -5,6 +5,8 @@ From the repository root:
 
 Use --variant smoke for just the two camera images. A full run records and
 scores each episode together. Each run has a fresh local and Modal directory.
+Use --variant pass --view front for the operator's camera, or --variant smoke
+--view front for a single camera preview.
 """
 
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
@@ -79,7 +81,7 @@ if modal.is_local():
     )
 
 
-def run_recorder(project, out, phase, seed, profile):
+def run_recorder(project, out, phase, seed, profile, view):
     physics = phase == "pass-physics"
     command = [
         "timeout", "--kill-after=15", str((23 if phase == "smoke" else 55) * 60),
@@ -91,6 +93,8 @@ def run_recorder(project, out, phase, seed, profile):
         command.append("--physics-check")
     if profile != "nominal":
         command.extend(["--reference-profile", profile])
+    if view == "front":
+        command.extend(["--view", "front"])
     # Stream Kit diagnostics to the dashboard and keep the log with the frames
     # if Kit fails or hits the hard deadline.
     with (out / f"{phase}.log").open("w") as log:
@@ -127,8 +131,9 @@ def attempt_name(phase, profile):
     timeout=60 * 60, scaledown_window=2,
     volumes={str(STORE): volume, str(SHADER_SEED): shader_cache.with_mount_options(read_only=True)},
 )
-def render(run_id: str, phase: str, seed: int, profile: str = "nominal"):
+def render(run_id: str, phase: str, seed: int, profile: str = "nominal", view: str = "benchmark"):
     if (phase not in ("smoke", "pass-physics", *EPISODES) or profile not in ("nominal", FALLBACK)
+            or view not in ("benchmark", "front") or (view == "front" and phase not in ("smoke", "pass"))
             or not run_id or run_id in (".", "..") or Path(run_id).name != run_id):
         raise ValueError("Invalid render attempt")
     key = attempt_name(phase, profile)
@@ -146,18 +151,20 @@ def render(run_id: str, phase: str, seed: int, profile: str = "nominal"):
                                 dirs_exist_ok=True, ignore_dangling_symlinks=True)
             except OSError as error:
                 print(f"[{key}] Starting with a partially warmed shader cache: {error}", flush=True)
-        status = run_recorder(project, out, phase, seed, profile)
+        status = run_recorder(project, out, phase, seed, profile, view)
     volume.commit()
     return status, sorted(p.name for p in out.iterdir() if p.is_file()), modal.current_function_call_id()
 
 
-def read_outcome(directory, phase, profile, seed, status):
+def read_outcome(directory, phase, profile, seed, status, view="benchmark"):
     physics = phase == "pass-physics"
     variant = "pass" if physics else phase
     result = {"status": status, "phase": phase, "profile": profile, "seed": seed, "accepted": False}
     if phase == "smoke":
+        cameras = ("front",) if view == "front" else ("workcell", "dish")
         result["accepted"] = status == 0 and all(
-            (directory / f"smoke-{camera}.png").is_file() for camera in ("workcell", "dish"))
+            (directory / f"smoke-{camera}.png").is_file() and (directory / f"smoke-{camera}.png").stat().st_size > 0
+            for camera in cameras)
         return result
     scores = sorted(directory.glob("*.json"))
     if len(scores) != 1:
@@ -169,6 +176,18 @@ def read_outcome(directory, phase, profile, seed, status):
     result.update(score=score_path.name, backend=score.get("backend"), broken=score.get("broken"),
                   measured=score.get("measured"), tip_speed_scale=score.get("tip_speed_scale"),
                   score_sha256=hashlib.sha256(score_path.read_bytes()).hexdigest())
+    if view == "front":
+        result["view"] = score.get("view")
+        camera = score.get("camera") or {}
+        result["camera"] = camera
+        if (score_path.name != "pass-front.json" or result["view"] != view
+                or score.get("final_dish_level") is not True or score.get("final_dry_mesh") is not True):
+            result["error"] = "Front view requires a scored pass with a level, dry final dish"
+            return result
+        if (camera.get("prim") != "/World/AspirationCameras/Front" or camera.get("resolution") != [1920, 1080]
+                or not all((directory / f"pass-front-{when}.png").is_file() for when in ("before", "after"))):
+            result["error"] = "Missing 1080p front camera metadata or inspection images"
+            return result
     if not physics:
         clip = score_path.with_suffix(".mp4")
         if not clip.is_file() or not clip.stat().st_size or score.get("before_frame_s") is None:
@@ -190,11 +209,15 @@ def publish(src, target):
 
 
 @app.local_entrypoint()
-def main(variant: str = "smoke", seed: int = 0, out: str = "runs/isaac_aspiration", reveal: bool = False):
+def main(variant: str = "smoke", seed: int = 0, out: str = "runs/isaac_aspiration", reveal: bool = False,
+         view: str = "benchmark"):
     if variant not in VARIANTS:
         raise ValueError("Choose one of " + ", ".join(VARIANTS))
+    if view not in ("benchmark", "front") or (view == "front" and variant not in ("pass", "smoke")):
+        raise ValueError("Use --view benchmark, or use --view front with --variant pass or smoke")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    run_id = f"{stamp}-{variant}-{uuid4().hex[:8]}"
+    label = f"{variant}-front" if view == "front" else variant
+    run_id = f"{stamp}-{label}-{uuid4().hex[:8]}"
     local = Path(out).expanduser().resolve() / run_id
     local.mkdir(parents=True, exist_ok=False)
     remote_root = f"/runs/{run_id}"
@@ -206,7 +229,7 @@ def main(variant: str = "smoke", seed: int = 0, out: str = "runs/isaac_aspiratio
         key = attempt_name(phase, profile)
         directory = local / "attempts" / key
         directory.mkdir(parents=True)
-        status, names, call_id = render.remote(run_id, phase, seed, profile)
+        status, names, call_id = render.remote(run_id, phase, seed, profile, view)
         # Download and reveal the motion clip before fetching logs or stills.
         for name in sorted(names, key=lambda n: (not n.endswith(".mp4"), n)):
             target = directory / name
@@ -215,7 +238,7 @@ def main(variant: str = "smoke", seed: int = 0, out: str = "runs/isaac_aspiratio
                 for chunk in volume.read_file(f"{remote_root}/{key}/{name}"):
                     dest.write(chunk)
             partial.replace(target)
-            if target.suffix == ".mp4":
+            if view == "benchmark" and target.suffix == ".mp4":
                 # Reserve canonical episode filenames for paired, verified scores.
                 preview_name = (name if profile == "nominal" and name.endswith("-unexpected.mp4")
                                 else f"{target.stem}-{profile}.mp4")
@@ -226,10 +249,11 @@ def main(variant: str = "smoke", seed: int = 0, out: str = "runs/isaac_aspiratio
                     if reveal and sys.platform == "darwin":
                         reveal = False
                         subprocess.run(["open", "-R", str(preview)], check=False)
-            if profile == "nominal" and (variant != "all" or "-unexpected." in name or target.suffix == ".log"):
+            if profile == "nominal" and (view == "benchmark" and variant != "all"
+                                         or "-unexpected." in name or target.suffix == ".log"):
                 publish(target, local / name)
         print(f"[{key}] Downloaded {len(names)} files.", flush=True)
-        result = read_outcome(directory, phase, profile, seed, status)
+        result = read_outcome(directory, phase, profile, seed, status, view)
         result["modal_call_id"] = call_id
         return result
 
@@ -263,7 +287,7 @@ def main(variant: str = "smoke", seed: int = 0, out: str = "runs/isaac_aspiratio
                     result = {"status": 1, "accepted": False, "phase": phase, "profile": profile,
                               "error": f"{type(error).__name__}: {error}"}
                 attempts[key] = result
-                if result["accepted"] and phase in EPISODES:
+                if result["accepted"] and (phase in EPISODES or view == "front"):
                     selected[phase] = key
                     source = local / "attempts" / key
                     for path in source.glob(f"{phase}*"):
@@ -277,11 +301,19 @@ def main(variant: str = "smoke", seed: int = 0, out: str = "runs/isaac_aspiratio
                             and (phase, FALLBACK) not in submitted):
                         launch(phase, FALLBACK)
 
-    manifest = {"run_id": run_id, "seed": seed, "volume": VOLUME_NAME,
+    manifest = {"run_id": run_id, "seed": seed, "view": view, "volume": VOLUME_NAME,
                 "remote_root": remote_root, "selected_attempts": selected, "attempts": attempts}
     manifest_path = local / "attempts.json"
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
     uploads = [manifest_path]
+    if view == "front" and variant in selected:
+        preview = local / ("smoke-front.png" if variant == "smoke" else "pass-front.mp4")
+        uploads.append(preview)
+        if variant == "pass":
+            uploads.append(local / "pass-front.json")
+        print(f"Ready to watch: {preview}", flush=True)
+        if reveal and sys.platform == "darwin":
+            subprocess.run(["open", "-R", str(preview)], check=False)
     if variant == "all" and all(phase in selected for phase in EPISODES):
         subprocess.run([sys.executable, str(Path(__file__).with_name("record_aspiration.py")),
                         "--assemble-existing", "--out", str(local)], check=True)

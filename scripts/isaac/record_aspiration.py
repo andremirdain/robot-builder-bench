@@ -27,6 +27,11 @@ EXPECTED_RULES = {"pass": set(), "scrape": {"floor"}, "spill": {"spill", "transf
 PHYSICS_DT = 0.005
 CONTROL_DT = 4 * PHYSICS_DT
 FPS = 25
+# Fixed operator camera, in deck-relative metres. The bench has +Y toward the back.
+FRONT_EYE = (0., -1.05, .88)
+FRONT_LOOK_AT = (0., .025, .44)
+FRONT_FOCAL_MM = 22.
+FRONT_SIZE = (1920, 1080)
 MIN_LEVEL_COSINE = 0.999390827  # cos(2 degrees)
 
 
@@ -81,7 +86,7 @@ def locate_stage_assets(stage):
 
 
 class CameraPair:
-    def __init__(self, stage, station, sim):
+    def __init__(self, stage, station, sim, view="benchmark"):
         import carb.eventdispatcher
         import carb.settings
         import omni.graph.core as og
@@ -100,16 +105,25 @@ class CameraPair:
         settings.set_int("/rtx/rtpt/maxBounces", 8)
         settings.set_int("/rtx/rtpt/maxSpecularAndTransmissionBounces", 8)
         settings.set_bool("/rtx/pathtracing/fractionalCutoutOpacity", True)
+        if view == "front":
+            # The operator sees the cabinet through the vendor CAD's clear sash.
+            settings.set_bool("/rtx/raytracing/fractionalCutoutOpacity", True)
         self.frame_counts = {}
         self.warmed = False
-        for name, focal, size in (("Workcell", 10., (768, 480)), ("Dish", 48., (512, 480))):
+        self.detail_pose = None
+        cameras = (("Front", FRONT_FOCAL_MM, FRONT_SIZE),) if view == "front" else (
+            ("Workcell", 10., (768, 480)), ("Dish", 48., (512, 480)))
+        self.sizes = [size for _, _, size in cameras]
+        for name, focal, size in cameras:
             camera = UsdGeom.Camera.Define(stage, f"/World/AspirationCameras/{name}")
             camera.CreateHorizontalApertureAttr(36.)
             camera.CreateVerticalApertureAttr(36. * size[1]/size[0])
             camera.CreateFocalLengthAttr(focal)
             camera.CreateClippingRangeAttr(Gf.Vec2f(0.005, 24.))
             op = camera.AddTransformOp()
-            if name == "Workcell":
+            if name == "Front":
+                self.aim(op, station.world(FRONT_EYE), station.world(FRONT_LOOK_AT))
+            elif name == "Workcell":
                 # Mount the wide camera 40 mm below the cabinet ceiling, inside the sash.
                 self.aim(op, station.world((0., -.18, 1.09)), station.world((0., .08, .25)))
             else:
@@ -147,8 +161,9 @@ class CameraPair:
     def read(self, obs, *, focus='dish'):
         import numpy as np
         from PIL import Image
-        centre = self.station.world(obs[focus + "_pos"])
-        self.aim(self.detail_pose, (centre[0] + .025, centre[1] - .118, centre[2] + .135), centre)
+        if self.detail_pose is not None:
+            centre = self.station.world(obs[focus + "_pos"])
+            self.aim(self.detail_pose, (centre[0] + .025, centre[1] - .118, centre[2] + .135), centre)
         before = dict(self.frame_counts)
         minimum = 1 if self.warmed else 4
         # Isaac Lab's headless RTX pump disables Kit-driven physics while it
@@ -160,8 +175,9 @@ class CameraPair:
                 continue
             self.graphs.evaluate_sync(graph_id=self.pipeline)
             frames = [np.asarray(sensor.get_data()) for sensor in self.sensors]
-            if all(f.ndim == 3 and f.shape[2] >= 3 and f[::8, ::8, :3].std(axis=(0, 1)).max() > 1
-                   for f in frames):
+            if all(f.ndim == 3 and f.shape[:2] == (height, width) and f.shape[2] >= 3
+                   and f[::8, ::8, :3].std(axis=(0, 1)).max() > 1
+                   for f, (width, height) in zip(frames, self.sizes)):
                 self.warmed = True
                 return [Image.fromarray(f[..., :3].astype("uint8")) for f in frames]
         raise RuntimeError(f"RTX camera capture failed at {obs['t']:.3f}s. "
@@ -175,12 +191,17 @@ class CameraPair:
 
 
 class Film:
-    def __init__(self, path, variant):
-        from PIL import ImageFont
+    def __init__(self, path, variant, view="benchmark"):
+        self.front = view == "front"
+        self.before = None
+        width, height = FRONT_SIZE if self.front else (1280, 600)
         self.proc = subprocess.Popen([encoder(), "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
-            "-f", "rawvideo", "-pixel_format", "rgb24", "-video_size", "1280x600", "-framerate", str(FPS),
+            "-f", "rawvideo", "-pixel_format", "rgb24", "-video_size", f"{width}x{height}", "-framerate", str(FPS),
             "-i", "-", "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18",
             "-movflags", "+faststart", str(path)], stdin=subprocess.PIPE)
+        if self.front:
+            return
+        from PIL import ImageFont
         try:
             self.font = ImageFont.truetype("DejaVuSans.ttf", 23)
         except OSError:
@@ -192,9 +213,10 @@ class Film:
                 self.font = ImageFont.truetype(str(Path(get_data_path()) / "fonts/ttf/DejaVuSans.ttf"), 23)
         self.title = {"pass": "Reference attempt", "scrape": "Floor scrape", "spill": "Spill",
                       "tip_contact": "Parked lid contact", "policy": "External policy"}[variant]
-        self.before = None
 
     def frame(self, images, obs, phase, summary, *, before_after=False, verdict=None):
+        if self.front:
+            return images[0]
         from PIL import Image, ImageDraw, ImageOps
         frame = Image.new("RGB", (1280, 600), (15, 25, 33))
         if before_after and self.before is not None:
@@ -268,13 +290,13 @@ def run_one(args, sim):
     plumbing.update(obs, model)
     args.out.mkdir(parents=True, exist_ok=True)
     if args.variant == "smoke":
-        camera = CameraPair(stage, station, sim)
+        camera = CameraPair(stage, station, sim, args.view)
         try:
             with startup_step("first robot control step"):
                 obs = controller.step({}, dt=CONTROL_DT)
             plumbing.update(obs, model)
-            with startup_step("first RTX frame capture from both cameras"):
-                workcell, dish = camera.read(obs)
+            with startup_step("first RTX frame capture"):
+                images = camera.read(obs)
             import numpy as np
             after = controller.observe()
             for key in ("dish_pos", "lid_pos", "pipette_pos", "tip_pos"):
@@ -283,9 +305,10 @@ def run_one(args, sim):
             for side in ("left", "right"):
                 if not np.allclose(after["arm_q"][side], obs["arm_q"][side], rtol=0., atol=1e-5):
                     raise RuntimeError(f"Camera capture advanced the {side} arm's measured joints")
-            workcell.save(args.out / "smoke-workcell.png")
-            dish.save(args.out / "smoke-dish.png")
-            print("Captured both Isaac RTX cameras after a dual-arm PhysX control step.", flush=True)
+            names = ("front",) if args.view == "front" else ("workcell", "dish")
+            for shot, image in zip(names, images):
+                image.save(args.out / f"smoke-{shot}.png")
+            print(f"Captured Isaac RTX view {args.view} after a dual-arm PhysX control step.", flush=True)
         finally:
             camera.close()
             controller.close()
@@ -298,7 +321,7 @@ def run_one(args, sim):
         policy.reset({"seed": args.seed, "physics_dt_s": PHYSICS_DT, "control_dt_s": CONTROL_DT,
                       "radius_m": SPEC.inner_radius_m, "initial_ml": model.initial_ml})
     name = args.variant if args.policy is None else "policy"
-    camera = None if args.physics_check else CameraPair(stage, station, sim)
+    camera = None if args.physics_check else CameraPair(stage, station, sim, args.view)
     held = set()
     phase = "Starting pose"
     phases = []
@@ -355,7 +378,7 @@ def run_one(args, sim):
     try:
         with tempfile.TemporaryDirectory(dir=args.out) as scratch:
             output = Path(scratch)/"episode.mp4"
-            film = Film(output, name) if camera is not None else None
+            film = Film(output, name, args.view) if camera is not None else None
             try:
                 for tick in range(round(120/CONTROL_DT)+1):
                     if tick % 2 == 0:
@@ -369,7 +392,7 @@ def run_one(args, sim):
                             lid_closeup = phase in ("Approach parked lid", "Touch parked lid", "Withdraw from lid")
                             images = camera.read(obs, focus='lid' if lid_closeup else 'dish')
                             if before_eligible:
-                                film.before = images[1].copy()
+                                film.before = images[-1].copy()
                             first = next(iter(model.failures.values()), None)
                             flag = f"FAIL  {first['rule']} at {first['t']:.2f} s" if first else None
                             film.send(film.frame(images, obs, phase, model.read(), verdict=flag))
@@ -426,6 +449,12 @@ def run_one(args, sim):
                               final_dry_mesh=dry, before_frame_s=before_time if film is not None else None,
                               open_level_inspection_s=before_time, phases=phases,
                               suction_readings=suction_readings, first_rule_observations=first_rule_observations)
+                if film is not None:
+                    report["view"] = args.view
+                    if args.view == "front":
+                        report["camera"] = {"prim": "/World/AspirationCameras/Front", "resolution": FRONT_SIZE,
+                                            "eye_deck_m": FRONT_EYE, "look_at_deck_m": FRONT_LOOK_AT,
+                                            "focal_length_mm": FRONT_FOCAL_MM}
                 if args.policy is None:
                     report["tip_speed_scale"] = args.tip_speed_scale
                     report["reference_profile"] = args.reference_profile
@@ -433,7 +462,7 @@ def run_one(args, sim):
                                and before_time is not None)
                 else:
                     success = report["passed"]
-                stem = name if success else name + "-unexpected"
+                stem = name + ("-front" if args.view == "front" else "") + ("" if success else "-unexpected")
                 if not success:
                     report["diagnostics"] = {"phase": phase, "last_complete_observation": obs}
                     try:
@@ -455,7 +484,7 @@ def run_one(args, sim):
                     final_frame.save(args.out / (stem + "-final.jpg"))
                     if film.before is not None:
                         film.before.save(args.out / (stem + "-before.png"))
-                    images[1].save(args.out / (stem + "-after.png"))
+                    images[-1].save(args.out / (stem + "-after.png"))
                 report["matched_expected_outcome"] = bool(success)
                 (args.out / (stem + ".json")).write_text(
                     json.dumps(report, indent=2, default=lambda scalar: scalar.item()) + "\n")
@@ -475,13 +504,15 @@ def run_one(args, sim):
     return 0 if success else 1
 
 
-def join_clips(out):
-    """Assemble the four real, scored episodes produced for the same seed."""
+def join_clips(out, view="benchmark"):
+    """Assemble four scored episodes recorded with the same seed and view."""
     seeds = set()
+    suffix = "-front" if view == "front" else ""
     for variant in VARIANTS:
-        clip = out / f"{variant}.mp4"
-        score = json.loads((out / f"{variant}.json").read_text())
-        if (score["variant"] != variant or set(score["broken"]) != EXPECTED_RULES[variant]
+        clip = out / f"{variant}{suffix}.mp4"
+        score = json.loads((out / f"{variant}{suffix}.json").read_text())
+        if (score.get("view", "benchmark") != view or score["variant"] != variant
+                or set(score["broken"]) != EXPECTED_RULES[variant]
                 or score["passed"] != (variant == "pass") or score["ended"] != "finished"
                 or score.get("before_frame_s") is None or not clip.is_file() or not clip.stat().st_size):
             raise ValueError(f"{variant} has no complete clip with the expected measured outcome")
@@ -490,12 +521,12 @@ def join_clips(out):
         raise ValueError("Reel episodes have different seeds")
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         manifest = Path(tmp)/"clips.txt"
-        manifest.write_text("".join(f"file '../{variant}.mp4'\n" for variant in VARIANTS))
+        manifest.write_text("".join(f"file '../{variant}{suffix}.mp4'\n" for variant in VARIANTS))
         movie = Path(tmp)/"reel.mp4"
         subprocess.run([encoder(), "-v", "error", "-f", "concat", "-safe", "0", "-i",
                         str(manifest), "-map", "0:v:0", "-c", "copy", "-movflags", "+faststart",
                         str(movie)], check=True)
-        os.replace(movie, out/"reel.mp4")
+        os.replace(movie, out/f"reel{suffix}.mp4")
 
 
 def main(argv=None):
@@ -507,6 +538,8 @@ def main(argv=None):
                         help="Scale the reference controller's fine pipette motions (0.1 to 1)")
     parser.add_argument("--reference-profile", choices=("nominal", "settled-rim"), default="nominal",
                         help="Select a scripted pipette approach; all profiles use the same physical grading")
+    parser.add_argument("--view", choices=("benchmark", "front"), default="benchmark",
+                        help="Film the standard scored split view or a fixed full-frame front operator view")
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--asset-cache", type=Path, help="Cache for the real cabinet model")
     parser.add_argument("--policy", type=Path, help="Trusted Python file defining act(obs)")
@@ -525,21 +558,22 @@ def main(argv=None):
     if args.assemble_existing:
         if args.policy or args.physics_check or args.variant != "all":
             parser.error("--assemble-existing requires the four recorded reference variants")
-        join_clips(args.out)
+        join_clips(args.out, args.view)
         return 0
     if args.variant == "all" and not args.policy:
         args.out.mkdir(parents=True, exist_ok=True)
         for variant in VARIANTS:
             cmd = [sys.executable, str(Path(__file__).resolve()), "--variant", variant,
                    "--seed", str(args.seed), "--out", str(args.out), "--device", args.device,
-                   "--tip-speed-scale", str(args.tip_speed_scale), "--reference-profile", args.reference_profile]
+                   "--tip-speed-scale", str(args.tip_speed_scale), "--reference-profile", args.reference_profile,
+                   "--view", args.view]
             if args.asset_cache:
                 cmd.extend(["--asset-cache", str(args.asset_cache)])
             if args.physics_check:
                 cmd.append("--physics-check")
             subprocess.run(cmd, check=True)
         if not args.physics_check:
-            join_clips(args.out)
+            join_clips(args.out, args.view)
         return 0
     if args.variant == "smoke":
         faulthandler.dump_traceback_later(120, repeat=True)

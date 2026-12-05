@@ -7,5 +7,8 @@ mkdir -p "$out"
 log=$(mktemp "$out/modal-session.XXXXXXXX")
 echo "Live render log: $PWD/$log"
 uvx_bin=$(command -v uvx || echo "$HOME/.local/bin/uvx")
+if (( $# == 0 )); then
+    set -- --variant all
+fi
 "$uvx_bin" --from modal modal run --profile "${MODAL_PROFILE:-obk9}" \
-    scripts/isaac/modal_aspiration.py --variant all --reveal 2>&1 | tee "$log"
+    scripts/isaac/modal_aspiration.py "$@" --reveal 2>&1 | tee "$log"
