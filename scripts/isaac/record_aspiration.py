@@ -144,10 +144,10 @@ class CameraPair:
         view = Gf.Matrix4d().SetLookAt(Gf.Vec3d(*position), Gf.Vec3d(*target), Gf.Vec3d(0, 0, 1))
         op.Set(view.GetInverse())
 
-    def read(self, obs):
+    def read(self, obs, *, focus='dish'):
         import numpy as np
         from PIL import Image
-        centre = self.station.world(obs["dish_pos"])
+        centre = self.station.world(obs[focus + "_pos"])
         self.aim(self.detail_pose, (centre[0] + .025, centre[1] - .118, centre[2] + .135), centre)
         before = dict(self.frame_counts)
         minimum = 1 if self.warmed else 4
@@ -293,6 +293,7 @@ def run_one(args, sim):
     policy = load_policy(args.policy, args.variant)
     if args.policy is None:
         policy.tip_speed_scale = args.tip_speed_scale
+        policy.reference_profile = args.reference_profile
     if callable(getattr(policy, "reset", None)):
         policy.reset({"seed": args.seed, "physics_dt_s": PHYSICS_DT, "control_dt_s": CONTROL_DT,
                       "radius_m": SPEC.inner_radius_m, "initial_ml": model.initial_ml})
@@ -365,7 +366,8 @@ def run_one(args, sim):
                         if film is not None:
                             liquid.update()
                             plumbing.update(obs, model)
-                            images = camera.read(obs)
+                            lid_closeup = phase in ("Approach parked lid", "Touch parked lid", "Withdraw from lid")
+                            images = camera.read(obs, focus='lid' if lid_closeup else 'dish')
                             if before_eligible:
                                 film.before = images[1].copy()
                             first = next(iter(model.failures.values()), None)
@@ -426,7 +428,7 @@ def run_one(args, sim):
                               suction_readings=suction_readings, first_rule_observations=first_rule_observations)
                 if args.policy is None:
                     report["tip_speed_scale"] = args.tip_speed_scale
-                if args.policy is None:
+                    report["reference_profile"] = args.reference_profile
                     success = (ended == "finished" and set(report["broken"]) == EXPECTED_RULES[args.variant]
                                and before_time is not None)
                 else:
@@ -440,6 +442,8 @@ def run_one(args, sim):
                         report["diagnostics"]["arm_readback_error"] = str(exc)
                 if film is None:
                     stem = f"{name}-physics"
+                    if args.reference_profile != "nominal":
+                        stem += "-" + args.reference_profile
                     if args.tip_speed_scale < 1:
                         stem += "-slow"
                 else:
@@ -501,6 +505,8 @@ def main(argv=None):
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--tip-speed-scale", type=float, default=1.,
                         help="Scale the reference controller's fine pipette motions (0.1 to 1)")
+    parser.add_argument("--reference-profile", choices=("nominal", "settled-rim"), default="nominal",
+                        help="Select a scripted pipette approach; all profiles use the same physical grading")
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--asset-cache", type=Path, help="Cache for the real cabinet model")
     parser.add_argument("--policy", type=Path, help="Trusted Python file defining act(obs)")
@@ -511,6 +517,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if not 0.1 <= args.tip_speed_scale <= 1 or (args.policy and args.tip_speed_scale != 1):
         parser.error("--tip-speed-scale must be 0.1 to 1 and applies only to the scripted reference")
+    if (args.policy or args.variant == "smoke") and args.reference_profile != "nominal":
+        parser.error("--reference-profile applies only to a scripted task episode")
     if args.variant == "smoke" and (args.policy or args.physics_check):
         parser.error("The smoke check exercises only the built-in robot and camera initialization.")
     args.out = args.out.resolve()
@@ -524,7 +532,7 @@ def main(argv=None):
         for variant in VARIANTS:
             cmd = [sys.executable, str(Path(__file__).resolve()), "--variant", variant,
                    "--seed", str(args.seed), "--out", str(args.out), "--device", args.device,
-                   "--tip-speed-scale", str(args.tip_speed_scale)]
+                   "--tip-speed-scale", str(args.tip_speed_scale), "--reference-profile", args.reference_profile]
             if args.asset_cache:
                 cmd.extend(["--asset-cache", str(args.asset_cache)])
             if args.physics_check:

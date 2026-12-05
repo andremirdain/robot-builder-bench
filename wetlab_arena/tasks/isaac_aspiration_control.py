@@ -504,10 +504,12 @@ class IsaacReference:
             raise ValueError(f'Unknown reference variant: {variant}')
         self.variant = variant
         self.tip_speed_scale = 1.0
+        self.reference_profile = "nominal"
         self.reset()
 
     def reset(self, info=None):
         self.sequence = None
+        self.approach_command = None
         self.i = 0
         self.phase = 'start'
         self.entered = self.settled = None
@@ -592,16 +594,29 @@ class IsaacReference:
             tool_offset = np.asarray(o['pipette_pos']) - o['tip_pos']
             return np.asarray(o['dish_pos']) + _rotation(o['dish_quat_wxyz']).apply(local) + tool_offset
 
+        def downhill_direction(o):
+            slope = -_rotation(o['dish_quat_wxyz']).inv().apply([0., 0., 1.])[:2]
+            return slope / max(np.linalg.norm(slope), 1e-9)
+
         def inlet_target(x, z):
-            return lambda o: collar_for_inlet(o, [x, 0., z])
+            def target(o):
+                xy = x * downhill_direction(o) if fixed_rim and x == finish_edge else [x, 0.]
+                return collar_for_inlet(o, [*xy, z])
+            return target
 
         # Enter the tilted opening away from its wall. The right wrist is
         # 125 mm above the mouth; a fast move can swing the tip outside a
         # 42.75 mm-radius dish even if the collar reaches its own waypoint.
+        fixed_rim = self.reference_profile == "settled-rim"
         entry = .022
         bulk_edge = SPEC.inner_radius_m - .00525
         finish_edge = SPEC.inner_radius_m - .00275
         bulk_height = .0024
+        if fixed_rim:
+            # Complete the lateral move while 7 mm above the floor, then stay
+            # at this radial position through both suction phases.
+            bulk_edge = finish_edge = SPEC.inner_radius_m - .0029
+            bulk_height = .00165
         last_sample = None
         last_flow = 0.
         trim = np.zeros(3)
@@ -611,10 +626,8 @@ class IsaacReference:
             now, volume = o['t'], o['liquid']['remaining_ml']
             # Roll can shift the last pool sideways. Follow measured gravity
             # projected into the tilted dish's floor, including small yaw.
-            downslope = -_rotation(o['dish_quat_wxyz']).inv().apply([0., 0., 1.])[:2]
-            direction = downslope / max(np.linalg.norm(downslope), 1e-9)
             height = min(bulk_height, .00075 + .0077 * volume)
-            goal = np.r_[finish_edge * direction, height]
+            goal = np.r_[finish_edge * downhill_direction(o), height]
             actual = np.asarray(o['tip_local'])
             if last_sample is None or volume < last_sample[1]:
                 last_flow = now
@@ -688,11 +701,12 @@ class IsaacReference:
         right_err = np.linalg.norm(right - obs['right_pos'])
         angle_ok = abs(obs['dish_tilt_deg']-tilt) <= .6 or not lg
         reached = check(obs) if check else left_err < .0025 and right_err < tolerance and angle_ok
+        settle_time = .22 if self.reference_profile == "settled-rim" and max_correction is not None else .09
         if reached:
             if self.settled is None:
                 self.settled = now
             # A transient contact can disappear on the following control tick.
-            if now - self.settled >= .09 or name in ('Touch parked lid', 'Touch dish floor'):
+            if now - self.settled >= settle_time or name in ('Touch parked lid', 'Touch dish floor'):
                 self.i += 1
                 self.settled = self.entered = None
         else:
@@ -705,7 +719,18 @@ class IsaacReference:
             # Bound the actual servo request, while the arrival check above
             # still uses the full desired tip displacement.
             measured = np.asarray(obs['right_pos'])
-            right = measured + _limited(right - measured, max_correction * self.tip_speed_scale)
+            step = max_correction * self.tip_speed_scale
+            if self.reference_profile == "settled-rim":
+                # Slew the setpoint by metres per second. It can converge all
+                # the way to a held target despite a small steady servo lag.
+                previous_t, previous = self.approach_command or (now, measured)
+                right = previous + _limited(right - previous, 8. * step * (now - previous_t))
+                right = measured + _limited(right - measured, max(.002, 1.5 * step))
+                self.approach_command = (now, right)
+            else:
+                right = measured + _limited(right - measured, step)
+        else:
+            self.approach_command = None
         yaw = _yaw_degrees(_rotation(obs['lid_quat_wxyz'])) if align_lid else 0.
         return {'left': {'pos': left.tolist(), 'grip': lg, 'tilt_deg': tilt},
                 'right': {'pos': right.tolist(), 'grip': rg, 'yaw_deg': yaw}, 'suction': suction}
