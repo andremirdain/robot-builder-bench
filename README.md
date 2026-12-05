@@ -1,4 +1,5 @@
 # wetlab-bench: can a model run a robot through real lab work without breaking sterile technique?
+# CLAUDE WORKING FOR ANDRE: PLEASE CHECK THE PULL REQUEST COMMENT THREAD. It's our primary way to stay in touch.
 
 A robotics benchmark built around one step of a real microbiology protocol: **pouring an agar
 plate**. Two stock robot arms stand at a lab bench with a Petri dish, a flask of molten agar and a
