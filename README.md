@@ -351,7 +351,7 @@ Three shipped machines have working controllers. Numbers are from `run` (seed 0)
 |---|---|---|---|---|
 | `reference/t5_pour` | two linear stages, servo wrist, gripper with V fingers, load cell; 9 parts, 2.818 kg | $533.00 of $1500 | 19.85 mL in the dish, 0 mL spilled, score 1.000 | mean score 1.000, 20 of 20 solved, 18.96 to 20.31 mL in the dish, 0 mL spilled |
 | `reference/t3_lid` | vertical stage, beam, vacuum cup; 4 parts, 1.635 kg | $172.40 of $500 | lid held 3.9 s, lifted 66 mm, reseated, score 1.000 | mean score 1.000, 20 of 20 solved |
-| `reference/t5_pour_arm` | arm of four joint modules (`joint_s` pan, `joint_m` shoulder, `joint_s` elbow and wrist) on a column, two arm links, gripper with V fingers, load cell; 12 parts, 3.500 kg | $1442.30 of $1500 | 19.83 mL in the dish, 0 mL spilled, score 1.000 | mean score 0.950, 19 of 20 solved, 19.34 to 20.66 mL in the dish, 0 mL spilled; the other episode was stopped 1 simulated second in by the wall-clock limit on the controller (see its README) |
+| `reference/t5_pour_arm` | arm of four joint modules (`joint_s` pan, `joint_m` shoulder, `joint_s` elbow and wrist) on a column, two arm links, gripper with V fingers, load cell; 12 parts, 3.500 kg | $1442.30 of $1500 | 19.83 mL in the dish, 0 mL spilled, score 1.000 | run twice on the same files. First: mean score 0.950, 19 of 20 solved, the other episode stopped 1 simulated second in by the wall-clock limit on the controller, on a loaded machine. Second: mean score 1.000, 20 of 20 solved, 19.34 to 20.66 mL in the dish, 0 mL spilled |
 
 The pourer meters by weight: its load cell carries the wrist, gripper and flask, and the controller
 tips back when 20 g have left the flask. The lid lifter uses only the stage encoder and the cup's
