@@ -148,7 +148,7 @@ def _demo(args) -> int:
 def _brief(args) -> int:
     from wetlab_bench.brief import brief
 
-    print(brief(evaluations=args.evaluations, robot=args.robot, first_try=args.first_try))
+    print(brief(evaluations=args.evaluations, robot=args.robot, first_try=args.first_try, version=args.brief_version))
     return 0
 
 
@@ -251,6 +251,9 @@ def main(argv=None) -> int:
     brief = commands.add_parser("brief")
     brief.add_argument("--evaluations", type=int, help="state a limit on development episodes in the brief")
     brief.add_argument("--first-try", action="store_true", help="the brief for the track with no practice episodes")
+    from wetlab_bench.brief import CURRENT, VERSIONS
+
+    brief.add_argument("--brief-version", choices=list(VERSIONS), default=CURRENT, help=f"which version of the brief; default: the current one, {CURRENT} (it states the time score)")
     lint = commands.add_parser("lint")
     lint.add_argument("--policy", required=True)
     lint.set_defaults(run=_lint)
@@ -273,6 +276,7 @@ def main(argv=None) -> int:
     contest.add_argument("folder")
     contest.add_argument("--episodes", type=int, default=25, help="practice episodes the wrapper allows (practice track)")
     contest.add_argument("--calc-python", help="interpreter the prompt offers for the contestant's own arithmetic; default: this one")
+    contest.add_argument("--brief-version", choices=list(VERSIONS), default=CURRENT, help=f"which version of the brief the folder gets; default: the current one, {CURRENT}")
     contest.set_defaults(run=contest_module.main)
     from wetlab_bench import harness as harness_module
 

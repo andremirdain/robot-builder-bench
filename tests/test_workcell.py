@@ -195,6 +195,70 @@ def test_the_first_try_brief_offers_no_simulator():
     assert cut(practice) == cut(first), "both tracks are told the same things about the bench, the robots and the rules"
 
 
+def test_the_timed_brief_states_the_time_score_and_the_corrected_brief_is_kept(capsys):
+    import importlib.util
+    from pathlib import Path
+
+    from wetlab_bench.__main__ import main
+    from wetlab_bench.brief import CURRENT, VERSIONS, brief
+    from wetlab_bench.policy import STAND_S
+    from wetlab_bench.score import STANDING_SECONDS, ScoreSpec
+
+    assert CURRENT == "timed" and VERSIONS == {"corrected": 2, "timed": 3}
+    assert STAND_S == STANDING_SECONDS, "the harness lets a plate stand for exactly the time the score counts"
+    cut = lambda text: text.split("## How it is scored")  # noqa: E731
+    flat = lambda text: " ".join(text.split())  # noqa: E731
+    for track in ({"first_try": True}, {"evaluations": 25}):
+        timed, corrected = brief(**track), brief(version="corrected", **track)
+        assert timed == brief(version="timed", **track), "the current version is the timed one"
+        assert cut(timed)[0] == cut(corrected)[0], "a new version changes the scoring section and nothing a contestant is told before it"
+        new, old = cut(timed)[1], cut(corrected)[1]
+        assert "plates_per_hour = 3600 * accepted_plates / total_bench_seconds" in new
+        assert "time_score      = min(1, plates_per_hour / 900)" in new
+        assert "A rejected plate earns nothing, however fast it was made" in flat(new) and "time spent on a rejected plate is still spent" in flat(new)
+        assert "With no plate accepted the score is 0" in new and "Systec Mediafill" in new and "not a measurement" in flat(new)
+        assert "The clock includes the fixed 8 s every poured plate must stand before it is judged" in flat(new)
+        assert "no controller can make more than 450 plates per hour here, a time score of 0.50" in flat(new)
+        assert "The score is the fraction of plates accepted" in flat(old), "the corrected brief still says what its runs were told"
+        assert "plates_per_hour" not in old and "time score" not in old and "per hour" not in old
+        assert "scripted" not in timed.lower()
+    assert "`eval` prints the time score" in brief(evaluations=25) and "eval" not in cut(brief(first_try=True))[1]
+    other = brief(score=ScoreSpec(par_plates_per_hour=600.0))
+    assert "min(1, plates_per_hour / 600)" in other and "a time score of 0.75" in flat(other), "par is read from ScoreSpec"
+    with pytest.raises(ValueError, match="no brief version"):
+        brief(version="first")
+    assert main(["brief", "--first-try", "--brief-version", "corrected"]) == 0
+    assert capsys.readouterr().out == brief(first_try=True, version="corrected") + "\n"
+    assert main(["brief", "--first-try"]) == 0
+    assert capsys.readouterr().out == brief(first_try=True) + "\n", "the command prints the current version unless told otherwise"
+    # the tables have a place for the runs made from each version, under the same number
+    spec = importlib.util.spec_from_file_location("summarize_models", Path(__file__).parent.parent / "scripts" / "summarize_models.py")
+    tables = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tables)
+    named = {(track, wave): name for track, wave, name, _title in tables.SECTIONS}
+    for name, wave in VERSIONS.items():
+        assert named[("first_try", wave)] == named[("practice", wave)] == name
+    assert tables.TIMED_FROM_WAVE == VERSIONS["timed"]
+
+
+def test_a_contestant_folder_gets_the_version_of_the_brief_asked_for(tmp_path):
+    import subprocess
+
+    from wetlab_bench import contest
+    from wetlab_bench.brief import brief
+
+    now = contest.set_up("first_try", tmp_path / "now")
+    assert (now / "BRIEF.md").read_text() == brief(first_try=True) + "\n" and "time_score" in (now / "BRIEF.md").read_text()
+    assert "--brief-version timed" in (now / "wb").read_text()
+    before = contest.set_up("practice", tmp_path / "before", episodes=25, brief_version="corrected")
+    assert (before / "BRIEF.md").read_text() == brief(evaluations=25, version="corrected") + "\n"
+    assert "time_score" not in (before / "BRIEF.md").read_text() and "--brief-version corrected" in (before / "wb").read_text()
+    printed = subprocess.run(["./wb", "brief"], cwd=before, capture_output=True, text=True)
+    assert printed.stdout == (before / "BRIEF.md").read_text(), "the wrapper prints the brief the folder was given, not the current one"
+    with pytest.raises(ValueError, match="brief version"):
+        contest.set_up("practice", tmp_path / "never", brief_version="first")
+
+
 @needs_robot
 def test_lint_checks_a_file_without_running_physics(tmp_path, capsys):
     from pathlib import Path
@@ -242,6 +306,30 @@ def test_example_policy_keeps_the_sterility_rules_but_makes_no_plate():
     assert report["ended"] == "policy_finished" and report["broken"] == ["fill", "coverage"] and report["rules_kept"] == 12
     assert 1.0 < report["measured"]["open_s"] < 5.0
     assert any(not step["lid_seated"] and "dish lid + lid arm" in step["pressing_n"] for step in trace)
+
+
+@needs_robot
+def test_eval_writes_the_time_score_of_its_episodes_into_the_result_file(tmp_path, monkeypatch, capsys):
+    """One real episode through ``eval --json``: a stored policy on a held-out seed it was scored on."""
+    import json
+    from pathlib import Path
+
+    from wetlab_bench.__main__ import main
+    from wetlab_bench.score import RESULT_KEYS, STANDING_SECONDS, time_score
+
+    repo = Path(__file__).parent.parent
+    monkeypatch.chdir(tmp_path)  # eval keeps its count of development episodes in the working folder
+    assert main(["eval", "--policy", str(repo / "submissions" / "practice" / "haiku_3" / "policy.py"), "--seed", "1000", "--json", "new.json"]) == 0
+    assert "PLATE ACCEPTED" in (out := capsys.readouterr().out) and "time score" in out
+    new = json.loads((tmp_path / "new.json").read_text())
+    assert list(new) == ["policy", "accepted", *RESULT_KEYS, "episodes"] and new["accepted"] == 1
+    score = time_score(new["episodes"])
+    assert {key: new[key] for key in RESULT_KEYS} == {key: score[key] for key in RESULT_KEYS}, "the file's numbers are the function's, from the file's own episodes"
+    took = new["episodes"][0]["measured"]["sim_seconds"]
+    assert new["bench_seconds"] == took and new["plates_per_hour"] == round(3600 / took, 2) and new["time_score"] == round(3600 / took / 900, 4)
+    assert new["standing_seconds"] == STANDING_SECONDS and took > STANDING_SECONDS
+    stored = json.loads((repo / "results" / "models" / "practice" / "haiku_3.json").read_text())["episodes"][0]
+    assert stored["seed"] == 1000 and took == pytest.approx(stored["measured"]["sim_seconds"], abs=0.5), "the stored episode, made before time was scored, took the same time"
 
 
 @needs_robot

@@ -3,6 +3,10 @@
 ``python -m wetlab_bench brief`` prints it. Everything in it is generated from the same objects the
 simulator uses, so the brief cannot drift from the benchmark. It says what the bench is, what the
 rules are, what a policy reads and returns, and how it is judged. It does not say how to do the job.
+
+The brief has versions, and a result is labelled by the version its program was written from
+(``wave`` in ``results/models/runs.json``; the tables in ``results/models/RESULTS.md`` are split by
+it). An older version is never changed in place: a new one is added to ``VERSIONS``.
 """
 
 from __future__ import annotations
@@ -10,15 +14,27 @@ from __future__ import annotations
 import math
 
 from wetlab_bench.rules import RULES, RuleSpec
+from wetlab_bench.score import PAR_IN_SHORT, ScoreSpec, ceiling
 from wetlab_bench.workcell import CONTROL_DT, CellLayout
 
+# Version of the brief: the ``wave`` its runs carry in results/models/runs.json.
+#   wave 1, the "first" brief (the "earliest" one in the practice track): what the first runs were written from. It had the
+#           mistakes and gaps listed in submissions/README.md. It was this file at an earlier commit and cannot be printed from here.
+#   wave 2, "corrected": those mistakes fixed. Scored by the fraction of plates accepted; it says nothing about time.
+#   wave 3, "timed": the corrected brief word for word up to its last section, which now states the time score
+#           (wetlab_bench/score.py): speed counts, and a rejected plate earns nothing however fast.
+VERSIONS = {"corrected": 2, "timed": 3}
+CURRENT = "timed"
 
-def brief(layout: CellLayout | None = None, rules: RuleSpec | None = None, evaluations: int | None = None, robot: str = "panda", first_try: bool = False) -> str:
+
+def brief(layout: CellLayout | None = None, rules: RuleSpec | None = None, evaluations: int | None = None, robot: str = "panda", first_try: bool = False, version: str = CURRENT, score: ScoreSpec | None = None) -> str:
     from wetlab_arena.spec import WetlabSpec
     from wetlab_bench import labware, robots
     from wetlab_bench.policy import HELD_OUT_SEEDS, STAND_S, TIME_LIMIT_S
 
-    layout, rules = layout or CellLayout(), rules or RuleSpec()
+    if version not in VERSIONS:
+        raise ValueError(f"no brief version {version!r}; there are {', '.join(VERSIONS)}")
+    layout, rules, score = layout or CellLayout(), rules or RuleSpec(), score or ScoreSpec()
     body = robots.BODIES[robot]
     speeds = sorted(set(body.speed_rad_s))
     speed_text = " to ".join(f"{speed:g}" for speed in (speeds[0], speeds[-1])) + " rad/s depending on the joint (`info` lists them)"
@@ -59,6 +75,36 @@ finger opening), `objects` (positions and `up` vectors), `liquid`, `lid_seated`,
 console. An exception in your code, a malformed action or unstable physics ends the episode and is
 reported.
 {budget}"""
+    if version == "corrected":
+        scoring = f"""Your final file is run on seeds you have not seen ({len(HELD_OUT_SEEDS)} of them). The score is the
+fraction of plates accepted; the number of rules kept per plate is reported alongside. An episode
+takes about {CONTROL_DT * 1000:.0f} ms of simulated time per call to `act` and a few seconds of real time in all."""
+    else:
+        par, most = score.par_plates_per_hour, ceiling(score)  # the most: a plate that took no time at all but its stand
+        capped = f", a time score of {most['time_score']:.2f}" if most["time_score"] < 1 else ""
+        trying_it = "" if first_try else " `eval` prints the time score of the seeds it ran."
+        scoring = f"""Your final file is run on seeds you have not seen ({len(HELD_OUT_SEEDS)} of them), one plate per seed. The score
+is the **time score**: accepted plates per hour of bench time, as a fraction of par.
+
+```
+plates_per_hour = 3600 * accepted_plates / total_bench_seconds
+time_score      = min(1, plates_per_hour / {par:g})
+```
+
+* `accepted_plates` is how many of those plates were accepted, which takes all {len(RULES)} rules. A
+  rejected plate earns nothing, however fast it was made and however many rules it kept.
+* `total_bench_seconds` is the simulated time of all {len(HELD_OUT_SEEDS)} episodes added up, accepted or not: time
+  spent on a rejected plate is still spent. An episode's time runs from its start until it ends
+  (you return `None`, the {TIME_LIMIT_S:g} s limit is reached, or your code fails), plus the {STAND_S:g} s the
+  plate then stands.
+* With no plate accepted the score is 0.
+* Par is {par:g} plates per hour: {PAR_IN_SHORT}.
+
+So speed counts, but only on plates that are accepted. The clock includes the fixed {STAND_S:g} s every
+poured plate must stand before it is judged, so no controller can make more than {most['plates_per_hour']:.0f} plates
+per hour here{capped}. The number of plates
+accepted and the number of rules kept per plate are reported alongside.{trying_it} An episode
+takes about {CONTROL_DT * 1000:.0f} ms of simulated time per call to `act` and a few seconds of real time in all."""
     return f"""# Pour one agar plate with two robot arms
 
 You write the controller for two robot arms at a lab bench. The job is one step of a real
@@ -171,7 +217,5 @@ with the arms holding still, and is judged.
 
 ## How it is scored
 
-Your final file is run on seeds you have not seen ({len(HELD_OUT_SEEDS)} of them). The score is the
-fraction of plates accepted; the number of rules kept per plate is reported alongside. An episode
-takes about {CONTROL_DT * 1000:.0f} ms of simulated time per call to `act` and a few seconds of real time in all.
+{scoring}
 """

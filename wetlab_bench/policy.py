@@ -24,10 +24,11 @@ import mujoco
 import numpy as np
 
 from wetlab_bench.rules import RULES, RuleSpec
+from wetlab_bench.score import STANDING_SECONDS
 from wetlab_bench.workcell import CONTROL_DT, CellLayout, Workcell
 
 TIME_LIMIT_S = 60.0
-STAND_S = 8.0
+STAND_S = STANDING_SECONDS  # kept with the time score (wetlab_bench/score.py), which counts it in every episode
 DEV_SEEDS = (0, 1, 2, 3, 4)
 HELD_OUT_SEEDS = tuple(range(1000, 1010))
 
