@@ -5,8 +5,8 @@ From the repository root:
 
 Use --variant smoke for just the two camera images. A full run records and
 scores each episode together. Each run has a fresh local and Modal directory.
-Use --variant pass --view front for the operator's camera, or --variant smoke
---view front for a single camera preview.
+Use --variant pass --view front for the operator's camera or --view inside for
+a camera mounted inside the cabinet. Use --variant smoke to preview either view.
 """
 
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
@@ -37,6 +37,7 @@ ISAAC_LAB = "/workspace/isaaclab/isaaclab.sh"
 KIT_LOG_DIR = Path("/isaac-sim/kit/logs/Kit/IsaacLab/3.0")
 EPISODES = ("pass", "scrape", "spill", "tip_contact")
 VARIANTS = ("smoke", "pass-physics", *EPISODES, "all")
+SINGLE_CAMERAS = {"front": "Front", "inside": "Inside"}
 FALLBACK = "settled-rim"
 EXPECTED = {"pass": set(), "scrape": {"floor"}, "spill": {"spill", "transfer"}, "tip_contact": {"tool_contact"}}
 SHADER_SEED = Path("/opt/wetlab-shader-seed")
@@ -93,8 +94,8 @@ def run_recorder(project, out, phase, seed, profile, view):
         command.append("--physics-check")
     if profile != "nominal":
         command.extend(["--reference-profile", profile])
-    if view == "front":
-        command.extend(["--view", "front"])
+    if view in SINGLE_CAMERAS:
+        command.extend(["--view", view])
     # Stream Kit diagnostics to the dashboard and keep the log with the frames
     # if Kit fails or hits the hard deadline.
     with (out / f"{phase}.log").open("w") as log:
@@ -133,7 +134,7 @@ def attempt_name(phase, profile):
 )
 def render(run_id: str, phase: str, seed: int, profile: str = "nominal", view: str = "benchmark"):
     if (phase not in ("smoke", "pass-physics", *EPISODES) or profile not in ("nominal", FALLBACK)
-            or view not in ("benchmark", "front") or (view == "front" and phase not in ("smoke", "pass"))
+            or view not in ("benchmark", *SINGLE_CAMERAS) or (view in SINGLE_CAMERAS and phase not in ("smoke", "pass"))
             or not run_id or run_id in (".", "..") or Path(run_id).name != run_id):
         raise ValueError("Invalid render attempt")
     key = attempt_name(phase, profile)
@@ -161,7 +162,7 @@ def read_outcome(directory, phase, profile, seed, status, view="benchmark"):
     variant = "pass" if physics else phase
     result = {"status": status, "phase": phase, "profile": profile, "seed": seed, "accepted": False}
     if phase == "smoke":
-        cameras = ("front",) if view == "front" else ("workcell", "dish")
+        cameras = (view,) if view in SINGLE_CAMERAS else ("workcell", "dish")
         result["accepted"] = status == 0 and all(
             (directory / f"smoke-{camera}.png").is_file() and (directory / f"smoke-{camera}.png").stat().st_size > 0
             for camera in cameras)
@@ -176,17 +177,18 @@ def read_outcome(directory, phase, profile, seed, status, view="benchmark"):
     result.update(score=score_path.name, backend=score.get("backend"), broken=score.get("broken"),
                   measured=score.get("measured"), tip_speed_scale=score.get("tip_speed_scale"),
                   score_sha256=hashlib.sha256(score_path.read_bytes()).hexdigest())
-    if view == "front":
+    if view in SINGLE_CAMERAS:
         result["view"] = score.get("view")
         camera = score.get("camera") or {}
         result["camera"] = camera
-        if (score_path.name != "pass-front.json" or result["view"] != view
+        if (score_path.name != f"pass-{view}.json" or result["view"] != view
                 or score.get("final_dish_level") is not True or score.get("final_dry_mesh") is not True):
-            result["error"] = "Front view requires a scored pass with a level, dry final dish"
+            result["error"] = f"The {view} view requires a scored pass with a level, dry final dish"
             return result
-        if (camera.get("prim") != "/World/AspirationCameras/Front" or camera.get("resolution") != [1920, 1080]
-                or not all((directory / f"pass-front-{when}.png").is_file() for when in ("before", "after"))):
-            result["error"] = "Missing 1080p front camera metadata or inspection images"
+        if (camera.get("prim") != f"/World/AspirationCameras/{SINGLE_CAMERAS[view]}"
+                or camera.get("resolution") != [1920, 1080]
+                or not all((directory / f"pass-{view}-{when}.png").is_file() for when in ("before", "after"))):
+            result["error"] = f"Missing 1080p {view} camera metadata or inspection images"
             return result
     if not physics:
         clip = score_path.with_suffix(".mp4")
@@ -213,10 +215,10 @@ def main(variant: str = "smoke", seed: int = 0, out: str = "runs/isaac_aspiratio
          view: str = "benchmark"):
     if variant not in VARIANTS:
         raise ValueError("Choose one of " + ", ".join(VARIANTS))
-    if view not in ("benchmark", "front") or (view == "front" and variant not in ("pass", "smoke")):
-        raise ValueError("Use --view benchmark, or use --view front with --variant pass or smoke")
+    if view not in ("benchmark", *SINGLE_CAMERAS) or (view in SINGLE_CAMERAS and variant not in ("pass", "smoke")):
+        raise ValueError("Use --view benchmark, or select --view front or inside with --variant pass or smoke")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    label = f"{variant}-front" if view == "front" else variant
+    label = f"{variant}-{view}" if view in SINGLE_CAMERAS else variant
     run_id = f"{stamp}-{label}-{uuid4().hex[:8]}"
     local = Path(out).expanduser().resolve() / run_id
     local.mkdir(parents=True, exist_ok=False)
@@ -287,7 +289,7 @@ def main(variant: str = "smoke", seed: int = 0, out: str = "runs/isaac_aspiratio
                     result = {"status": 1, "accepted": False, "phase": phase, "profile": profile,
                               "error": f"{type(error).__name__}: {error}"}
                 attempts[key] = result
-                if result["accepted"] and (phase in EPISODES or view == "front"):
+                if result["accepted"] and (phase in EPISODES or view in SINGLE_CAMERAS):
                     selected[phase] = key
                     source = local / "attempts" / key
                     for path in source.glob(f"{phase}*"):
@@ -306,11 +308,11 @@ def main(variant: str = "smoke", seed: int = 0, out: str = "runs/isaac_aspiratio
     manifest_path = local / "attempts.json"
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
     uploads = [manifest_path]
-    if view == "front" and variant in selected:
-        preview = local / ("smoke-front.png" if variant == "smoke" else "pass-front.mp4")
+    if view in SINGLE_CAMERAS and variant in selected:
+        preview = local / (f"smoke-{view}.png" if variant == "smoke" else f"pass-{view}.mp4")
         uploads.append(preview)
         if variant == "pass":
-            uploads.append(local / "pass-front.json")
+            uploads.append(local / f"pass-{view}.json")
         print(f"Ready to watch: {preview}", flush=True)
         if reveal and sys.platform == "darwin":
             subprocess.run(["open", "-R", str(preview)], check=False)

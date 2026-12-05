@@ -27,11 +27,15 @@ EXPECTED_RULES = {"pass": set(), "scrape": {"floor"}, "spill": {"spill", "transf
 PHYSICS_DT = 0.005
 CONTROL_DT = 4 * PHYSICS_DT
 FPS = 25
-# Fixed operator camera, in deck-relative metres. The bench has +Y toward the back.
-FRONT_EYE = (0., -1.05, .88)
-FRONT_LOOK_AT = (0., .025, .44)
-FRONT_FOCAL_MM = 22.
-FRONT_SIZE = (1920, 1080)
+# Deck-relative metres, +Y toward the back of the cabinet.
+FULL_FRAME_SIZE = (1920, 1080)
+FIXED_VIEWS = {
+    "front": {"eye_deck_m": (0., -1.05, .88), "look_at_deck_m": (0., .025, .44),
+              "focal_length_mm": 22.},
+    # Front-left of the working area, behind the sash, with the pipette rack and lid in frame.
+    "inside": {"eye_deck_m": (-.08, -.275, .46), "look_at_deck_m": (.015, .025, .16),
+               "focal_length_mm": 16.},
+}
 MIN_LEVEL_COSINE = 0.999390827  # cos(2 degrees)
 
 
@@ -111,8 +115,11 @@ class CameraPair:
         self.frame_counts = {}
         self.warmed = False
         self.detail_pose = None
-        cameras = (("Front", FRONT_FOCAL_MM, FRONT_SIZE),) if view == "front" else (
-            ("Workcell", 10., (768, 480)), ("Dish", 48., (512, 480)))
+        fixed = FIXED_VIEWS.get(view)
+        if fixed is None:
+            cameras = (("Workcell", 10., (768, 480)), ("Dish", 48., (512, 480)))
+        else:
+            cameras = ((view.capitalize(), fixed["focal_length_mm"], FULL_FRAME_SIZE),)
         self.sizes = [size for _, _, size in cameras]
         for name, focal, size in cameras:
             camera = UsdGeom.Camera.Define(stage, f"/World/AspirationCameras/{name}")
@@ -121,8 +128,8 @@ class CameraPair:
             camera.CreateFocalLengthAttr(focal)
             camera.CreateClippingRangeAttr(Gf.Vec2f(0.005, 24.))
             op = camera.AddTransformOp()
-            if name == "Front":
-                self.aim(op, station.world(FRONT_EYE), station.world(FRONT_LOOK_AT))
+            if fixed is not None:
+                self.aim(op, station.world(fixed["eye_deck_m"]), station.world(fixed["look_at_deck_m"]))
             elif name == "Workcell":
                 # Mount the wide camera 40 mm below the cabinet ceiling, inside the sash.
                 self.aim(op, station.world((0., -.18, 1.09)), station.world((0., .08, .25)))
@@ -192,14 +199,14 @@ class CameraPair:
 
 class Film:
     def __init__(self, path, variant, view="benchmark"):
-        self.front = view == "front"
+        self.full_frame = view in FIXED_VIEWS
         self.before = None
-        width, height = FRONT_SIZE if self.front else (1280, 600)
+        width, height = FULL_FRAME_SIZE if self.full_frame else (1280, 600)
         self.proc = subprocess.Popen([encoder(), "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
             "-f", "rawvideo", "-pixel_format", "rgb24", "-video_size", f"{width}x{height}", "-framerate", str(FPS),
             "-i", "-", "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18",
             "-movflags", "+faststart", str(path)], stdin=subprocess.PIPE)
-        if self.front:
+        if self.full_frame:
             return
         from PIL import ImageFont
         try:
@@ -215,7 +222,7 @@ class Film:
                       "tip_contact": "Parked lid contact", "policy": "External policy"}[variant]
 
     def frame(self, images, obs, phase, summary, *, before_after=False, verdict=None):
-        if self.front:
+        if self.full_frame:
             return images[0]
         from PIL import Image, ImageDraw, ImageOps
         frame = Image.new("RGB", (1280, 600), (15, 25, 33))
@@ -305,7 +312,7 @@ def run_one(args, sim):
             for side in ("left", "right"):
                 if not np.allclose(after["arm_q"][side], obs["arm_q"][side], rtol=0., atol=1e-5):
                     raise RuntimeError(f"Camera capture advanced the {side} arm's measured joints")
-            names = ("front",) if args.view == "front" else ("workcell", "dish")
+            names = (args.view,) if args.view in FIXED_VIEWS else ("workcell", "dish")
             for shot, image in zip(names, images):
                 image.save(args.out / f"smoke-{shot}.png")
             print(f"Captured Isaac RTX view {args.view} after a dual-arm PhysX control step.", flush=True)
@@ -451,10 +458,9 @@ def run_one(args, sim):
                               suction_readings=suction_readings, first_rule_observations=first_rule_observations)
                 if film is not None:
                     report["view"] = args.view
-                    if args.view == "front":
-                        report["camera"] = {"prim": "/World/AspirationCameras/Front", "resolution": FRONT_SIZE,
-                                            "eye_deck_m": FRONT_EYE, "look_at_deck_m": FRONT_LOOK_AT,
-                                            "focal_length_mm": FRONT_FOCAL_MM}
+                    if args.view in FIXED_VIEWS:
+                        report["camera"] = {"prim": f"/World/AspirationCameras/{args.view.capitalize()}",
+                                            "resolution": FULL_FRAME_SIZE, **FIXED_VIEWS[args.view]}
                 if args.policy is None:
                     report["tip_speed_scale"] = args.tip_speed_scale
                     report["reference_profile"] = args.reference_profile
@@ -462,7 +468,8 @@ def run_one(args, sim):
                                and before_time is not None)
                 else:
                     success = report["passed"]
-                stem = name + ("-front" if args.view == "front" else "") + ("" if success else "-unexpected")
+                suffix = f"-{args.view}" if args.view in FIXED_VIEWS else ""
+                stem = name + suffix + ("" if success else "-unexpected")
                 if not success:
                     report["diagnostics"] = {"phase": phase, "last_complete_observation": obs}
                     try:
@@ -507,7 +514,7 @@ def run_one(args, sim):
 def join_clips(out, view="benchmark"):
     """Assemble four scored episodes recorded with the same seed and view."""
     seeds = set()
-    suffix = "-front" if view == "front" else ""
+    suffix = f"-{view}" if view in FIXED_VIEWS else ""
     for variant in VARIANTS:
         clip = out / f"{variant}{suffix}.mp4"
         score = json.loads((out / f"{variant}{suffix}.json").read_text())
@@ -538,8 +545,8 @@ def main(argv=None):
                         help="Scale the reference controller's fine pipette motions (0.1 to 1)")
     parser.add_argument("--reference-profile", choices=("nominal", "settled-rim"), default="nominal",
                         help="Select a scripted pipette approach; all profiles use the same physical grading")
-    parser.add_argument("--view", choices=("benchmark", "front"), default="benchmark",
-                        help="Film the standard scored split view or a fixed full-frame front operator view")
+    parser.add_argument("--view", choices=("benchmark", *FIXED_VIEWS), default="benchmark",
+                        help="Film the scored split view, the operator outside the sash, or the interior of the cabinet")
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--asset-cache", type=Path, help="Cache for the real cabinet model")
     parser.add_argument("--policy", type=Path, help="Trusted Python file defining act(obs)")

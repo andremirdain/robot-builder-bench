@@ -448,6 +448,11 @@ To record the original RTX camera output, double-click
 It records the passing trial on one Modal GPU. Finder reveals the recording when it downloads.
 For a local Isaac Sim installation, add `--view front` to the recorder command.
 
+For a clear view of the pipette and dish, double-click
+[`render_inside_pov.command`](scripts/isaac/render_inside_pov.command) or use
+`--variant pass --view inside`. This 1080p camera sits just inside the front sash,
+46 cm above the work surface. Finder reveals the scored recording as `pass-inside.mp4`.
+
 On a machine with Isaac Lab 3.0 and Isaac Sim 6.2, call the recorder directly. An external
 policy is a trusted Python file defining `act(obs)`. It may also define `reset(info)`.
 
