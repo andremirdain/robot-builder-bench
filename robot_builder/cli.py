@@ -175,8 +175,23 @@ def _trace_text(trace: list, limit: int = 40) -> str:
 
 
 def _error_of(ended: str, events: list) -> str:
-    """The main track's ``error`` field: what a controller raised, else empty."""
-    return next((e["detail"] for e in events if e["event"] == "controller_error"), "") if ended == "controller_error" else ""
+    """The main track's ``error`` field: what a controller raised, else empty. The last line of its traceback says it;
+    the lines before it are kept with the episode's events."""
+    if ended != "controller_error":
+        return ""
+    return _portable(next((e["detail"] for e in events if e["event"] == "controller_error"), "")).split(" | ")[-1]
+
+
+def _portable(value):
+    """``value`` with this checkout's folder taken out of every text in it (a traceback names files by their full path):
+    a result file reads the same wherever the repository lies."""
+    if isinstance(value, str):
+        return value.replace(str(Path(__file__).resolve().parent.parent) + "/", "")
+    if isinstance(value, dict):
+        return {key: _portable(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_portable(item) for item in value]
+    return value
 
 
 def cmd_run(args) -> int:
@@ -213,7 +228,7 @@ def cmd_run(args) -> int:
         charged = 0 if args.no_ledger or rung < 4 else 1  # this run, which is counted below
         extras = builder_extras(submission, task, args.design, rung, reasons, None if args.no_ledger else ledger.used(task.id) + charged)
         extras["episodes"] = [{"seed": args.seed, "rung": rung, "ended": result.ended, "events": result.events, "sim_seconds": round(result.sim_seconds, 2), "controller_seconds": round(result.controller_seconds, 3), "issues": [str(i) for i in result.issues], "trace": result.trace}]
-        (out_dir / "result.json").write_text(json.dumps(plate.score_card(str(args.controller), episodes, extras), indent=1))
+        (out_dir / "result.json").write_text(json.dumps(plate.score_card(str(args.controller), episodes, _portable(extras)), indent=1))
     else:
         (out_dir / "result.json").write_text(json.dumps({**result.to_dict(), "rung": rung, "rung_name": RUNGS[rung], "reasons": reasons, "cost": None if submission.design is None else round(submission.design.cost, 2)}, indent=1))
     if recorder is not None and recorder.frames:
@@ -266,6 +281,7 @@ def _submit_plate(args, task, submission, summary: dict, out: Path) -> int:
     extras = builder_extras(submission, task, args.design, summary["rung"], next((row["reasons"] for row in rows if row["rung"] == summary["rung"]), []), summary["simulations_used"])
     extras["seeds"] = summary["seeds"]
     extras["episodes"] = [{"seed": row["seed"], "rung": row["rung"], "ended": row["ended"], "reasons": row["reasons"], "events": row["events"]} for row in rows]
+    extras = _portable(extras)
     card = plate.score_card(str(args.controller), episodes, extras)
     out.write_text(json.dumps(card, indent=1))
     for episode in episodes:
