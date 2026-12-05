@@ -63,6 +63,15 @@ def _quat(rotation):
     return rotation.as_quat()[[3, 0, 1, 2]]
 
 
+def _yaw_degrees(rotation):
+    x = rotation.apply([1., 0., 0.])
+    return math.degrees(math.atan2(x[1], x[0]))
+
+
+def _upright(rotation):
+    return rotation.apply([0., 0., 1.])[2] >= math.cos(math.radians(2.))
+
+
 def _pose(view):
     # Native PhysX transforms contain translation followed by an XYZW quaternion.
     transform = view.get_transforms().numpy()[0]
@@ -87,7 +96,7 @@ class _Franka:
 
     def __init__(self, stage, path, position, yaw, asset):
         from isaacsim.core.experimental.utils import stage as stage_utils
-        from pxr import Gf, UsdGeom
+        from pxr import Gf, PhysxSchema, Usd, UsdGeom, UsdPhysics
 
         # Put placement on a separate parent. The asset may already have an
         # orientation op or a variant-specific articulation-root transform.
@@ -97,6 +106,11 @@ class _Franka:
         robot = stage.GetPrimAtPath(self.path)
         if 'Physics' in robot.GetVariantSets().GetNames():
             robot.GetVariantSet('Physics').SetVariantSelection('physx')
+        # Record actual link contacts for diagnosing a stalled reference. The
+        # benchmark's pipette-tip grades still consume only tip-local contacts.
+        for link in Usd.PrimRange(robot):
+            if link.HasAPI(UsdPhysics.RigidBodyAPI):
+                PhysxSchema.PhysxContactReportAPI.Apply(link).CreateThresholdAttr(0.)
         xf = UsdGeom.XformCommonAPI(mount)
         xf.SetTranslate(Gf.Vec3d(*position))
         xf.SetRotate(Gf.Vec3f(0., 0., yaw))
@@ -185,7 +199,8 @@ class IsaacAspirationController:
         self.marker = {k: _marker(self.stage, path, 'Grip') for k, path in BODIES.items()}
         self.floor = _marker(self.stage, BODIES['dish'], 'Floor')
         self.tip = _marker(self.stage, BODIES['pipette'], 'Tip')
-        PhysxSchema.PhysxContactReportAPI.Apply(self.stage.GetPrimAtPath(BODIES['pipette'])).CreateThresholdAttr(0.)
+        for path in BODIES.values():
+            PhysxSchema.PhysxContactReportAPI.Apply(self.stage.GetPrimAtPath(path)).CreateThresholdAttr(0.)
         self.home = np.asarray(station.dish_home) + self.floor
         self.rest = np.asarray(station.lid_rest)
         self.rack = np.asarray(station.pipette_rack)
@@ -209,6 +224,7 @@ class IsaacAspirationController:
         self.dropped = set()
         self.lid_was_parked = False
         self.contacts = []
+        self.arm_contacts = {side: {} for side in self.arms}
         self.suction = False
         self.t = 0.
         self.subscription = get_physx_simulation_interface().subscribe_contact_report_events(self._contact_report)
@@ -221,17 +237,30 @@ class IsaacAspirationController:
         self.subscription = None
 
     def _contact_report(self, headers, data):
-        """Get actual contact points; discard contacts on the collar, shaft or clamp."""
+        """Collect actual tip contacts and recent arm contact pairs for diagnostics."""
         from pxr import PhysicsSchemaTools
 
         for hdr in headers:
             if not hdr.num_contact_data:
                 continue
             actor0, actor1 = [str(PhysicsSchemaTools.intToSdfPath(v)) for v in (hdr.actor0, hdr.actor1)]
+            collider0, collider1 = [str(PhysicsSchemaTools.intToSdfPath(v)) for v in (hdr.collider0, hdr.collider1)]
+            for side, arm in self.arms.items():
+                tool = BODIES.get(self.held[side])
+                if actor0.startswith(arm.path + '/') or actor0 == tool:
+                    link, peer = collider0, collider1
+                elif actor1.startswith(arm.path + '/') or actor1 == tool:
+                    link, peer = collider1, collider0
+                else:
+                    continue
+                deepest = min((data[i] for i in range(hdr.contact_data_offset, hdr.contact_data_offset + hdr.num_contact_data)),
+                              key=lambda point: point.separation)
+                self.arm_contacts[side][(link, peer)] = {
+                    'link_collider': link, 'other_collider': peer, 't': self.t,
+                    'separation_mm': 1000 * deepest.separation, 'world_m': list(deepest.position)}
             if BODIES['pipette'] not in (actor0, actor1):
                 continue
-            other_id = hdr.collider1 if actor0 == BODIES['pipette'] else hdr.collider0
-            other = str(PhysicsSchemaTools.intToSdfPath(other_id))
+            other = collider1 if actor0 == BODIES['pipette'] else collider0
             for i in range(hdr.contact_data_offset, hdr.contact_data_offset + hdr.num_contact_data):
                 point = data[i]
                 if point.separation <= .0001:
@@ -261,7 +290,10 @@ class IsaacAspirationController:
                 'orientation_error_deg': float(np.degrees((target_rotation * rotation.inv()).magnitude())),
                 'grasp_site_error_mm': float(np.linalg.norm(grasp_site - actual) * 1000),
                 'measured_arm_joints_rad': q[arm.joints].tolist(), 'joint_targets_rad': arm.q_target.tolist(),
+                'joint_limits_rad': np.column_stack((arm.low, arm.high)).tolist(),
                 'measured_finger_joints_m': fingers,
+                'recent_contacts': sorted((value for value in self.arm_contacts[side].values()
+                                           if self.t - value['t'] < .15), key=lambda value: value['separation_mm']),
             }
             if len(fingers) == 2:
                 arms[side]['finger_aperture_m'] = sum(fingers.values())
@@ -290,6 +322,12 @@ class IsaacAspirationController:
         held = self.held[side]
         if held:
             tcp_rel, hand_rel = self.attached[side]
+            if held == 'lid':
+                # The circular lid and its rest have no required heading. Keep
+                # the lid level and centre it with the off-axis grip at the
+                # measured azimuth, even if the free wrist turns during carry.
+                _, measured = _pose(self.objects['lid'])
+                object_rot = Rotation.from_euler('z', _yaw_degrees(measured), degrees=True)
             if held == 'dish':
                 target = target - object_rot.apply(self.floor)
             return target + object_rot.apply(tcp_rel), object_rot * hand_rel
@@ -299,7 +337,7 @@ class IsaacAspirationController:
         if side == 'left':
             down = Rotation.from_euler('y', -24., degrees=True) * down
         else:
-            down = Rotation.from_euler('z', 180., degrees=True) * down
+            down = Rotation.from_euler('z', 180. + command.get('yaw_deg', 0.), degrees=True) * down
         return target + object_rot.apply(self._offset(self._candidate(side))), object_rot * down
 
     def _grasp(self, side):
@@ -329,20 +367,20 @@ class IsaacAspirationController:
 
     def _release(self, side):
         obj = self.held[side]
-        p, _ = _pose(self.objects[obj])
+        p, q = _pose(self.objects[obj])
         local = p - self.origin
         target = {'dish': self.home - self.floor, 'lid': self.rest, 'pipette': self.rack}[obj]
         if np.linalg.norm(local - target) > .009:
             self.dropped.add(obj)
         self.stage.RemovePrim('/World/Aspiration/' + side + '_attachment')
         self.held[side] = None
-        if obj == 'lid' and np.linalg.norm(local - self.rest) < .008:
+        if obj == 'lid' and np.linalg.norm(local - self.rest) < .008 and _upright(q):
             self.lid_was_parked = True
 
     def observe(self):
         poses = self._poses()
         dish, dq = poses['dish']
-        lid = poses['lid'][0]
+        lid, lq = poses['lid']
         tool, tq = poses['pipette']
         floor, tip = dish + dq.apply(self.floor), tool + tq.apply(self.tip)
         local = dq.inv().apply(tip - floor)
@@ -369,9 +407,10 @@ class IsaacAspirationController:
                 'left_held': self.held['left'], 'right_held': self.held['right'],
                 'left_grip': self.closed['left'], 'right_grip': self.closed['right'],
                 'dish_pos': (floor-self.origin).tolist(), 'lid_pos': (lid-self.origin).tolist(),
+                'lid_quat_wxyz': _quat(lq).tolist(),
                 'pipette_pos': (tool-self.origin).tolist(), 'tip_pos': (tip-self.origin).tolist(),
                 'dish_home': self.home.tolist(), 'lid_rest': self.rest.tolist(), 'pipette_rack': self.rack.tolist(),
-                'lid_parked': self.held['right'] != 'lid' and np.linalg.norm(lid-self.origin-self.rest)<.007,
+                'lid_parked': self.held['right'] != 'lid' and np.linalg.norm(lid-self.origin-self.rest)<.007 and _upright(lq),
                 'dish_supported': self.held['left'] is None and np.linalg.norm(floor-self.origin-self.home)<.006 and abs(tilt)<2.,
                 'dish_tilt_deg': tilt, 'dish_quat_wxyz': _quat(dq).tolist(), 'tip_local': local.tolist(),
                 'tip_contacts': sorted(hits), 'suction': self.suction, 'dropped': sorted(self.dropped),
@@ -438,7 +477,7 @@ class IsaacReference:
         tilt = 0.
 
         def waypoint(name, *, left=None, right=None, left_grip=None, right_grip=None,
-                     angle=None, suction=None, check=None, tolerance=.0025):
+                     angle=None, suction=None, check=None, tolerance=.0025, align_lid=False):
             nonlocal lpos, rpos, lg, rg, tilt, vacuum
             if left is not None:
                 lpos = left
@@ -452,7 +491,7 @@ class IsaacReference:
                 tilt = angle
             if suction is not None:
                 vacuum = suction
-            seq.append((name, lpos, rpos, lg, rg, tilt, vacuum, check, tolerance))
+            seq.append((name, lpos, rpos, lg, rg, tilt, vacuum, check, tolerance, align_lid))
 
         # During release the right hand's public TCP changes from lid-centre to
         # pipette collar. Release is judged by the measured parked state alone.
@@ -461,10 +500,13 @@ class IsaacReference:
         waypoint('Grasp lid', right_grip=True, check=lambda o: o['right_held'] == 'lid')
         waypoint('Lift lid', right=lid + high)
         waypoint('Carry lid to rest', right=rest + high)
-        waypoint('Seat lid on rest', right=rest)
-        waypoint('Release lid', right=rest + LID_GRIP, right_grip=False,
-                 check=lambda o: o['lid_parked'])
-        waypoint('Clear lid rest', right=rest + LID_GRIP + [0, 0, .074])
+        waypoint('Seat lid on rest', right=rest,
+                 check=lambda o: np.linalg.norm(rest - o['lid_pos']) < .0025 and _upright(_rotation(o['lid_quat_wxyz'])))
+        def at_tab(o, height):
+            return np.asarray(o['lid_pos']) + _rotation(o['lid_quat_wxyz']).apply(LID_GRIP) + [0., 0., height]
+        waypoint('Release lid', right=lambda o: at_tab(o, 0.), right_grip=False,
+                 check=lambda o: o['lid_parked'], align_lid=True)
+        waypoint('Clear lid rest', right=lambda o: at_tab(o, .074), align_lid=True)
         waypoint('Approach pipette rack', right=rack + high)
         waypoint('Align with collar', right=rack)
         waypoint('Grasp glass pipette', right_grip=True, check=lambda o: o['right_held'] == 'pipette')
@@ -523,7 +565,7 @@ class IsaacReference:
         if self.i >= len(self.sequence):
             self.phase = 'Finished'
             return None
-        name, left, right, lg, rg, tilt, suction, check, tolerance = self.sequence[self.i]
+        name, left, right, lg, rg, tilt, suction, check, tolerance, align_lid = self.sequence[self.i]
         self.phase = name
         right = right(obs) if callable(right) else right
         now = obs['t']
@@ -546,5 +588,6 @@ class IsaacReference:
                 raise RuntimeError(f'{name} stalled: left error {1000*left_err:.1f} mm, '
                                    f'right {1000*right_err:.1f} mm, measured tilt {obs["dish_tilt_deg"]:.2f}°, '
                                    f'left holding {obs["left_held"]}, right holding {obs["right_held"]}.')
+        yaw = _yaw_degrees(_rotation(obs['lid_quat_wxyz'])) if align_lid else 0.
         return {'left': {'pos': left.tolist(), 'grip': lg, 'tilt_deg': tilt},
-                'right': {'pos': right.tolist(), 'grip': rg}, 'suction': suction}
+                'right': {'pos': right.tolist(), 'grip': rg, 'yaw_deg': yaw}, 'suction': suction}

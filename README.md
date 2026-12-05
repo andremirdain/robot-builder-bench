@@ -418,8 +418,10 @@ workspace. Use the name of its local profile for `--profile`.
 uvx --from modal modal run --profile obk9 scripts/isaac/modal_aspiration.py --variant all
 ```
 
-The launcher checks the workcell and dish cameras on one L40S before running four episodes.
-Use `--variant smoke` to stop after the camera check. Each run downloads its artifacts under
+The launcher uses one L40S to check the measured reference trajectory, verify both RTX
+cameras, and record four episodes. Each finished episode downloads immediately. Use
+`--variant pass-physics` to run only the trajectory check or `--variant smoke` for the
+two camera images. Each run downloads its artifacts under
 `runs/isaac_aspiration/` in a timestamped subdirectory. A complete run produces `pass.mp4`,
 `scrape.mp4`, `spill.mp4`, `tip_contact.mp4` and a combined `reel.mp4`, plus measured rule
 results and before/after images. The three deliberate failures demonstrate a tip dragged across

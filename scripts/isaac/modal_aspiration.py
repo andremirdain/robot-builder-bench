@@ -3,8 +3,9 @@
 From the repository root:
     uvx --from modal modal run --profile obk9 scripts/isaac/modal_aspiration.py --variant all
 
-Use --variant smoke for just the two camera images. A full run starts with the
-same smoke check. Each run has a fresh directory locally and on a Modal Volume.
+Use --variant smoke for just the two camera images. A full run checks the
+physical reference trajectory before starting the cameras. Each run has
+a fresh directory locally and on a Modal Volume.
 """
 
 from datetime import datetime, timezone
@@ -30,7 +31,7 @@ SOURCE = Path("/opt/wetlab-source")
 ISAAC_LAB = "/workspace/isaaclab/isaaclab.sh"
 KIT_LOG_DIR = Path("/isaac-sim/kit/logs/Kit/IsaacLab/3.0")
 EPISODES = ("pass", "scrape", "spill", "tip_contact")
-VARIANTS = ("smoke", *EPISODES, "all")
+VARIANTS = ("smoke", "pass-physics", *EPISODES, "all")
 
 # Modal's Isaac Lab example uses the full NVIDIA image. GA uses a Kit-backed
 # venv, so launch via the GA isaaclab.sh wrapper, which sets Kit's library paths.
@@ -143,13 +144,13 @@ def render(run_id: str, variant: str, seed: int):
         # The room generator writes its derived USD alongside the packaged USD.
         project = Path(tmp) / "project"
         shutil.copytree(SOURCE, project)
-        phases = ["smoke"]
         if variant == "all":
-            phases.extend(["pass-physics", *EPISODES, "reel"])
-        elif variant != "smoke":
-            phases.append(variant)
+            phases = ["pass-physics", "smoke", *EPISODES, "reel"]
+        elif variant in ("pass-physics", "smoke"):
+            phases = [variant]
+        else:
+            phases = ["smoke", variant]
         sent = set()
-        camera_check_failed = False
         for phase in phases:
             remaining = int(deadline - time.monotonic())
             if remaining <= 0:
@@ -161,14 +162,7 @@ def render(run_id: str, variant: str, seed: int):
             volume.commit()
             current = {path.name for path in out.iterdir() if path.is_file()}
             yield status, sorted(current - sent)
-            if phase == "smoke" and status and variant == "all":
-                # If only exposure failed, the physics-only trajectory can
-                # still diagnose the robot in this same warmed worker.
-                smoke_log = out / "smoke.log"
-                camera_check_failed = smoke_log.is_file() and "[startup] Finished first robot control step" in smoke_log.read_text()
-                if not camera_check_failed:
-                    return
-            elif status or camera_check_failed:
+            if status:
                 return
             sent = current
 

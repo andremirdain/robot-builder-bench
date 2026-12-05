@@ -23,7 +23,8 @@ ROOT = "/World/Aspiration"
 DISH, LID, PIPETTE = (ROOT + "/" + name for name in ("Dish", "Lid", "Pipette"))
 PIPETTE_DRAWING = "https://jaytecglass.co.uk/wp-content/uploads/2022/02/JaytecCatalogue2022_eM.pdf#page=38"
 PIPETTE_WALL = "https://poulten-graf.de/wp-content/uploads/VOLAC-Pasteur-Pipettes-EN-2022.pdf"
-TIP_OFFSET = .095
+# Distance from the distal opening to the sleeve that the Panda jaws grip.
+TIP_OFFSET = .125
 DISH_GRIP = (-.074, 0., .0065)
 LID_GRIP = (.056, 0., .004)
 SPEC = PetriDishSpec()
@@ -42,7 +43,7 @@ class StationLayout:
     origin: tuple = (0., 0., .860)  # measured stainless surface above the CAD's feet
     dish_home: tuple = (0., 0., .010)
     lid_rest: tuple = (.165, .080, .016)
-    pipette_rack: tuple = (.190, -.035, .140)
+    pipette_rack: tuple = (.160, -.140, .140)
 
     def world(self, pos):
         return tuple(a + b for a, b in zip(self.origin, pos))
@@ -116,23 +117,44 @@ def pipette_usda():
     for i, z in enumerate((-.008, -.006, .005, .007)):
         ring = [(.0099,z),(.01025,z),(.01025,z+.00055),(.0099,z+.00055)]
         detail.append(_machined(f"CollarGripRing{i}", lathe(ring, 48), RUBBER, root))
-    ferrule = [(.0029,.045),(.0043,.045),(.0048,.046),(.0048,.056),(.004,.058),(.0029,.058)]
+    proximal = .150 - TIP_OFFSET
+    # A capped ferrule and side outlet lead the hose toward the waste flask,
+    # clear of the Panda palm above the sleeve. Only the collar position and
+    # vacuum adapter depend on the robot; the Jaytec glass retains its length.
+    ferrule = [(.00355,proximal-.006),(.0043,proximal-.006),(.0048,proximal-.005),
+               (.0048,proximal+.005),(0,proximal+.005),(0,proximal+.004),
+               (.00355,proximal+.004)]
     detail.append(_machined("VacuumFerrule", lathe(ferrule, 48), STEEL, root))
+    outlet_z = proximal + .002
+    outlet_length = .040
+    outlet = [(.0023,.0025),(.0023,.032),(.0027,.033),(.0023,.034),
+              (.0023,.036),(.0027,.037),(.0023,outlet_length),
+              (.0015,outlet_length),(.0015,.0025)]
+    barb = transformed(lathe(outlet,32), (0,0,outlet_z), yaw_deg=180., axis="X")
+    detail.append(_machined("VacuumSideOutlet", barb, STEEL, root))
     collision = ''.join([
-        _collision_cyl("DistalGlassContact", .00075, -.095, -.037),
-        _frustum_collider("GlassShoulderContact", .00085, .0035, -.037, -.031).replace(
+        _collision_cyl("DistalGlassContact", .00075, -TIP_OFFSET, .058-TIP_OFFSET),
+        _frustum_collider("GlassShoulderContact", .00085, .0035, .058-TIP_OFFSET, .064-TIP_OFFSET).replace(
             'rel material:binding:physics = </{ROOT}/Looks/Contact>', 'uniform token purpose = "guide"'),
-        _collision_cyl("BarrelContact", .0035, -.031, .055),
+        _collision_cyl("BarrelContact", .0035, .064-TIP_OFFSET, proximal),
         _collision_cyl("SleeveContact", .010, -.011, .011),
+        _collision_cyl("FerruleContact", .0048, proximal-.006, proximal+.005),
+        _machined("OutletContact", transformed(lathe([(0,.0025),(.0027,.0025),
+                   (.0027,outlet_length),(0,outlet_length)],12),
+                   (0,0,outlet_z),yaw_deg=180.,axis="X"), STEEL, root, True).replace(
+                   'uniform token subdivisionScheme', 'uniform token purpose = "guide"\n        uniform token subdivisionScheme', 1),
     ])
+    # Integrate the glass, polymer, silicone and steel meshes by density, then
+    # normalize to the model's 12 g assembly mass. The side outlet shifts the
+    # principal frame slightly toward the waste side.
     body = f'''    float physics:mass = 0.012
-    point3f physics:centerOfMass = (0, 0, -0.001)
-    float3 physics:diagonalInertia = (0.000013, 0.000013, 0.00000049)
-    quatf physics:principalAxes = (1, 0, 0, 0)
+    point3f physics:centerOfMass = (-0.0040031, 0, 0.0059869)
+    float3 physics:diagonalInertia = (0.0000061451, 0.0000070510, 0.0000012910)
+    quatf physics:principalAxes = (0.9942563, 0, -0.1070252, 0)
     custom string provenance:glass = "Original CAD reconstruction of Jaytec PP-150-S100. The glass shoulder curvature is inferred from the catalogue drawing."
     custom string provenance:source = "{PIPETTE_DRAWING}"
     custom string provenance:wallThicknessReference = "{PIPETTE_WALL}"
-{shaft}{sleeve}{"".join(detail)}{_marker("Grip",(0,0,0))}{_marker("Tip",(0,0,-TIP_OFFSET))}{_marker("VacuumPort",(0,0,.058))}
+{shaft}{sleeve}{"".join(detail)}{_marker("Grip",(0,0,0))}{_marker("Tip",(0,0,-TIP_OFFSET))}{_marker("VacuumPort",(-outlet_length,0,outlet_z))}
     def Scope "Collision"
     {{{collision}
     }}
