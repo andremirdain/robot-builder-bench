@@ -23,3 +23,6 @@ runs/
 .env
 .env.*
 *.key
+
+# the count of evaluation episodes that `python -m wetlab_bench eval` keeps in the folder it runs in
+.wetlab_evals.jsonl
