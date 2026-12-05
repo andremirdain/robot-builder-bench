@@ -46,6 +46,20 @@ def pour_quat(tilt: float) -> np.ndarray:
     return quat_from_matrix(_about_y(-tilt) @ R_POUR)
 
 
+def spill_tilt(vessel, volume_ml: float) -> float:
+    """The tilt [rad] at which a vessel holding ``volume_ml`` starts to pour, from the liquid model's own table."""
+    import torch
+
+    low, high = 0.0, math.radians(150.0)
+    for _ in range(40):
+        middle = 0.5 * (low + high)
+        if float(vessel.hold_volume(torch.tensor(middle))) > volume_ml * 1.0e-6:
+            low = middle
+        else:
+            high = middle
+    return high
+
+
 def lid_quat(tilt: float) -> np.ndarray:
     return quat_from_matrix(_about_x(tilt) @ R_LID)
 
@@ -135,6 +149,13 @@ class Scripted:
             "pour": Command(np.array([self.flask[0], self.flask[1] - 0.10, self.grip_z]), 0.0, 0.035),
             "lid": Command(np.array([self.dish[0], self.dish[1], 0.12]), 0.0, 0.04),
         }
+        # The two waiting tilts were set for 150 mL in the 500 mL flask, where agar starts to leave at
+        # 88.8 degrees. With another flask or another amount they keep the same margins below the
+        # tilt at which that flask starts to pour.
+        filled = cell.spec.protocol.agar_volume_ml
+        if (flask.nominal_ml, filled) != (500, 150.0):
+            starts = spill_tilt(cell.liquid.flask_vessel, filled)
+            self.READY, self.NEARLY = starts - math.radians(4.8), starts - math.radians(0.8)
         self.neck_closed = VEE.contact_q(flask.neck_outer_diameter_m / 2) - 0.004  # 4 mm short of contact: full grip force
         self.lid_closed = WIDE.contact_q(cell.spec.dish.lid_outer_radius_m) - 0.004
 

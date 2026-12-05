@@ -17,7 +17,7 @@ about how. It never saw the scripted reference, the rule monitor's code or anoth
 
 | Track | What the contestant could run | Runs |
 |---|---|---|
-| `first_try` | `lint` only: loads the file, checks the shape of one action, runs no physics. The file is then scored once. | 3 per model |
+| `first_try` | `lint` only: loads the file, checks the shape of one action, runs no physics. The file is then scored once. | 6 per model: runs 1 to 3 from the first brief, runs 4 to 6 from the corrected brief |
 | `practice` | `eval` on seeds of its choice, at most 25 episodes in all (the command counts and refuses more), with traces and pictures. | 1 per model |
 
 The final file is scored on ten seeds the contestant never ran (1000 to 1009).
@@ -31,11 +31,12 @@ The final file is scored on ten seeds the contestant never ran (1000 to 1009).
   `results/models/runs.json`. No run read the benchmark. Two Opus runs printed the wrapper script,
   which shows where the benchmark is installed, and opened nothing there; one Haiku run wrote two of
   its own test scripts one folder above its own; one read the output files of its own background
-  commands.
+  commands, and one Fable run tried to and was refused.
 - **Policy files cannot reach the simulator.** A policy may import only `math`, `numpy` and a few
   standard helpers; `open`, `exec`, `eval` and other imports are refused when the file is loaded.
-- **Small numbers.** Three first-try runs and one practice run per model. Treat differences between
-  models as anecdotes. The contrast between the tracks is the result, not the ranking.
+- **Small numbers.** Six first-try runs (three per brief) and one practice run per model. Treat
+  differences between models as anecdotes. A policy's ten plates are not ten independent trials
+  either: the seeds differ by millimetres, so a policy tends to make all ten or none.
 - **One family of models.** Only Claude models were run, because those were the ones available to
   the session that built this. Nothing here says how other models would do.
 - **The bench changed once after scoring began.** A practice contestant found that on some seeds the
@@ -50,5 +51,16 @@ The final file is scored on ten seeds the contestant never ran (1000 to 1009).
 - **The brief grew between the tracks.** The practice contestants started first and reported things
   the brief had left out (how much agar covers the floor, the size of the hand, the gap to the lamp).
   Those were added before the first-try runs, since a first-try contestant cannot find them out.
+- **Two briefs for the first-try track.** Runs 1 to 3 of each model were written from a brief with
+  one wrong sentence: it said the last joint could turn the hand only about 110 degrees towards the
+  dish, when it can turn 226. It also gave the fingertips' reach past the tool point as 1 cm for
+  both hands (it is 22 mm on `pour` and 11 mm on `lid`), and left out the 0.1 s by which the tool
+  trails its command, the height and play of the seated lid, and the joint limits. All of that was
+  measured, corrected and added, and runs 4 to 6 were made from the corrected brief. The two groups
+  are reported separately. Neither brief says how to do the task. The contestant prompt was the
+  same, except that the second one also forbade printing the wrapper script.
+- **Lint shows the start of an episode.** `lint` calls a policy's `reset` and its first `act`, so a
+  contestant can print the start-of-episode `info` and the first observation for seed 0. Several
+  did. That is the information a policy gets at run time anyway; no physics runs.
 - **Self-estimates.** First-try contestants were asked for the probability that a plate would be
   accepted. It is reported next to the outcome.

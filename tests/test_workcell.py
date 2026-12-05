@@ -3,6 +3,8 @@
 Needs the robot model (``python -m wetlab_bench fetch``); skipped where it has not been fetched.
 """
 
+import math
+
 import numpy as np
 import pytest
 
@@ -131,6 +133,30 @@ def test_reference_keeps_every_rule(seed):
 
 
 @needs_robot
+@needs_robot
+@pytest.mark.parametrize("agar_ml, flask_ml", [(250.0, 500), (100.0, 250)])
+def test_reference_follows_the_flask_it_is_given(agar_ml, flask_ml):
+    """Another fill, or the smaller flask the bench picks for 100 mL: the waiting tilts move with the tilt at which that flask starts to pour."""
+    from wetlab_bench.policy import run_policy
+
+    cell = Workcell(seed=1000, agar_ml=agar_ml)
+    assert cell.spec.flask.nominal_ml == flask_ml
+    script = scripted.Scripted(cell)
+    starts = scripted.spill_tilt(cell.liquid.flask_vessel, agar_ml)
+    assert script.READY < script.NEARLY < starts, "the flask must not pour while it waits beside the dish"
+    report = run_policy(script, 1000, cell=cell)
+    assert report["passed"], report["broken"]
+
+
+@needs_robot
+def test_reference_waits_at_the_tilts_it_was_filmed_with():
+    cell = Workcell(seed=0)
+    script = scripted.Scripted(cell)
+    assert (script.READY, script.NEARLY) == (scripted.Scripted.READY, scripted.Scripted.NEARLY)
+    assert math.degrees(scripted.spill_tilt(cell.liquid.flask_vessel, 150.0)) == pytest.approx(88.8, abs=0.1)
+    cell.close()
+
+
 @pytest.mark.parametrize("name", [name for name in scripted.VARIANTS if name != "pass"])
 def test_each_failure_breaks_its_rule(name):
     report = scripted.run(name, 0)
