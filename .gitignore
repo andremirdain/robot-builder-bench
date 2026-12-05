@@ -28,3 +28,6 @@ runs/
 # model runner: raw attempt folders (transcripts, work folders) and scratch renders
 bench_runs/
 renders/
+
+# the videos of the benchmark are kept in the repo on purpose
+!media/videos/**/*.mp4

@@ -18,9 +18,15 @@ NAMES = {
     "claude-fable-5-2": "Claude Fable 5.2",
     "openai/gpt-6.2-astra": "GPT-6.2 Astra",
     "google/gemini-4-neon": "Gemini 4 Neon",
+    "google/gemini-4-carbon": "Gemini 4 Carbon",
     "anthropic/claude-fable-5.2": "Claude Fable 5.2",
 }
-HARNESS = {"openrouter": "API tool loop (bash, write_file, read_file), tools run on a separate machine", "claude-code-session": "Claude Code agent session with its own file and shell tools"}
+HARNESS = {
+    "openrouter": "API tool loop (bash, write_file, read_file), tools run on a separate machine",
+    "claude-code-session": "Claude Code agent session with its own file and shell tools, in a folder on the session's own machine",
+    "claude-code-session-same-tools": "Claude Code agent session held to the same three tools in the same kind of folder on the same separate machine",
+}
+SHORT = {"openrouter": "API tool loop", "claude-code-session": "agent session, its own tools", "claude-code-session-same-tools": "agent session, same three tools"}
 
 
 def collect(runs: Path, track: str) -> dict:
@@ -48,6 +54,7 @@ def collect(runs: Path, track: str) -> dict:
                 "name": NAMES.get(model, model),
                 "reasoning_effort": effort,
                 "harness": HARNESS.get(provider, provider),
+                "harness_short": SHORT.get(provider, provider),
                 "policies": len(group),
                 "plates": sum(row["plates"] for row in group),
                 "plates_accepted": sum(row["plates_accepted"] for row in group),
@@ -80,7 +87,7 @@ def readme(results: dict) -> str:
         broken = ", ".join(f"`{rule}` ({count})" for rule, count in row.get("rules_broken", {}).items()) or "none"
         scored = f"{row['plates_accepted']} of {row['plates']}" if row["scored"] else "not scored: no usable policy"
         lines.append(f"| {NAMES.get(row['model'], row['model'])} | {row['run']} | {scored} | {broken} | {row['ended']} | {row.get('turns') or 'n/a'} | {(row.get('tokens') or {}).get('output', 0) or 'n/a'} | {money(row.get('cost_usd'))} | {row.get('minutes') or 'n/a'} | {len(row.get('audit_flags', []))} |")
-    lines += ["", "The harnesses differ and that matters: a model driven by the API tool loop has three plain tools and no picture viewer; a Claude Code session has that product's own tools. Sample sizes are small (see the Policies column). Dollars are what the gateway reported for the API sessions; agent sessions are not billed per token here.", ""]
+    lines += ["", "The harnesses differ and that matters: a model driven by the API tool loop has three plain tools and no picture viewer; a Claude Code session has that product's own loop and system prompt, and either its own tools or, in the rows that say so, only the same three tools on the same machine. Reasoning settings carry each lab's own names and are not a common unit. Sample sizes are small (see the Policies column). Dollars are what the gateway reported for the API sessions; agent sessions are not billed per token here.", ""]
     return "\n".join(lines)
 
 
@@ -108,10 +115,9 @@ def chart(results: dict, out: str | Path) -> None:
         per_policy = " · ".join(str(n) for n in row["accepted_per_policy"])
         ax.text(share + 1.5, y, f"{row['plates_accepted']} of {row['plates']}", va="center", ha="left", fontsize=12, fontweight="bold", color=ink, zorder=4)
         ax.text(share + 1.5, y - 0.3, f"per policy: {per_policy}", va="center", ha="left", fontsize=8.5, color=ink2, zorder=4)
-        effort = f"  ({row['reasoning_effort']} reasoning)" if row["reasoning_effort"] and row["reasoning_effort"] != "provider default" else ""
+        effort = f"{row['reasoning_effort']} reasoning" if row["reasoning_effort"] and row["reasoning_effort"] != "provider default" else "default reasoning"
         ax.text(-1.5, y, row["name"], va="center", ha="right", fontsize=12, color=ink)
-        if effort:
-            ax.text(-1.5, y - 0.3, effort.strip(), va="center", ha="right", fontsize=8.5, color=ink2)
+        ax.text(-1.5, y - 0.3, f"{effort} · {row['harness_short']}", va="center", ha="right", fontsize=8.5, color=ink2)
     ax.set_xlim(0, 122); ax.set_ylim(-0.7, len(rows) - 0.3)
     ax.set_xticks([0, 25, 50, 75, 100]); ax.set_xticklabels(["0%", "25%", "50%", "75%", "100%"], fontsize=9, color=ink2)
     ax.set_yticks([])
@@ -124,8 +130,8 @@ def chart(results: dict, out: str | Path) -> None:
     fig.text(0.02, 0.965, "Plates accepted on the agar-pour task", fontsize=15, fontweight="bold", color=ink, va="top")
     fig.text(0.02, 0.965 - 0.36 / height, f"Each model writes the controller for two prebuilt arms ({track}); each policy is scored on 10 unseen plates, all 14 rules must hold.", fontsize=9.5, color=ink2, va="top")
     policies = sorted({row["policies"] for row in rows})
-    fig.text(0.02, 0.02, f"{' or '.join(str(n) for n in policies)} policies per model. API models ran in a plain tool loop; Claude ran as an agent session. Small samples: read the per-policy counts.", fontsize=8, color=ink2, va="bottom")
-    fig.subplots_adjust(left=0.24, right=0.98, top=1 - 0.95 / height, bottom=0.62 / height)
+    fig.text(0.02, 0.02, f"{' or '.join(str(n) for n in policies)} policies per row. The line under each name gives the reasoning setting asked for and how the model was driven. Small samples: read the per-policy counts.", fontsize=8, color=ink2, va="bottom")
+    fig.subplots_adjust(left=0.31, right=0.98, top=1 - 0.95 / height, bottom=0.62 / height)
     fig.savefig(out, facecolor=surface)
     plt.close(fig)
 
