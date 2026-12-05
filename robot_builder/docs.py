@@ -92,7 +92,7 @@ def _part_markdown(entry: dict) -> str:
             else:
                 values = "see below"
             default = "" if p.get("default") in (None, ()) else f"`{json.dumps(p['default'])}`"
-            lines.append(f"| `{key}` | {values} | {default} | {p['doc']} |")
+            lines.append(f"| `{key}` | {values} | {default} | {p['doc'].replace('|', chr(92) + '|')} |")  # a bare | would end the table cell
     if entry.get("actuator"):
         a = entry["actuator"]
         linear = a["kind"] == "gripper" or any(j["kind"] == "prismatic" for j in entry.get("joints", []))
@@ -187,7 +187,7 @@ def kit_markdown() -> str:
     for entry in data["parts"]:
         price = f"${entry['price']:g}" + ("+" if any(p.get("kind") in ("number", "list of 2 numbers", "shapes") for p in entry["params"].values()) else "")
         out.append(f"| `{entry['type']}` | {entry['family']} | {price} | {entry['summary']} |")
-    out.append("\nA `+` means the price grows with size: a beam is $3 + $20 per metre, a plate $2 + $400 per square metre, a linear stage $80 + $260 per metre of travel, a printed part $2 + $0.12 (PLA) or $0.20 (TPU) per cubic centimetre, a finger about $4 to $10.\n")
+    out.append("\nA `+` means the price grows with size: a 20 mm beam is $3 + $20 per metre (30 mm: $4 + $32, 40 mm: $5 + $48), a plate $2 + $400 per square metre, a linear stage $80 + $260 per metre of travel, a printed part $2 + $0.12 (PLA) or $0.20 (TPU) per cubic centimetre, a finger about $4 to $10.\n")
     for family in FAMILIES:
         entries = [e for e in data["parts"] if e["family"] == family]
         if not entries:

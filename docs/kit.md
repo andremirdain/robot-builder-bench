@@ -56,9 +56,9 @@ which is the quickest way to find a wrong roll.
 |---|---|---|---|
 | `base_plate` | structure | $20 | Steel plate bolted to the bench. A fixed root. |
 | `chassis` | structure | $13.76+ | Aluminium deck that rests on the bench, free to move. A free root for wheeled machines. |
-| `beam` | structure | $7+ | 20 x 20 mm aluminium T-slot extrusion, cut to length. |
+| `beam` | structure | $7+ | Aluminium T-slot extrusion, cut to length: 20 x 20 mm, or 30 or 40 mm square for arms and masts that carry weight. |
 | `plate` | structure | $7+ | 5 mm aluminium plate, cut to size. |
-| `printed` | structure | $2.48+ | A 3D-printed part made of up to 16 boxes, cylinders and spheres, with ports where you put them. |
+| `printed` | structure | $2.48+ | A 3D-printed part of any shape: up to 16 solids (boxes, cylinders, spheres, convex hulls of points, extruded outlines, turned profiles), with ports where you put them. Make your own fingers, hooks, scoops, cradles and funnels. |
 | `servo_s` | actuator | $22 | Position servo, 1.5 N m stall, 6 rad/s, +/-150 deg, 0.29 deg steps. |
 | `servo_m` | actuator | $70 | Position servo, 4 N m stall, 5 rad/s, +/-150 deg, 0.088 deg steps. |
 | `servo_l` | actuator | $190 | Position servo, 10 N m stall, 4 rad/s, +/-150 deg, 0.088 deg steps. |
@@ -79,7 +79,7 @@ which is the quickest way to find a wrong roll.
 | `distance` | sensor | $12 | Time-of-flight range sensor along its +Z, 10 mm to 1 m, 1 mm noise. |
 | `bumper` | sensor | $4 | Contact switch with a 22 mm paddle. Reads 1 while something presses it. |
 
-A `+` means the price grows with size: a beam is $3 + $20 per metre, a plate $2 + $400 per square metre, a linear stage $80 + $260 per metre of travel, a printed part $2 + $0.12 (PLA) or $0.20 (TPU) per cubic centimetre, a finger about $4 to $10.
+A `+` means the price grows with size: a 20 mm beam is $3 + $20 per metre (30 mm: $4 + $32, 40 mm: $5 + $48), a plate $2 + $400 per square metre, a linear stage $80 + $260 per metre of travel, a printed part $2 + $0.12 (PLA) or $0.20 (TPU) per cubic centimetre, a finger about $4 to $10.
 
 ## Structure
 
@@ -115,13 +115,16 @@ Root part. It is set down so that its lowest attached part just touches the benc
 
 ### `beam`
 
-20 x 20 mm aluminium T-slot extrusion, cut to length.
+Aluminium T-slot extrusion, cut to length: 20 x 20 mm, or 30 or 40 mm square for arms and masts that carry weight.
 
 **$7 at the default size** · 100 g at the default size
+
+Everything is rigid in simulation, so a heavier section buys no stiffness there; it is what a real arm of that reach and load would need, and its weight and price count.
 
 | parameter | values | default | |
 |---|---|---|---|
 | `length` | number, 0.03 to 1 | `0.2` |  |
+| `section` | `20` \| `30` \| `40` | `20` | side of the square section in mm: 20 (0.5 kg/m, $20/m), 30 (0.9 kg/m, $32/m) or 40 (1.6 kg/m, $48/m) |
 
 | port | position | outward normal | reference x | on | offset span | several children |
 |---|---|---|---|---|---|---|
@@ -153,15 +156,15 @@ Root part. It is set down so that its lowest attached part just touches the benc
 
 ### `printed`
 
-A 3D-printed part made of up to 16 boxes, cylinders and spheres, with ports where you put them.
+A 3D-printed part of any shape: up to 16 solids (boxes, cylinders, spheres, convex hulls of points, extruded outlines, turned profiles), with ports where you put them. Make your own fingers, hooks, scoops, cradles and funnels.
 
 **$2.48 at the default size** · 1.8 g at the default size
 
-Rigid in simulation whatever the material. Overlapping shapes are charged twice.
+Rigid in simulation whatever the material. Overlapping shapes are charged twice. Collisions use convex pieces: an outline is cut into convex polygons, a turned profile into 16 wedges per turn (an inner wall is flat across each wedge, up to 2 % of its radius inside the true surface); a part may have 96 pieces in all. Walls under 1.5 mm do not print.
 
 | parameter | values | default | |
 |---|---|---|---|
-| `shapes` | see below |  | list of {"type": "box", "size": [x, y, z]} | {"type": "cylinder", "radius": r, "length": l} | {"type": "sphere", "radius": r}, each with optional "pos" and "euler" (degrees); a cylinder lies along its own Z |
+| `shapes` | see below |  | list of {"type": "box", "size": [x, y, z]} \| {"type": "cylinder", "radius": r, "length": l} \| {"type": "sphere", "radius": r} \| {"type": "hull", "points": [[x, y, z], ...]} (the convex hull of 4 to 32 points) \| {"type": "extrude", "outline": [[x, y], ...], "height": h} (any outline that does not cross itself, concave allowed, raised from z = 0 to h) \| {"type": "revolve", "profile": [[r, z], ...], "angle": 360} (a closed profile turned about Z; keep it off the axis for a hollow cup, funnel or ring), each with optional "pos" and "euler" (degrees); a cylinder lies along its own Z |
 | `material` | `pla` \| `tpu` | `"pla"` | pla is rigid and slippery (friction 0.4); tpu is rubbery (friction 1.0) |
 | `ports` | see below |  | optional list of {"name", "pos", "z" (outward normal), "x" (optional reference)} where children attach |
 

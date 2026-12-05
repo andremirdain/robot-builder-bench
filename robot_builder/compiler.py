@@ -9,12 +9,14 @@ Every MJCF name of the robot starts with ``r:`` so that it cannot collide with l
 
 from __future__ import annotations
 
+import hashlib
 import math
 from collections import defaultdict
 from dataclasses import dataclass, field
 
 import numpy as np
 
+from robot_builder import cad
 from robot_builder import transforms as tf
 from robot_builder.design import Design, PartInstance
 from robot_builder.kit import MATERIALS, SUCTION_REACH_M, ActuatorSpec, GeomSpec, JointSpec
@@ -68,6 +70,8 @@ def _lowest_point(part: PartInstance, geom: GeomSpec) -> float:
     if geom.shape == "cylinder":
         az = abs(rotation[2, 2])
         return float(centre[2] - 0.5 * geom.size[1] * az - geom.size[0] * math.sqrt(max(0.0, 1.0 - az * az)))
+    if geom.shape == "hull":
+        return float((np.asarray(geom.points, dtype=float) @ rotation.T + centre)[:, 2].min())
     return float(centre[2] - geom.size[0])
 
 
@@ -117,6 +121,26 @@ def compile_robot(design: Design) -> CompiledRobot:
     sensor_xml: list[str] = []
     exclude_xml: list[str] = []
     visited: set = set()
+    cad_meshes: dict = {}  # asset name -> mesh; identical parts share theirs
+    cad_materials: set = set()
+    looks_cache: dict = {}
+    hull_meshes: dict = {}  # asset name -> corner points of a free-form printed piece
+
+    used_ports: dict = defaultdict(set)  # part id -> names of its ports that something is attached to
+    for part in design.parts.values():
+        if part.attach is not None:
+            used_ports[part.id].add(part.attach.with_port)
+            used_ports[part.attach.parent].add(part.attach.port)
+        elif part.build.ports:
+            used_ports[part.id].add(part.build.ports[0].name)  # a root stands on its first port
+
+    def free_ports(part: PartInstance) -> tuple:
+        return tuple(sorted(port.name for port in part.build.ports if port.name not in used_ports[part.id]))
+
+    def part_looks(part: PartInstance) -> dict:
+        if part.id not in looks_cache:
+            looks_cache[part.id] = cad.visuals(part.type, part.params, part.build, free_ports(part))
+        return looks_cache[part.id]
 
     def joint_name(part: PartInstance, joint: JointSpec) -> str:
         return PREFIX + part.id + (f".{joint.name}" if joint.name else "")
@@ -132,6 +156,15 @@ def compile_robot(design: Design) -> CompiledRobot:
         to_body = tf.inverse(frame)
         for part_id, group in members[body]:
             part = parts[part_id]
+            looks = part_looks(part).get(group, []) if cad.enabled() else []
+            hidden = ' group="3"' if looks else ""  # still collides and still stops a sensor's ray; only no longer drawn
+            if looks:
+                rotation, position = tf.compose(to_body, part.pose)
+                for mesh in looks:
+                    asset = cad.asset_name(part.type, part.params, group, mesh.material, free_ports(part))
+                    cad_meshes.setdefault(asset, mesh)
+                    cad_materials.add(mesh.material)
+                    lines.append(f'{inner}<geom class="visual" type="mesh" mesh="{asset}" material="cad_{mesh.material}" pos="{tf.fmt(position)}" quat="{tf.fmt(tf.quat_wxyz(rotation))}"/>')
             group_geoms = [g for g in part.build.geoms if g.group == group]
             volume = sum(g.volume for g in group_geoms) or 1.0
             for index, geom in enumerate(part.build.geoms):
@@ -144,12 +177,16 @@ def compile_robot(design: Design) -> CompiledRobot:
                     shape = f'type="box" size="{tf.fmt([s / 2 for s in geom.size])}"'
                 elif geom.shape == "cylinder":
                     shape = f'type="cylinder" size="{tf.fmt([geom.size[0], geom.size[1] / 2])}"'
+                elif geom.shape == "hull":
+                    asset = "hull_" + hashlib.sha1(repr(geom.points).encode()).hexdigest()[:12]
+                    hull_meshes.setdefault(asset, geom.points)
+                    shape = f'type="mesh" mesh="{asset}"'
                 else:
                     shape = f'type="sphere" size="{tf.fmt([geom.size[0]])}"'
                 geom_name = f"{PREFIX}{part_id}/{index}"
                 compiled.geom_part[geom_name] = part_id
                 lines.append(
-                    f'{inner}<geom name="{geom_name}" class="robot" {shape} pos="{tf.fmt(position)}" quat="{tf.fmt(tf.quat_wxyz(rotation))}" '
+                    f'{inner}<geom name="{geom_name}" class="robot"{hidden} {shape} pos="{tf.fmt(position)}" quat="{tf.fmt(tf.quat_wxyz(rotation))}" '
                     f'mass="{tf.fmt([part.build.groups[group] * geom.volume / volume], 7)}" rgba="{tf.fmt(rgba, 3)}" '
                     f'friction="{tf.fmt([friction, 0.02 if grippy else 0.004, 0.0002 if grippy else 0.0001])}"/>'
                 )
@@ -250,6 +287,10 @@ def compile_robot(design: Design) -> CompiledRobot:
             compiled.actuators[part.id] = ActuatorInfo(part.id, spec.kind, spec, [], [], 0.0, face_site=f"{PREFIX}{part.id}:face")
 
     extras = []
+    if cad_meshes or hull_meshes:
+        # a free-form piece is given by its corners alone; MuJoCo takes their convex hull
+        hulls = [f'    <mesh name="{name}" vertex="{" ".join(f"{v:.6f}" for point in points for v in point)}"/>' for name, points in hull_meshes.items()]
+        extras.append("  <asset>\n" + "\n".join(cad.materials_xml(cad_materials) + [cad.mesh_xml(name, mesh) for name, mesh in cad_meshes.items()] + hulls) + "\n  </asset>")
     if actuator_xml:
         extras.append("  <actuator>\n" + "\n".join(actuator_xml) + "\n  </actuator>")
     if sensor_xml:

@@ -28,7 +28,12 @@ import math
 from dataclasses import dataclass, field
 from typing import Callable
 
-KIT_VERSION = "0.1"
+import numpy as np
+
+from robot_builder import shapes as free
+from robot_builder import transforms as tf
+
+KIT_VERSION = "0.2"  # 0.2: printed parts of any shape (hulls, extruded outlines, turned profiles)
 
 # -- materials -------------------------------------------------------------------------------------
 
@@ -57,8 +62,9 @@ PRINT_MATERIALS = {
 
 @dataclass(frozen=True)
 class GeomSpec:
-    """One primitive. ``size``: box = full extents (x, y, z); cylinder = (radius, length) along its
-    local Z; sphere = (radius,)."""
+    """One convex solid. ``size``: box = full extents (x, y, z); cylinder = (radius, length) along
+    its local Z; sphere = (radius,); hull = (radius of the sphere about its own origin that holds
+    it,), with ``points`` the corners whose convex hull it is, in its own frame."""
 
     shape: str
     size: tuple
@@ -67,6 +73,8 @@ class GeomSpec:
     group: str = "body"
     material: str = "aluminium"
     tag: str = ""  # "cup", "bumper": geometry with a function
+    points: tuple = ()  # hull only
+    source: int = -1  # printed parts: which entry of "shapes" this piece was cut from
 
     @property
     def volume(self) -> float:
@@ -76,6 +84,8 @@ class GeomSpec:
             return math.pi * self.size[0] ** 2 * self.size[1]
         if self.shape == "sphere":
             return 4.0 / 3.0 * math.pi * self.size[0] ** 3
+        if self.shape == "hull":
+            return free.hull_volume(self.points)
         raise ValueError(self.shape)
 
 
@@ -227,18 +237,37 @@ def build_chassis(size=(0.16, 0.12)) -> PartBuild:
     )
 
 
-def build_beam(length: float = 0.2) -> PartBuild:
-    s, half = BEAM_SECTION_M, BEAM_SECTION_M / 2
+BEAM_SECTIONS = {
+    # side of the square section [mm]: mass per metre [kg], price of a cut and per metre [$], and what
+    # the section resists with: metal area [m^2], second moment of area about either face axis
+    # [m^4], torsion constant [m^4]. Typical of catalogue T-slot profiles of this size and weight.
+    20: {"kg_per_m": 0.50, "cut": 3.0, "per_m": 20.0, "area": 1.85e-4, "inertia": 0.70e-8, "torsion": 0.35e-8},
+    30: {"kg_per_m": 0.90, "cut": 4.0, "per_m": 32.0, "area": 3.33e-4, "inertia": 2.80e-8, "torsion": 1.40e-8},
+    40: {"kg_per_m": 1.60, "cut": 5.0, "per_m": 48.0, "area": 5.93e-4, "inertia": 10.0e-8, "torsion": 5.0e-8},
+}
+# What the structural check in verify.py takes the materials to be.
+STRUCTURAL = {
+    "aluminium": {"youngs": 69e9, "shear": 26e9, "yield": 145e6},  # 6063-T5 extrusion
+    "steel": {"youngs": 200e9, "shear": 77e9, "yield": 250e6},
+    "pla": {"youngs": 2.3e9, "shear": 0.9e9, "yield": 30e6},  # printed, loaded across its layers
+    "tpu": {"youngs": 0.03e9, "shear": 0.01e9, "yield": 8e6},
+}
+
+
+def build_beam(length: float = 0.2, section: float = 20) -> PartBuild:
+    spec = BEAM_SECTIONS[int(section)]
+    per_metre, cut, price = spec["kg_per_m"], spec["cut"], spec["per_m"]
+    s, half = int(section) / 1000.0, int(section) / 2000.0
     sides = [
         PortSpec(name, "body", (nx * half, ny * half, length / 2), (nx, ny, 0), (0, 0, 1), (length / 2, 0.0), True, f"side face {name}; offset slides along the beam")
         for name, nx, ny in (("+x", 1, 0), ("-x", -1, 0), ("+y", 0, 1), ("-y", 0, -1))
     ]
     return PartBuild(
         "beam",
-        {"body": 0.50 * length},
+        {"body": per_metre * length},
         [GeomSpec("box", (s, s, length), (0, 0, length / 2))],
         [_base_port(), PortSpec("end", "body", (0, 0, length), (0, 0, 1), (1, 0, 0), doc="far end face"), *sides],
-        cost=3.0 + 20.0 * length,
+        cost=cut + price * length,
     )
 
 
@@ -265,6 +294,40 @@ def build_plate(size=(0.10, 0.10)) -> PartBuild:
 PRINT_REACH_M = 0.20  # every shape of a printed part must lie within this distance of its origin
 PRINT_MAX_SHAPES = 16
 PRINT_MAX_PORTS = 6
+PRINT_MAX_POINTS = 32  # corners of one hull, of one outline, of one profile
+PRINT_MAX_PIECES = 96  # convex pieces one printed part may be cut into for collisions
+PRINT_MIN_WALL_M = 0.0015
+PRINT_SHAPES = ("box", "cylinder", "sphere", "hull", "extrude", "revolve")
+
+
+def _points(value, width: int, low: int, what: str) -> list:
+    if not isinstance(value, (list, tuple)) or not low <= len(value) <= PRINT_MAX_POINTS:
+        raise KitError(f"{what} must be a list of {low} to {PRINT_MAX_POINTS} points")
+    return [_vector(point, width, what) for point in value]
+
+
+def _free_form(shape: dict, what: str) -> list:
+    """The convex pieces (lists of corner points, in the shape's own frame) of a hull, an extruded
+    outline or a turned profile."""
+    kind = shape["type"]
+    if kind == "hull":
+        cloud = _points(shape.get("points"), 3, 4, f"{what} points")
+        if free.hull_width(cloud) < PRINT_MIN_WALL_M:
+            raise KitError(f"{what} is thinner than 1.5 mm, which does not print")
+        return [cloud]
+    if kind == "extrude":
+        height = _number(shape.get("height"), f"{what} height")
+        pieces, _, outline = free.extrusion(_points(shape.get("outline"), 2, 3, f"{what} outline"), height)
+        if height < PRINT_MIN_WALL_M or free.outline_thickness(outline) < PRINT_MIN_WALL_M / 2:
+            raise KitError(f"{what} is thinner than 1.5 mm, which does not print")
+        return pieces
+    angle = _number(shape.get("angle", 360.0), f"{what} angle")
+    if not 30.0 <= angle <= 360.0:
+        raise KitError(f"{what} angle must be 30 to 360 degrees, got {angle:g}")
+    pieces, _, profile = free.revolution(_points(shape.get("profile"), 2, 3, f"{what} profile"), angle)
+    if free.outline_thickness(profile) < PRINT_MIN_WALL_M / 2:
+        raise KitError(f"{what} is thinner than 1.5 mm, which does not print")
+    return pieces
 
 
 def build_printed(shapes=(), material: str = "pla", ports=()) -> PartBuild:
@@ -277,11 +340,24 @@ def build_printed(shapes=(), material: str = "pla", ports=()) -> PartBuild:
     density, price = PRINT_MATERIALS[material]
     geoms = []
     for i, shape in enumerate(shapes):
-        if not isinstance(shape, dict) or shape.get("type") not in ("box", "cylinder", "sphere"):
-            raise KitError(f"printed: shape {i} needs \"type\": \"box\" | \"cylinder\" | \"sphere\"")
+        if not isinstance(shape, dict) or shape.get("type") not in PRINT_SHAPES:
+            raise KitError(f"printed: shape {i} needs \"type\": " + " | ".join(f'"{name}"' for name in PRINT_SHAPES))
         pos = _vector(shape.get("pos", (0, 0, 0)), 3, f"printed shape {i} pos")
         euler = _vector(shape.get("euler", (0, 0, 0)), 3, f"printed shape {i} euler")
         centre = math.sqrt(sum(v * v for v in pos))
+        if shape["type"] in ("hull", "extrude", "revolve"):
+            try:
+                pieces = _free_form(shape, f"printed shape {i}")
+            except free.ShapeError as problem:
+                raise KitError(f"printed shape {i}: {problem}") from None
+            rotation = tf.euler_xyz_deg(euler)
+            for cloud in pieces:
+                corners = np.asarray(cloud, dtype=float)
+                reach = float(np.linalg.norm(corners @ rotation.T + np.asarray(pos), axis=1).max())
+                if reach > PRINT_REACH_M:
+                    raise KitError(f"printed: shape {i} reaches {reach:.3f} m from the part origin; the limit is {PRINT_REACH_M} m")
+                geoms.append(GeomSpec("hull", (float(np.linalg.norm(corners, axis=1).max()),), tuple(pos), tuple(euler), material=material, points=tuple(tuple(float(v) for v in point) for point in cloud), source=i))
+            continue
         if shape["type"] == "box":
             size = _vector(shape.get("size"), 3, f"printed shape {i} size")
             reach = centre + 0.5 * math.sqrt(sum(v * v for v in size))
@@ -295,7 +371,9 @@ def build_printed(shapes=(), material: str = "pla", ports=()) -> PartBuild:
             raise KitError(f"printed: shape {i} is thinner than 1.5 mm, which does not print")
         if reach > PRINT_REACH_M:
             raise KitError(f"printed: shape {i} reaches {reach:.3f} m from the part origin; the limit is {PRINT_REACH_M} m")
-        geoms.append(GeomSpec(shape["type"], tuple(size), tuple(pos), tuple(euler), material=material))
+        geoms.append(GeomSpec(shape["type"], tuple(size), tuple(pos), tuple(euler), material=material, source=i))
+    if len(geoms) > PRINT_MAX_PIECES:
+        raise KitError(f"printed: these shapes cut into {len(geoms)} convex pieces; a part may have {PRINT_MAX_PIECES}. Use fewer or simpler outlines and profiles.")
     extra = []
     for i, port in enumerate(ports):
         if not isinstance(port, dict) or not isinstance(port.get("name"), str) or port["name"] == "base" or "." in port["name"]:
@@ -695,19 +773,29 @@ _register(
     build_chassis,
     "Root part. It is set down so that its lowest attached part just touches the bench.",
 )
-_register("beam", "structure", "20 x 20 mm aluminium T-slot extrusion, cut to length.", {"length": Param("float", 0.03, 1.00, 0.2)}, build_beam)
+_register(
+    "beam",
+    "structure",
+    "Aluminium T-slot extrusion, cut to length: 20 x 20 mm, or 30 or 40 mm square for arms and masts that carry weight.",
+    {
+        "length": Param("float", 0.03, 1.00, 0.2),
+        "section": Param("choice", default=20, choices=(20, 30, 40), doc="side of the square section in mm: 20 (0.5 kg/m, $20/m), 30 (0.9 kg/m, $32/m) or 40 (1.6 kg/m, $48/m)"),
+    },
+    build_beam,
+    "Everything is rigid in simulation, so a heavier section buys no stiffness there; it is what a real arm of that reach and load would need, and its weight and price count.",
+)
 _register("plate", "structure", "5 mm aluminium plate, cut to size.", {"size": Param("floats", 0.03, 0.40, (0.10, 0.10), 2, doc="[x, y]")}, build_plate)
 _register(
     "printed",
     "structure",
-    "A 3D-printed part made of up to 16 boxes, cylinders and spheres, with ports where you put them.",
+    "A 3D-printed part of any shape: up to 16 solids (boxes, cylinders, spheres, convex hulls of points, extruded outlines, turned profiles), with ports where you put them. Make your own fingers, hooks, scoops, cradles and funnels.",
     {
-        "shapes": Param("shapes", doc='list of {"type": "box", "size": [x, y, z]} | {"type": "cylinder", "radius": r, "length": l} | {"type": "sphere", "radius": r}, each with optional "pos" and "euler" (degrees); a cylinder lies along its own Z'),
+        "shapes": Param("shapes", doc='list of {"type": "box", "size": [x, y, z]} | {"type": "cylinder", "radius": r, "length": l} | {"type": "sphere", "radius": r} | {"type": "hull", "points": [[x, y, z], ...]} (the convex hull of 4 to 32 points) | {"type": "extrude", "outline": [[x, y], ...], "height": h} (any outline that does not cross itself, concave allowed, raised from z = 0 to h) | {"type": "revolve", "profile": [[r, z], ...], "angle": 360} (a closed profile turned about Z; keep it off the axis for a hollow cup, funnel or ring), each with optional "pos" and "euler" (degrees); a cylinder lies along its own Z'),
         "material": Param("choice", default="pla", choices=("pla", "tpu"), doc="pla is rigid and slippery (friction 0.4); tpu is rubbery (friction 1.0)"),
         "ports": Param("ports", default=(), doc='optional list of {"name", "pos", "z" (outward normal), "x" (optional reference)} where children attach'),
     },
     build_printed,
-    "Rigid in simulation whatever the material. Overlapping shapes are charged twice.",
+    "Rigid in simulation whatever the material. Overlapping shapes are charged twice. Collisions use convex pieces: an outline is cut into convex polygons, a turned profile into 16 wedges per turn (an inner wall is flat across each wedge, up to 2 % of its radius inside the true surface); a part may have 96 pieces in all. Walls under 1.5 mm do not print.",
 )
 for _name in SERVOS:
     _w, _d, _h, _mass, _torque, _speed, _res, _price, _, _accel = SERVOS[_name]

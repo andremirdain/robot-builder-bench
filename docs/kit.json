@@ -1,5 +1,5 @@
 {
- "kit_version": "0.1",
+ "kit_version": "0.2",
  "limits": {
   "parts": 64,
   "actuators": 16,
@@ -145,8 +145,8 @@
   {
    "type": "beam",
    "family": "structure",
-   "summary": "20 x 20 mm aluminium T-slot extrusion, cut to length.",
-   "notes": "",
+   "summary": "Aluminium T-slot extrusion, cut to length: 20 x 20 mm, or 30 or 40 mm square for arms and masts that carry weight.",
+   "notes": "Everything is rigid in simulation, so a heavier section buys no stiffness there; it is what a real arm of that reach and load would need, and its weight and price count.",
    "root": null,
    "params": {
     "length": {
@@ -155,6 +155,16 @@
      "max": 1.0,
      "default": 0.2,
      "doc": ""
+    },
+    "section": {
+     "kind": "choice",
+     "choices": [
+      20,
+      30,
+      40
+     ],
+     "default": 20,
+     "doc": "side of the square section in mm: 20 (0.5 kg/m, $20/m), 30 (0.9 kg/m, $32/m) or 40 (1.6 kg/m, $48/m)"
     }
    },
    "ports": [
@@ -488,13 +498,13 @@
   {
    "type": "printed",
    "family": "structure",
-   "summary": "A 3D-printed part made of up to 16 boxes, cylinders and spheres, with ports where you put them.",
-   "notes": "Rigid in simulation whatever the material. Overlapping shapes are charged twice.",
+   "summary": "A 3D-printed part of any shape: up to 16 solids (boxes, cylinders, spheres, convex hulls of points, extruded outlines, turned profiles), with ports where you put them. Make your own fingers, hooks, scoops, cradles and funnels.",
+   "notes": "Rigid in simulation whatever the material. Overlapping shapes are charged twice. Collisions use convex pieces: an outline is cut into convex polygons, a turned profile into 16 wedges per turn (an inner wall is flat across each wedge, up to 2 % of its radius inside the true surface); a part may have 96 pieces in all. Walls under 1.5 mm do not print.",
    "root": null,
    "params": {
     "shapes": {
      "kind": "shapes",
-     "doc": "list of {\"type\": \"box\", \"size\": [x, y, z]} | {\"type\": \"cylinder\", \"radius\": r, \"length\": l} | {\"type\": \"sphere\", \"radius\": r}, each with optional \"pos\" and \"euler\" (degrees); a cylinder lies along its own Z"
+     "doc": "list of {\"type\": \"box\", \"size\": [x, y, z]} | {\"type\": \"cylinder\", \"radius\": r, \"length\": l} | {\"type\": \"sphere\", \"radius\": r} | {\"type\": \"hull\", \"points\": [[x, y, z], ...]} (the convex hull of 4 to 32 points) | {\"type\": \"extrude\", \"outline\": [[x, y], ...], \"height\": h} (any outline that does not cross itself, concave allowed, raised from z = 0 to h) | {\"type\": \"revolve\", \"profile\": [[r, z], ...], \"angle\": 360} (a closed profile turned about Z; keep it off the axis for a hollow cup, funnel or ring), each with optional \"pos\" and \"euler\" (degrees); a cylinder lies along its own Z"
     },
     "material": {
      "kind": "choice",
