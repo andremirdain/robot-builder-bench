@@ -210,8 +210,7 @@ def _frustum_mesh(name: str, r_low: float, r_high: float, height: float, segment
 def defaults_xml() -> str:
     classes = "\n".join(
         f'    <default class="{name}"><geom contype="{contype}" conaffinity="{conaffinity}"'
-        + (' group="3" rgba="0.2 0.8 0.3 0.25"' if name == "dish_detail" else "")
-        + (' rgba="0 0 0 0" group="3"' if name == "dish_simple" else "")
+        + (' group="3" rgba="0.2 0.8 0.3 0.25"' if name in ("dish_detail", "dish_simple") else "")
         + "/></default>"
         for name, (contype, conaffinity) in COLLISION_CLASSES.items()
     )
@@ -312,12 +311,22 @@ def dish_xml(spec: WetlabSpec, start: DishStart, clearance: float = 0.0002) -> s
     return base_xml + "\n" + lid_xml
 
 
+def sealable_faces(spec: WetlabSpec, layout: "SceneLayout") -> list[dict]:
+    """Flat smooth faces a suction cup can seal to: body name, centre and outward normal in the body frame, radius."""
+    dish = spec.dish
+    faces = []
+    for start in layout.dishes:
+        faces.append({"body": lid_name(start.index), "pos": (0.0, 0.0, dish.lid_height_m), "normal": (0.0, 0.0, 1.0), "radius": dish.lid_outer_radius_m})
+        faces.append({"body": base_name(start.index), "pos": (0.0, 0.0, 0.0), "normal": (0.0, 0.0, -1.0), "radius": dish.base_outer_radius_m})
+    return faces
+
+
 def flask_xml(flask: ErlenmeyerSpec, body: str, xy: tuple[float, float], liquid_ml: float, feet: int = 8) -> str:
     (z0, rb_in), (zs, _), (zr, _) = flask.inner_profile()
     (_, rb), (_, rn), _ = flask.outer_profile()
     foot_r, lift = 0.0025, 0.0003
     feet_xml = "\n      ".join(
-        f'<geom name="{body}_foot_{k}" class="flask" type="sphere" size="{foot_r}" rgba="0 0 0 0" '
+        f'<geom name="{body}_foot_{k}" class="flask" type="sphere" size="{foot_r}" group="3" rgba="0.2 0.6 0.9 0.25" '
         f'pos="{fmt([(rb - 0.006) * math.cos(2 * math.pi * k / feet), (rb - 0.006) * math.sin(2 * math.pi * k / feet), foot_r - lift])}" {{F}}/>'
         for k in range(feet)
     )
@@ -326,9 +335,9 @@ def flask_xml(flask: ErlenmeyerSpec, body: str, xy: tuple[float, float], liquid_
     return f"""    <body name="{body}" pos="{fmt([xy[0], xy[1], lift])}">
       <freejoint name="{body}"/>
       {_inertial(*flask_inertia(flask, liquid_ml))}
-      <geom name="{body}_cone" class="flask" type="mesh" mesh="{flask.name}_cone" rgba="0 0 0 0" {friction}/>
-      <geom name="{body}_neck" class="flask" type="cylinder" pos="0 0 {fmt([(zs + zr) / 2])}" size="{fmt([rn, (zr - zs) / 2])}" rgba="0 0 0 0" {friction}/>
-      <geom name="{body}_bead" class="flask" type="cylinder" pos="0 0 {fmt([zr - RIM_BEAD_HEIGHT_M / 2])}" size="{fmt([rn + RIM_BEAD_M, RIM_BEAD_HEIGHT_M / 2])}" rgba="0 0 0 0" {friction}/>
+      <geom name="{body}_cone" class="flask" type="mesh" mesh="{flask.name}_cone" group="3" rgba="0.2 0.6 0.9 0.25" {friction}/>
+      <geom name="{body}_neck" class="flask" type="cylinder" pos="0 0 {fmt([(zs + zr) / 2])}" size="{fmt([rn, (zr - zs) / 2])}" group="3" rgba="0.2 0.6 0.9 0.25" {friction}/>
+      <geom name="{body}_bead" class="flask" type="cylinder" pos="0 0 {fmt([zr - RIM_BEAD_HEIGHT_M / 2])}" size="{fmt([rn + RIM_BEAD_M, RIM_BEAD_HEIGHT_M / 2])}" group="3" rgba="0.2 0.6 0.9 0.25" {friction}/>
       {feet_xml.replace("{F}", friction)}
       <geom name="{body}_visual" class="visual" type="mesh" mesh="{flask.name}_visual" material="glass"/>
       <geom name="{body}_liquid" class="visual" type="cylinder" pos="0 0 {fmt([(z0 + level) / 2])}" size="{fmt([(rb_in + r_level) / 2 * 0.97, max((level - z0) / 2, 1e-4)])}" material="agar"/>
@@ -356,12 +365,14 @@ def labware_xml(spec: WetlabSpec, layout: SceneLayout, agar_ml: float | None = N
     return "\n".join(parts)
 
 
-def scene_xml(spec: WetlabSpec, layout: SceneLayout, robot_bodies: str = "", robot_extras: str = "", timestep: float = 0.002) -> str:
-    """A complete MJCF model: bench, labware and (optionally) a compiled robot."""
+def scene_xml(
+    spec: WetlabSpec, layout: SceneLayout, robot_bodies: str = "", robot_extras: str = "", timestep: float = 0.002, markers: str = ""
+) -> str:
+    """A complete MJCF model: bench, labware and (optionally) a compiled robot and task markers."""
     return f"""<mujoco model="robot_builder_bench">
   <compiler angle="radian" autolimits="true"/>
   <option timestep="{timestep}" integrator="implicitfast" cone="elliptic" impratio="10">
-    <flag multiccd="enable"/>
+    <flag multiccd="enable" sleep="enable"/>
   </option>
   <size memory="256M"/>
   <visual>
@@ -383,6 +394,7 @@ def scene_xml(spec: WetlabSpec, layout: SceneLayout, robot_bodies: str = "", rob
     <camera name="side" pos="0.35 -1.3 0.35" xyaxes="1 0 0 0 0.2 0.98" fovy="42"/>
 {bench_xml(layout)}
 {labware_xml(spec, layout)}
+{markers}
 {robot_bodies}
   </worldbody>
 {robot_extras}

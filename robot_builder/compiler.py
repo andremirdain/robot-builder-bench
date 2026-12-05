@@ -17,10 +17,9 @@ import numpy as np
 
 from robot_builder import transforms as tf
 from robot_builder.design import Design, PartInstance
-from robot_builder.kit import MATERIALS, ActuatorSpec, GeomSpec, JointSpec
+from robot_builder.kit import MATERIALS, SUCTION_REACH_M, ActuatorSpec, GeomSpec, JointSpec
 
 PREFIX = "r:"
-SUCTION_MARGIN_M = 0.004
 
 
 @dataclass
@@ -31,6 +30,7 @@ class ActuatorInfo:
     mj_actuators: list
     mj_joints: list
     init: float
+    face_site: str = ""  # suction only: site at the centre of the cup face, +Z out of the cup
 
 
 @dataclass
@@ -115,6 +115,7 @@ def compile_robot(design: Design) -> CompiledRobot:
     compiled = CompiledRobot("", "", {}, {}, {}, [], {}, {}, {})
     actuator_xml: list[str] = []
     sensor_xml: list[str] = []
+    exclude_xml: list[str] = []
     visited: set = set()
 
     def joint_name(part: PartInstance, joint: JointSpec) -> str:
@@ -145,14 +146,16 @@ def compile_robot(design: Design) -> CompiledRobot:
                     shape = f'type="cylinder" size="{tf.fmt([geom.size[0], geom.size[1] / 2])}"'
                 else:
                     shape = f'type="sphere" size="{tf.fmt([geom.size[0]])}"'
-                extra = f' margin="{SUCTION_MARGIN_M}" gap="{SUCTION_MARGIN_M}"' if geom.tag == "cup" else ""
                 geom_name = f"{PREFIX}{part_id}/{index}"
                 compiled.geom_part[geom_name] = part_id
                 lines.append(
                     f'{inner}<geom name="{geom_name}" class="robot" {shape} pos="{tf.fmt(position)}" quat="{tf.fmt(tf.quat_wxyz(rotation))}" '
                     f'mass="{tf.fmt([part.build.groups[group] * geom.volume / volume], 7)}" rgba="{tf.fmt(rgba, 3)}" '
-                    f'friction="{tf.fmt([friction, 0.02 if grippy else 0.004, 0.0002 if grippy else 0.0001])}"{extra}/>'
+                    f'friction="{tf.fmt([friction, 0.02 if grippy else 0.004, 0.0002 if grippy else 0.0001])}"/>'
                 )
+            if part.build.actuator is not None and part.build.actuator.kind == "suction" and group == "cup":
+                rotation, position = tf.compose(to_body, tf.compose(part.pose, tf.frame((0.0, 0.0, SUCTION_REACH_M), (0, 0, 1), (1, 0, 0))))
+                lines.append(f'{inner}<site name="{PREFIX}{part_id}:face" pos="{tf.fmt(position)}" quat="{tf.fmt(tf.quat_wxyz(rotation))}" size="0.002" rgba="0.9 0.5 0.1 0.6"/>')
             sensor = part.build.sensor
             if sensor is not None and sensor.group == group:
                 rotation, position = tf.compose(to_body, tf.compose(part.pose, tf.frame(sensor.pos, sensor.z, sensor.x)))
@@ -181,6 +184,9 @@ def compile_robot(design: Design) -> CompiledRobot:
                     f'<joint name="{name_j}" type="{kind}" pos="{tf.fmt(joint.anchor)}" axis="{tf.fmt(axis)}"{limits} '
                     f'armature="{tf.fmt([joint.armature], 7)}" damping="{tf.fmt([joint.damping])}" frictionloss="{tf.fmt([joint.frictionloss])}"{spring}/>'
                 )
+            # Two bodies joined by a joint never collide with each other. MuJoCo applies this by itself
+            # only when the parent can move, so it is stated for every pair.
+            exclude_xml.append(f'    <exclude body1="{name}" body2="{child_name}"/>')
             lines.append(emit_body(other, part.pose, frame, child_name, xml, inner))
         lines.append(f"{indent}</body>")
         return "\n".join(lines)
@@ -240,14 +246,15 @@ def compile_robot(design: Design) -> CompiledRobot:
             actuator_xml.append(f'    <velocity name="{name}" joint="{name}" kv="{tf.fmt([spec.force])}" forcerange="{tf.fmt([-spec.force, spec.force])}" ctrlrange="{tf.fmt(spec.command)}"/>')
             compiled.actuators[part.id] = ActuatorInfo(part.id, spec.kind, spec, [name], [name], 0.0)
         elif spec.kind == "suction":
-            name = PREFIX + part.id
-            actuator_xml.append(f'    <adhesion name="{name}" body="{PREFIX}{part.id}.cup" gain="{tf.fmt([spec.force])}" ctrlrange="0 1"/>')
-            compiled.actuators[part.id] = ActuatorInfo(part.id, spec.kind, spec, [name], [], 0.0)
+            # Suction is not a MuJoCo actuator: the episode forms and breaks the seal (see Episode._update_seals).
+            compiled.actuators[part.id] = ActuatorInfo(part.id, spec.kind, spec, [], [], 0.0, face_site=f"{PREFIX}{part.id}:face")
 
     extras = []
     if actuator_xml:
         extras.append("  <actuator>\n" + "\n".join(actuator_xml) + "\n  </actuator>")
     if sensor_xml:
         extras.append("  <sensor>\n" + "\n".join(sensor_xml) + "\n  </sensor>")
+    if exclude_xml:
+        extras.append("  <contact>\n" + "\n".join(exclude_xml) + "\n  </contact>")
     compiled.extras_xml = "\n".join(extras)
     return compiled

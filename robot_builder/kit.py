@@ -501,9 +501,12 @@ def build_finger_vee(length: float = 0.05, width: float = 0.020, groove: str = "
     return PartBuild("finger_vee", {"body": 0.014 + 0.3 * length}, geoms, [_base_port()], cost=9.0)
 
 
-SUCTION_HOLD_N = 6.0
+SUCTION_HOLD_N = 6.0  # pull that breaks the seal
+SUCTION_PEEL_NM = 0.04  # peeling moment that breaks the seal
 SUCTION_REACH_M = 0.033  # cup face above the part origin
 SUCTION_RADIUS_M = 0.013
+SUCTION_CAPTURE_M = 0.001  # the seal forms when the cup face is this close to a flat face
+SUCTION_ALIGN_DEG = 10.0  # ... and square to it within this angle
 
 
 def build_vacuum_cup() -> PartBuild:
@@ -744,7 +747,17 @@ _register(
     build_finger_vee,
     "The V vertex is 16 mm behind the X = 0 plane: two of them hold a cylinder of radius r at a commanded gap of about 2 * (1.414 * r - 0.016) m.",
 )
-_register("vacuum_cup", "end effector", "Suction cup with its own pump, 26 mm across, holds 6 N. Command 1 = on.", {}, build_vacuum_cup, "The cup face is 33 mm from the mount. It grips whatever its face touches while on.")
+_register(
+    "vacuum_cup",
+    "end effector",
+    "Suction cup with its own pump and vacuum switch, 26 mm across. Command 1 = on. Holds 6 N.",
+    {},
+    build_vacuum_cup,
+    "The cup face is 33 mm from the mount. While on, it seals to a flat smooth face at least as wide as the cup when its face is within 1 mm of that face "
+    "and square to it within 10 degrees: on this bench that means the top of a dish lid or the underside of a dish base, not the flask. A sealed object "
+    "is held rigidly against the cup until the command goes to 0, or the pull exceeds 6 N, or the peeling moment exceeds 0.04 N m (the seal then breaks). "
+    "Its reading in obs[\"joints\"] is 1 while sealed and 0 otherwise.",
+)
 _register("wheel_drive", "locomotion", "Gearmotor with a 70 mm rubber wheel, 0.8 N m, 15 rad/s. Command = wheel speed in rad/s.", {}, build_wheel_drive, "The wheel rolls along the part's X. Mounted under a chassis its contact point is 70 mm below the deck.")
 _register("caster", "locomotion", "Ball caster, 70 mm tall to match the drive wheel.", {}, build_caster)
 _register(
