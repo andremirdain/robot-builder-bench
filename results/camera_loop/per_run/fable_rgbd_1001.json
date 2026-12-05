@@ -1,0 +1,139 @@
+{
+ "run": "fable_rgbd_1001",
+ "model": "claude-fable-5-2",
+ "model_name": "Claude Fable 5.2",
+ "harness": "agent session: the model calls the bench command from its shell tool and opens each picture itself",
+ "reasoning_setting": "session default",
+ "sensors": "colour and depth",
+ "seed": 1001,
+ "attempts_allowed": 1,
+ "accepted": false,
+ "rules_kept": 13,
+ "rules_total": 14,
+ "broken": [
+  "fill"
+ ],
+ "ended": "policy_finished",
+ "done_called_by": "model",
+ "sim_seconds": 33.16,
+ "motions": 19,
+ "looks": 36,
+ "real_minutes": 51.4,
+ "real_minute_limit": 60,
+ "stopped_by_real_time_limit": false,
+ "cost_usd": null,
+ "output_tokens": null,
+ "turns": null,
+ "bench_commit": "3ec693c",
+ "notes": [],
+ "layout": {
+  "dish_xy": [
+   0.3432,
+   -0.0143
+  ],
+  "flask_xy": [
+   0.4835,
+   0.0155
+  ],
+  "hand_offset": {
+   "pour": [
+    0.0153,
+    0.0068,
+    0.0098
+   ],
+   "lid": [
+    -0.0084,
+    0.0072,
+    0.026
+   ]
+  }
+ },
+ "measured": {
+  "dish_ml": 39.91,
+  "coverage": 1.0,
+  "spilled_ml": 0.0,
+  "flask_left_ml": 107.4,
+  "open_s": 4.62,
+  "dish_to_flame_cm_max_while_open": 8.4,
+  "pour_to_flame_cm_max": 9.3,
+  "lid_tilt_deg_max_while_open": 0.2,
+  "pour_temperature_c": 53.0,
+  "max_force_on_flask_n": 13.8,
+  "max_gripper_force_on_dish_n": 6.1,
+  "max_collision_force_n": 0.0,
+  "sim_seconds": 33.16
+ },
+ "rules": [
+  {
+   "rule": "open_time",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "dish_near_flame",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "pour_near_flame",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "lid_never_down",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "lid_faces_down",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "no_touch",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "intact",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "no_collision",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "fill",
+   "ok": false,
+   "detail": "the dish holds 39.9 mL"
+  },
+  {
+   "rule": "coverage",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "spill",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "pour_temperature",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "closed",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "flask_returned",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "passed": false
+}

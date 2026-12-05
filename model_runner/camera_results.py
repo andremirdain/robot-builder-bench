@@ -68,7 +68,7 @@ def main(argv=None) -> int:
     from wetlab_bench.score import PAR_SOURCE, time_score
 
     root, runs, out = Path(args.root), Path(args.runs), Path(args.out)
-    (out / "runs").mkdir(parents=True, exist_ok=True)
+    (out / "per_run").mkdir(parents=True, exist_ok=True)
     judged, void = [], []
     for folder in sorted(path for path in root.iterdir() if path.is_dir()):
         who = parse(folder.name)
@@ -108,7 +108,7 @@ def main(argv=None) -> int:
             "rules": [{"rule": rule["rule"], "ok": rule["ok"], "detail": rule.get("detail", "")} for rule in verdict["rules"]],
             "passed": bool(verdict["passed"]),
         }
-        (out / "runs" / f"{folder.name}.json").write_text(json.dumps(record, indent=1) + "\n")
+        (out / "per_run" / f"{folder.name}.json").write_text(json.dumps(record, indent=1) + "\n")
         judged.append(record)
 
     groups: dict[tuple, list[dict]] = {}

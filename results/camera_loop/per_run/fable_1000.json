@@ -1,0 +1,143 @@
+{
+ "run": "fable_1000",
+ "model": "claude-fable-5-2",
+ "model_name": "Claude Fable 5.2",
+ "harness": "agent session: the model calls the bench command from its shell tool and opens each picture itself",
+ "reasoning_setting": "session default",
+ "sensors": "colour",
+ "seed": 1000,
+ "attempts_allowed": 1,
+ "accepted": false,
+ "rules_kept": 12,
+ "rules_total": 14,
+ "broken": [
+  "fill",
+  "spill"
+ ],
+ "ended": "policy_finished",
+ "done_called_by": "model",
+ "sim_seconds": 24.0,
+ "motions": 22,
+ "looks": 24,
+ "real_minutes": 42.3,
+ "real_minute_limit": 60,
+ "stopped_by_real_time_limit": false,
+ "cost_usd": null,
+ "output_tokens": null,
+ "turns": null,
+ "bench_commit": "3ec693c",
+ "notes": [
+  "The brief of this batch said 40 real minutes; the limit enforced was 60.",
+  "The first look of this batch came from cameras that followed the dish; the cameras were fixed after that."
+ ],
+ "layout": {
+  "dish_xy": [
+   0.3457,
+   -0.0043
+  ],
+  "flask_xy": [
+   0.4812,
+   0.0146
+  ],
+  "hand_offset": {
+   "pour": [
+    -0.0143,
+    -0.0209,
+    0.0026
+   ],
+   "lid": [
+    0.0049,
+    -0.0154,
+    0.0253
+   ]
+  }
+ },
+ "measured": {
+  "dish_ml": 75.85,
+  "coverage": 1.0,
+  "spilled_ml": 70.43,
+  "flask_left_ml": 0.9,
+  "open_s": 4.86,
+  "dish_to_flame_cm_max_while_open": 8.4,
+  "pour_to_flame_cm_max": 9.5,
+  "lid_tilt_deg_max_while_open": 0.2,
+  "pour_temperature_c": 49.8,
+  "max_force_on_flask_n": 17.9,
+  "max_gripper_force_on_dish_n": 6.1,
+  "max_collision_force_n": 0.0,
+  "sim_seconds": 24.0
+ },
+ "rules": [
+  {
+   "rule": "open_time",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "dish_near_flame",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "pour_near_flame",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "lid_never_down",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "lid_faces_down",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "no_touch",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "intact",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "no_collision",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "fill",
+   "ok": false,
+   "detail": "the dish holds 75.9 mL"
+  },
+  {
+   "rule": "coverage",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "spill",
+   "ok": false,
+   "detail": "70.4 mL was spilled"
+  },
+  {
+   "rule": "pour_temperature",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "closed",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "flask_returned",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "passed": false
+}

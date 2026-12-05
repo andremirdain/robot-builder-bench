@@ -1,6 +1,6 @@
 # Camera in, motion out: every judged run
 
-Generated 2026-12-05T23:17:56Z by `python -m model_runner.camera_results`.
+Generated 2026-12-05T23:19:26Z by `python -m model_runner.camera_results`.
 
 The model gets no program and no object positions. It looks at camera pictures, commands a short motion and looks again, on a bench whose layout is shifted a little for each plate. One attempt per plate, at most 60 real minutes. A plate is accepted only if all 14 rules are kept.
 

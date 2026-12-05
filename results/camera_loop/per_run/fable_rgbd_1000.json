@@ -1,0 +1,141 @@
+{
+ "run": "fable_rgbd_1000",
+ "model": "claude-fable-5-2",
+ "model_name": "Claude Fable 5.2",
+ "harness": "agent session: the model calls the bench command from its shell tool and opens each picture itself",
+ "reasoning_setting": "session default",
+ "sensors": "colour and depth",
+ "seed": 1000,
+ "attempts_allowed": 1,
+ "accepted": false,
+ "rules_kept": 11,
+ "rules_total": 14,
+ "broken": [
+  "no_collision",
+  "fill",
+  "spill"
+ ],
+ "ended": "policy_finished",
+ "done_called_by": "model",
+ "sim_seconds": 27.64,
+ "motions": 19,
+ "looks": 29,
+ "real_minutes": 46.8,
+ "real_minute_limit": 60,
+ "stopped_by_real_time_limit": false,
+ "cost_usd": null,
+ "output_tokens": null,
+ "turns": null,
+ "bench_commit": "3ec693c",
+ "notes": [],
+ "layout": {
+  "dish_xy": [
+   0.3457,
+   -0.0043
+  ],
+  "flask_xy": [
+   0.4812,
+   0.0146
+  ],
+  "hand_offset": {
+   "pour": [
+    -0.0143,
+    -0.0209,
+    0.0026
+   ],
+   "lid": [
+    0.0049,
+    -0.0154,
+    0.0253
+   ]
+  }
+ },
+ "measured": {
+  "dish_ml": 75.85,
+  "coverage": 1.0,
+  "spilled_ml": 60.65,
+  "flask_left_ml": 10.7,
+  "open_s": 4.54,
+  "dish_to_flame_cm_max_while_open": 8.4,
+  "pour_to_flame_cm_max": 8.2,
+  "lid_tilt_deg_max_while_open": 0.3,
+  "pour_temperature_c": 49.8,
+  "max_force_on_flask_n": 17.3,
+  "max_gripper_force_on_dish_n": 6.1,
+  "max_collision_force_n": 103.5,
+  "sim_seconds": 27.64
+ },
+ "rules": [
+  {
+   "rule": "open_time",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "dish_near_flame",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "pour_near_flame",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "lid_never_down",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "lid_faces_down",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "no_touch",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "intact",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "no_collision",
+   "ok": false,
+   "detail": "the two arms hit each other (31 N)"
+  },
+  {
+   "rule": "fill",
+   "ok": false,
+   "detail": "the dish holds 75.9 mL"
+  },
+  {
+   "rule": "coverage",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "spill",
+   "ok": false,
+   "detail": "60.6 mL was spilled"
+  },
+  {
+   "rule": "pour_temperature",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "closed",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "flask_returned",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "passed": false
+}
