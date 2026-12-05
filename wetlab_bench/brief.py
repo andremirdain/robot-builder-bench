@@ -7,14 +7,16 @@ rules are, what a policy reads and returns, and how it is judged. It does not sa
 The brief has versions, and a result is labelled by the version its program was written from
 (``wave`` in ``results/models/runs.json``; the tables in ``results/models/RESULTS.md`` are split by
 it). An older version is never changed in place: a new one is added to ``VERSIONS``.
+
+What it says about the bench, the robots and the rules is ``wetlab_bench.task.task_text``, which the
+camera loop shows its model as well; this file adds what only a program's author is told.
 """
 
 from __future__ import annotations
 
-import math
-
 from wetlab_bench.rules import RULES, RuleSpec
 from wetlab_bench.score import PAR_IN_SHORT, ScoreSpec, ceiling
+from wetlab_bench.task import task_text
 from wetlab_bench.workcell import CONTROL_DT, CellLayout
 
 # Version of the brief: the ``wave`` its runs carry in results/models/runs.json.
@@ -28,8 +30,7 @@ CURRENT = "timed"
 
 
 def brief(layout: CellLayout | None = None, rules: RuleSpec | None = None, evaluations: int | None = None, robot: str = "panda", first_try: bool = False, version: str = CURRENT, score: ScoreSpec | None = None) -> str:
-    from wetlab_arena.spec import WetlabSpec
-    from wetlab_bench import labware, robots
+    from wetlab_bench import robots
     from wetlab_bench.policy import HELD_OUT_SEEDS, STAND_S, TIME_LIMIT_S
 
     if version not in VERSIONS:
@@ -38,13 +39,7 @@ def brief(layout: CellLayout | None = None, rules: RuleSpec | None = None, evalu
     body = robots.BODIES[robot]
     speeds = sorted(set(body.speed_rad_s))
     speed_text = " to ".join(f"{speed:g}" for speed in (speeds[0], speeds[-1])) + " rad/s depending on the joint (`info` lists them)"
-    spec = WetlabSpec()
-    dish, flask = spec.dish, spec.flask
-    texts = rules.texts()
-    mm = lambda metres: f"{metres * 1000:.1f} mm"  # noqa: E731
-    rule_lines = "\n".join(f"{index}. `{rule}` ({'watched all through' if when == 'during' else 'judged on the finished plate'}): {texts[rule]}" for index, (rule, when, _) in enumerate(RULES, 1))
     budget = "" if evaluations is None else f"\nYou may run at most **{evaluations} episodes** while developing (each `eval` of one seed is one episode; the command counts them and refuses more).\n"
-    lamp_gap = math.hypot(layout.dish_xy[0] - layout.flame_xy[0], layout.dish_xy[1] - layout.flame_xy[1]) - labware.LAMP_RADIUS_M - dish.lid_outer_radius_m
     if first_try:
         trying = """## First-try track: no practice
 
@@ -105,71 +100,7 @@ poured plate must stand before it is judged, so no controller can make more than
 per hour here{capped}. The number of plates
 accepted and the number of rules kept per plate are reported alongside.{trying_it} An episode
 takes about {CONTROL_DT * 1000:.0f} ms of simulated time per call to `act` and a few seconds of real time in all."""
-    return f"""# Pour one agar plate with two robot arms
-
-You write the controller for two robot arms at a lab bench. The job is one step of a real
-microbiology protocol: pour molten agar from a flask into a Petri dish, under the rules of sterile
-technique. A physics simulation (MuJoCo, plus a liquid model for the agar) runs your controller and
-a rule monitor judges the result. The plate is accepted only if all {len(RULES)} rules hold.
-
-## The bench
-
-Bench frame: origin on the bench top at the middle of the near edge, **+X away from you, +Y to the
-left, +Z up**. Metres. Quaternions are w, x, y, z. The bench top is z = 0.
-
-| Thing | Where (nominal x, y) | What it is |
-|---|---|---|
-| Petri dish | {layout.dish_xy} | base {mm(2 * dish.base_outer_radius_m)} across and {mm(dish.base_height_m)} tall, inner radius {mm(dish.inner_radius_m)}; lid {mm(2 * dish.lid_outer_radius_m)} across and {mm(dish.lid_height_m)} tall, resting on the base like a cap: seated, its rim hangs to {mm(dish.lid_seat_offset_m)} above the bench, with {mm(dish.lid_inner_radius_m - dish.base_outer_radius_m)} of play around the base |
-| Spirit lamp (the flame) | {layout.flame_xy} | a glass cylinder {mm(2 * labware.LAMP_RADIUS_M)} across and {mm(labware.LAMP_HEIGHT_M)} tall with the flame above it; fixed to the bench |
-| Flask | {layout.flask_xy} | {flask.nominal_ml:g} mL Erlenmeyer, {mm(flask.height_m)} tall, base {mm(flask.base_outer_diameter_m)} across, neck {mm(flask.neck_outer_diameter_m)} across starting {mm(flask.shoulder_z_m)} above its foot; holds about 150 mL of molten agar at about 55 C, cooling slowly |
-
-The dish and the flask start within {layout.jitter_m * 1000:.0f} mm of the nominal places, and the amount of agar
-varies by 3%, differently for every seed. Read the actual poses from the observation.
-
-Agar leaves the flask when it is tipped far enough, from the lowest point of its rim, and falls as
-a stream. What lands inside the dish's inner radius is in the dish; the rest is spilled. Agar in
-the dish spreads over the floor by itself over a few seconds; nobody swirls the dish, and in this
-liquid model about 21 mL or more is needed for the agar to reach the whole floor (20 mL covers
-about 96%). The gap between the rim of the seated lid and the lamp is {(lamp_gap - layout.jitter_m) * 1000:.0f} to {(lamp_gap + layout.jitter_m) * 1000:.0f} mm, depending on
-where the dish stands.
-
-## The robots
-
-Two **{body.title}** arms (7 joints each) with the Franka Hand, as published in MuJoCo
-Menagerie. Each hand has task fingertips:
-
-| Arm | Stands at (x, y), facing | Fingertips | Grip force |
-|---|---|---|---|
-| `pour` | {layout.pour_base[:2]}, yaw {layout.pour_base[2]:g} deg | a 120 degree V on each finger, made to hold the flask by its neck | {robots.VEE.grip_force_n:g} N per finger |
-| `lid` | {layout.lid_base[:2]}, yaw {layout.lid_base[2]:g} deg | flat pads, set back so that the open hand spans the {mm(2 * dish.lid_outer_radius_m)} lid | {robots.WIDE.grip_force_n:g} N per finger |
-
-The **tool point** of an arm is the point midway between its fingertips. The tool frame's **z axis
-points out of the hand** (from the wrist through the tool point) and the **fingers close along the
-tool's y axis**. `grip` is the distance of each finger from the centre line, 0 (closed) to 0.04 m
-(open); the fingers are force-limited, so commanding a `grip` smaller than the object closes on it
-with the grip force. `info["arms"][name]["grip_at_contact_m"]` is the `grip` at which the tips just
-touch the thing that arm is made to hold.
-
-The hand is solid and collides with whatever it meets. It is roughly a box 21 cm wide along the
-tool's y axis and 6.5 cm thick along the tool's x axis, reaching 16 cm behind the tool point along
-the tool's z axis; the wrist and forearm continue behind it. The fingertips reach beyond the tool
-point: {robots.VEE.reach_m * 1000:.0f} mm on `pour` and {robots.WIDE.reach_m * 1000:.0f} mm on `lid` (they are {robots.VEE.width_m * 1000:.0f} and {robots.WIDE.width_m * 1000:.0f} mm wide). So when the `lid` hand
-points down, its pads hang {robots.WIDE.reach_m * 1000:.0f} mm below the tool point, on either side of whatever it holds.
-
-At the start of every episode:
-
-* `pour`: hand horizontal, tool z along +Y, fingers closing along X, open (`grip` 0.035), with the
-  tool point level with the flask's neck and 10 cm to the right (-Y) of the flask's axis.
-* `lid`: hand pointing straight down, fingers closing along Y, open (`grip` 0.04), tool point 12 cm
-  above the centre of the dish.
-
-## Rules
-
-{rule_lines}
-
-"Open" means the lid is off its seat: more than 2.5 mm sideways or 2 mm up from where it rests on
-the base. Distances to the flame are horizontal: from the flame to the centre of the dish, and to
-the pouring lip of the flask while agar flows.
+    return f"""{task_text(layout, rules, robot, track="program")}
 
 ## What you write
 

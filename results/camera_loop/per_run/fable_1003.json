@@ -1,0 +1,140 @@
+{
+ "run": "fable_1003",
+ "model": "claude-fable-5-2",
+ "model_name": "Claude Fable 5.2",
+ "harness": "agent session: the model calls the bench command from its shell tool and opens each picture itself",
+ "reasoning_setting": "session default",
+ "sensors": "colour",
+ "seed": 1003,
+ "attempts_allowed": 1,
+ "accepted": true,
+ "rules_kept": 14,
+ "rules_total": 14,
+ "broken": [],
+ "ended": "policy_finished",
+ "done_called_by": "model",
+ "sim_seconds": 23.98,
+ "motions": 20,
+ "looks": 23,
+ "real_minutes": 48.8,
+ "real_minute_limit": 60,
+ "stopped_by_real_time_limit": false,
+ "cost_usd": null,
+ "output_tokens": null,
+ "turns": null,
+ "bench_commit": "3ec693c",
+ "notes": [
+  "The brief of this batch said 40 real minutes; the limit enforced was 60.",
+  "The first look of this batch came from cameras that followed the dish; the cameras were fixed after that."
+ ],
+ "layout": {
+  "dish_xy": [
+   0.3419,
+   -0.0019
+  ],
+  "flask_xy": [
+   0.4944,
+   -0.0067
+  ],
+  "hand_offset": {
+   "pour": [
+    0.0007,
+    -0.016,
+    0.0134
+   ],
+   "lid": [
+    0.02,
+    -0.0128,
+    0.0209
+   ]
+  }
+ },
+ "measured": {
+  "dish_ml": 24.2,
+  "coverage": 1.0,
+  "spilled_ml": 0.0,
+  "flask_left_ml": 127.8,
+  "open_s": 4.24,
+  "dish_to_flame_cm_max_while_open": 7.8,
+  "pour_to_flame_cm_max": 8.7,
+  "lid_tilt_deg_max_while_open": 1.0,
+  "pour_temperature_c": 53.2,
+  "max_force_on_flask_n": 18.3,
+  "max_gripper_force_on_dish_n": 6.1,
+  "max_collision_force_n": 0.0,
+  "sim_seconds": 23.98
+ },
+ "rules": [
+  {
+   "rule": "open_time",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "dish_near_flame",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "pour_near_flame",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "lid_never_down",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "lid_faces_down",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "no_touch",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "intact",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "no_collision",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "fill",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "coverage",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "spill",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "pour_temperature",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "closed",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "rule": "flask_returned",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "passed": true
+}

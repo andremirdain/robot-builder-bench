@@ -21,10 +21,12 @@ Par lives in ``ScoreSpec`` and the standing time in ``STANDING_SECONDS``. Change
 benchmark changes with it: the harness, the brief, the result files and the tables all read them
 from this file.
 
-``time_score(episodes)`` is the one function that computes the score. ``python -m wetlab_bench eval
---json`` calls it when it writes a result file, and ``scripts/summarize_models.py`` calls it on the
-episodes of every stored result file, so a file written before time was scored gets the same numbers
-as one written today. This file imports nothing heavy: no simulator is needed to score.
+``time_score(episodes)`` is the one function that computes the score. The camera loop
+(``model_runner/vision_loop.py``) writes every experiment's result through ``result_record``, and
+``model_runner/camera_results.py`` calls ``time_score`` on the judged runs of each model. ``python -m
+wetlab_bench eval --json`` calls it when it writes a result file, and ``scripts/summarize_models.py``
+calls it on the episodes of every stored result file, so a file written before time was scored gets
+the same numbers as one written today. This file imports nothing heavy: no simulator is needed to score.
 """
 
 from __future__ import annotations

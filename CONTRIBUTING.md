@@ -34,7 +34,35 @@ Rules and their numbers live in `wetlab_bench/rules.py`. After a change, run
 for, and the reference must still pass), then `python -m wetlab_bench demo --out media` to
 regenerate the clips and the results table, and commit both.
 
-## Adding a model run
+## Adding a camera-loop run
+
+The benchmark is the camera loop: the model sees camera pictures and what the arms report, and
+commands short motions (`model_runner/vision_loop.py`). Any model that can look at a picture and
+call a command can enter, from any vendor.
+
+1. Pick a short name for the model and add it to `WHO` in `model_runner/camera_results.py` (model
+   id, display name, how it is driven, its reasoning setting). An experiment's folder is named
+   `NAME_SEED`, or `NAME_rgbd_SEED` with depth cameras.
+2. Make the experiments. As an agent session: `python -m model_runner.vision_loop --dir ROOT/NAME_1000 new --seed 1000`,
+   then start a fresh session of the model with a shell tool and a file-reading tool, working in
+   that folder, and give it `PROMPT.md` as its task. Tell it nothing else and keep the transcript.
+   Behind an API: `python -m model_runner.vision_api --model LAB/MODEL --label NAME --root ROOT --out bench_runs/vision ...`
+   does both steps and keeps the transcript itself.
+3. One attempt per plate. An experiment is never run twice in one folder, and a run that was
+   stopped before it was judged is not a result: it is listed in `void.json` with its reason.
+4. For an agent session, check the transcript: no file opened but the pictures the command named,
+   nothing run but the command. Say what you found, whatever it is.
+5. Collect: `python -m model_runner.camera_results --root ROOT --runs bench_runs/vision --out results/camera_loop --bench-commit COMMIT`
+   writes one file per judged run, `summary.json`, `void.json` and the README of the results. Film
+   each judged run with `python -m model_runner.vision_loop --dir ROOT/NAME_1000 film --out FILE`.
+6. Update the table in the README and the numbers `tests/test_camera_results.py` quotes, and run
+   the tests: they compute the summary again from the per-run files.
+
+A change to the bench (layout, labware, rules, liquid model) or to a word of the prompt means that
+runs made before it are from a different benchmark: say so with the results. The prompt's
+fingerprint in `tests/test_camera_loop.py` fails on any change of its words.
+
+## Adding a run to the earlier program track
 
 Any model that can drive a coding agent can enter, from any vendor. Only Claude models have been
 run so far.
@@ -62,7 +90,8 @@ again; say so in `submissions/README.md`.
 
 ## Changing the score or the brief
 
-Par and the standing time live in `wetlab_bench/score.py`; change one there, run
+Par and the standing time live in `wetlab_bench/score.py`; change one there, collect the camera-loop
+results again (`python -m model_runner.camera_results`), run
 `python scripts/summarize_models.py --write` and commit the tables with it. A change to what a
 contestant is told is a new version in `wetlab_bench/brief.py` (`VERSIONS`), with a new `wave`
 number and its own tables in `scripts/summarize_models.py` (`SECTIONS`): never edit an older

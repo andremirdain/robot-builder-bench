@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "wetlab-arena"
 version = "0.1.0"
-description = "Agar-plate pouring under the rules of sterile technique: a two-arm MuJoCo benchmark with a rule monitor (wetlab_bench), and the same protocol as an Isaac Lab-Arena task (wetlab_arena)."
+description = "Agar-plate pouring under the rules of sterile technique: a two-arm MuJoCo benchmark with a rule monitor (wetlab_bench), the camera loop that puts a model at the bench (model_runner), and the same protocol as an Isaac Lab-Arena task (wetlab_arena)."
 readme = "README.md"
 requires-python = ">=3.11"
 # torch, Isaac Lab and Isaac Lab-Arena come from the simulator image and are deliberately not listed:
@@ -16,6 +16,9 @@ dependencies = []
 # The two-arm MuJoCo workcell (wetlab_bench): physics, the liquid model, and the video recorder.
 # mujoco is pinned: the reference and every published score were made with this release (see workcell.VERIFIED_MUJOCO).
 bench = ["mujoco==3.12.0", "numpy", "torch", "pillow", "imageio", "imageio-ffmpeg", "pytest"]
+# The camera loop for a model behind an API (model_runner.vision_api). A model driven as an agent session
+# needs only "bench". The SDK is imported when a back end is made, never by the tests.
+api = ["openai"]
 # Enough to run tests/test_liquid_model.py anywhere, and tests/test_arena_offline.py next to source
 # checkouts of Isaac Lab and Arena (see the README).
 test = ["pytest", "torch", "usd-core", "lazy_loader", "warp-lang", "gymnasium", "pyyaml", "hydra-core", "trimesh", "scipy", "pydantic", "prettytable", "rich", "h5py", "tqdm"]
@@ -26,7 +29,7 @@ wetlab_arena_pour_agar_plates = "wetlab_arena.environments.pour_agar_plates_envi
 wetlab_arena_pour_agar_plates_task = "wetlab_arena.tasks.pour_agar_plates_task"
 
 [tool.setuptools.packages.find]
-include = ["wetlab_arena*", "wetlab_bench*"]
+include = ["wetlab_arena*", "wetlab_bench*", "model_runner*"]
 
 [tool.setuptools.package-data]
 wetlab_arena = ["assets/usd/*.usda"]

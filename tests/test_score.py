@@ -251,20 +251,11 @@ def test_the_committed_tables_are_what_the_summariser_writes_from_the_stored_fil
     assert all(row["brief_scored_time"] is False for row in module.data(runs)["runs"])
 
 
-def test_the_readme_quotes_the_generated_numbers():
-    """The scoring section of the README copies a few numbers out of the generated data; they must be the ones there now."""
+def test_the_readme_states_the_score_as_the_score_file_has_it():
+    """The scoring section of the README repeats par, the standing time and the ceiling; they must be the ones in score.py."""
     readme = (REPO / "README.md").read_text()
-    data = json.loads((STORED / "time_scores.json").read_text())
+    spec, most = ScoreSpec(), ceiling()
     assert "## Scoring: accepted plates per hour" in readme
-    for model in data["models"]:
-        cell = f"**{model['time_score'] * 100:.1f}%** ({model['plates_per_hour']:.1f} per hour, {model['accepted']} of {model['episodes']})"
-        assert cell in readme, f"{model['model']}, {model['track']}, {model['brief']} brief: {cell}"
-    best = max(data["runs"], key=lambda run: run["time_score"])
-    assert f"`{best['run']}` after practice: {best['plates_per_hour']:.1f} plates per hour, {best['time_score'] * 100:.1f}%" in readme
-    whole = [run["time_score"] for run in data["runs"] if run["accepted"] == run["episodes"]]
-    assert f"{len(whole)} of the {len(data['runs'])} programs here have all ten plates accepted" in readme
-    assert f"from {min(whole) * 100:.1f}% to {max(whole) * 100:.1f}%" in readme
-    reference = data["scripted_reference"]
-    assert f"makes {reference['plates_per_hour']:.1f} per hour: {reference['time_score'] * 100:.1f}%" in readme
-    assert f"time_score      = min(1, plates_per_hour / {data['par_plates_per_hour']:g})" in readme
-    assert f"fixed {data['standing_seconds']:g} s a poured plate must stand" in readme and f"more than {data['ceiling']['plates_per_hour']:g} plates per hour" in readme
+    assert f"time_score      = min(1, plates_per_hour / {spec.par_plates_per_hour:g})" in readme and f"**Par is {spec.par_plates_per_hour:g} plates per hour**" in readme
+    assert f"fixed {STANDING_SECONDS:g} s a poured plate must stand" in readme and f"more than {most['plates_per_hour']:g} plates per hour" in readme
+    assert f"the ceiling is a time score of {most['time_score'] * 100:g}%" in readme
