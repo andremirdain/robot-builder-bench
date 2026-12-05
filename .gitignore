@@ -24,3 +24,7 @@ runs/
 .env
 .env.*
 *.key
+
+# model runner: raw attempt folders (transcripts, work folders) and scratch renders
+bench_runs/
+renders/
