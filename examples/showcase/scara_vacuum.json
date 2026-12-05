@@ -2,13 +2,14 @@
   "name": "SCARA with vacuum pick",
   "parts": [
     {"id": "base", "type": "base_plate", "mount": {"xy": [0.22, 0.0], "yaw": 0}},
-    {"id": "column", "type": "beam", "section": 40, "length": 0.22, "attach": {"to": "base.top"}},
-    {"id": "s1", "type": "servo_l", "attach": {"to": "column.end"}, "init": 0.5},
-    {"id": "link1", "type": "beam", "section": 30, "length": 0.22, "attach": {"to": "s1.arm"}},
-    {"id": "s2", "type": "servo_m", "attach": {"to": "link1.end", "with": "side"}, "init": -1.0},
-    {"id": "link2", "type": "beam", "section": 30, "length": 0.18, "attach": {"to": "s2.arm"}},
-    {"id": "z", "type": "linear_stage", "travel": 0.1, "attach": {"to": "link2.end", "with": "base"}, "init": 0.05},
+    {"id": "column", "type": "tube", "size": 100, "length": 0.16, "attach": {"to": "base.top"}},
+    {"id": "s1", "type": "joint_l", "attach": {"to": "column.end"}, "init": 0.5},
+    {"id": "link1", "type": "arm_link", "size": 80, "far": 64, "length": 0.22, "attach": {"to": "s1.horn", "with": "a-"}},
+    {"id": "s2", "type": "joint_m", "attach": {"to": "link1.b+"}, "init": -1.0},
+    {"id": "link2", "type": "arm_link", "size": 64, "length": 0.18, "attach": {"to": "s2.horn", "with": "a-"}},
+    {"id": "z", "type": "linear_stage", "travel": 0.16, "attach": {"to": "link2.end", "with": "base", "with_offset": [0.06, 0]}, "init": 0.08},
     {"id": "boom", "type": "beam", "section": 30, "length": 0.05, "attach": {"to": "z.carriage"}},
-    {"id": "cup", "type": "vacuum_cup", "attach": {"to": "boom.-x"}}
+    {"id": "quill", "type": "tube", "size": 50, "length": 0.18, "attach": {"to": "boom.-x"}},
+    {"id": "cup", "type": "vacuum_cup", "attach": {"to": "quill.end"}}
   ]
 }

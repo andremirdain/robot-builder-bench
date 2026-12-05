@@ -321,3 +321,49 @@ def ring_points(radius: float, count: int, start_deg: float = 0.0) -> list[tuple
 
 def triangle_count(meshes) -> int:
     return int(sum(len(mesh.faces) for mesh in meshes))
+
+
+# -- curvature-continuous blends -------------------------------------------------------------------
+
+
+def g2_corner(a, corner, b, points: int = 10, lead: float = 0.4) -> np.ndarray:
+    """A curvature-continuous (G2) rounding of one corner. Returns ``points + 1`` points from ``a``
+    to ``b`` (both included) on a quintic Bezier whose first three control points lie on the line
+    from ``a`` towards ``corner`` and whose last three lie on the line from ``corner`` to ``b``. So
+    it leaves ``a`` and arrives at ``b`` straight and with zero curvature: where it meets a flat
+    face or a straight wall the curvature does not jump (a circular arc jumps from 0 to 1/R there,
+    which shows as a line in every highlight). It stays inside the triangle a, corner, b.
+
+    ``lead`` (0.25 to 0.5) puts the inner control points at ``lead`` and ``2 lead`` of the way to
+    the corner: higher hugs the corner more. With 0.4 the blend bulges about like a circular arc
+    of radius 0.64 x the setback, so give it about 1.5 x the setback an arc fillet would get.
+
+    ``a``, ``corner`` and ``b`` may be single points of any dimension or arrays of points (say one
+    per angle around a ring, shape (n, 3)); the result then has shape (points + 1, n, 3): a list of
+    rings ready for a skin."""
+    a, c, b = np.broadcast_arrays(*(np.asarray(p, dtype=float) for p in (a, corner, b)))
+    control = np.stack([a, a + lead * (c - a), a + 2 * lead * (c - a), b + 2 * lead * (c - b), b + lead * (c - b), b])
+    t = np.linspace(0.0, 1.0, points + 1).reshape((-1,) + (1,) * a.ndim)
+    weights = (1.0, 5.0, 10.0, 10.0, 5.0, 1.0)
+    return sum(w * (1.0 - t) ** (5 - k) * t**k * control[k] for k, w in enumerate(weights))
+
+
+def g2_profile(profile, setbacks, points: int = 10, lead: float = 0.4) -> np.ndarray:
+    """A polyline (a lathe profile of ``(radius, z)``, an outline, a path in space) with its inner
+    corners rounded G2 (see ``g2_corner``). ``setbacks`` is one distance for every corner or one per
+    point of the profile (the first and last are ignored; 0 keeps that corner sharp): how far from
+    the corner the blend starts on each leg. It is cut back to 48 % of either leg, so neighbouring
+    blends never overlap. Returns the new polyline as an array."""
+    p = np.asarray(profile, dtype=float)
+    setbacks = np.broadcast_to(np.asarray(setbacks, dtype=float), (len(p),))
+    out = [p[:1]]
+    for k in range(1, len(p) - 1):
+        before, after = p[k - 1] - p[k], p[k + 1] - p[k]
+        la, lb = float(np.linalg.norm(before)), float(np.linalg.norm(after))
+        d = min(float(setbacks[k]), 0.48 * la, 0.48 * lb)
+        if d <= 1e-9:
+            out.append(p[k : k + 1])
+            continue
+        out.append(g2_corner(p[k] + before * d / la, p[k], p[k] + after * d / lb, points, lead))
+    out.append(p[-1:])
+    return np.concatenate(out)

@@ -2,17 +2,18 @@
   "name": "Six-axis arm",
   "parts": [
     {"id": "base", "type": "base_plate", "mount": {"xy": [0.12, 0.0], "yaw": 0.0}},
-    {"id": "pan", "type": "servo_xl", "attach": {"to": "base.top"}},
-    {"id": "mast", "type": "beam", "section": 40, "length": 0.08, "attach": {"to": "pan.horn"}},
-    {"id": "shoulder", "type": "servo_xl", "attach": {"to": "mast.end", "with": "side", "roll": 90}, "init": 0.35},
-    {"id": "upper", "type": "beam", "section": 40, "length": 0.28, "attach": {"to": "shoulder.arm"}},
-    {"id": "elbow", "type": "servo_l", "attach": {"to": "upper.end", "with": "side"}, "init": 1.35},
-    {"id": "fore", "type": "beam", "section": 30, "length": 0.22, "attach": {"to": "elbow.arm"}},
-    {"id": "roll", "type": "servo_m", "attach": {"to": "fore.end"}},
-    {"id": "pitch", "type": "servo_s", "attach": {"to": "roll.horn", "with": "side"}, "init": 0.8},
-    {"id": "hand", "type": "gripper_s", "attach": {"to": "pitch.arm"}, "init": 0.05},
+    {"id": "pedestal", "type": "tube", "size": 80, "length": 0.06, "attach": {"to": "base.top"}},
+    {"id": "pan", "type": "joint_l", "attach": {"to": "pedestal.end"}, "init": 0.0},
+    {"id": "shoulder", "type": "joint_l", "attach": {"to": "pan.horn", "with": "side", "roll": 90}, "init": 0.44},
+    {"id": "upper", "type": "arm_link", "size": 80, "far": 64, "length": 0.24, "attach": {"to": "shoulder.horn", "with": "a-"}},
+    {"id": "elbow", "type": "joint_m", "attach": {"to": "upper.b-"}, "init": -1.57},
+    {"id": "fore", "type": "arm_link", "size": 64, "far": 50, "length": 0.19, "attach": {"to": "elbow.horn", "with": "a-"}},
+    {"id": "wrist1", "type": "joint_s", "attach": {"to": "fore.b-"}, "init": -0.44},
+    {"id": "wrist2", "type": "joint_s", "attach": {"to": "wrist1.horn", "with": "side"}, "init": -1.571},
+    {"id": "wrist3", "type": "joint_s", "attach": {"to": "wrist2.horn", "with": "side"}, "init": 0.0},
+    {"id": "hand", "type": "gripper_s", "attach": {"to": "wrist3.horn"}, "init": 0.05},
     {"id": "fl", "type": "finger_vee", "length": 0.05, "width": 0.02, "attach": {"to": "hand.jaw_l"}},
     {"id": "fr", "type": "finger_vee", "length": 0.05, "width": 0.02, "attach": {"to": "hand.jaw_r"}},
-    {"id": "eye", "type": "camera", "tilt": 30, "attach": {"to": "fore.+y", "offset": [0.0, 0.0]}}
+    {"id": "eye", "type": "camera", "attach": {"to": "fore.end"}}
   ]
 }

@@ -1,0 +1,14 @@
+{
+  "name": "Printed end effectors (servo build)",
+  "parts": [
+    {"id": "base", "type": "base_plate", "mount": {"xy": [0.25, 0.0], "yaw": 0}},
+    {"id": "mast", "type": "beam", "section": 40, "length": 0.16, "attach": {"to": "base.top"}},
+    {"id": "tilt", "type": "servo_l", "attach": {"to": "mast.end", "with": "side", "roll": 90}, "init": 0.5},
+    {"id": "boom", "type": "beam", "section": 30, "length": 0.14, "attach": {"to": "tilt.arm"}},
+    {"id": "hand", "type": "gripper_s", "attach": {"to": "boom.end"}, "init": 0.05},
+    {"id": "jl", "type": "printed", "material": "tpu", "shapes": [{"type": "extrude", "outline": [[0, 0], [0.012, 0], [0.012, 0.034], [0.022, 0.046], [0.022, 0.062], [0.014, 0.07], [0.004, 0.07], [0.004, 0.064], [0.011, 0.064], [0.015, 0.06], [0.015, 0.049], [0.006, 0.04], [0, 0.04]], "height": 0.018, "pos": [-0.006, 0.009, 0.0], "euler": [90, 0, 0]}], "attach": {"to": "hand.jaw_l"}},
+    {"id": "jr", "type": "printed", "material": "tpu", "shapes": [{"type": "extrude", "outline": [[0, 0], [0.012, 0], [0.012, 0.034], [0.022, 0.046], [0.022, 0.062], [0.014, 0.07], [0.004, 0.07], [0.004, 0.064], [0.011, 0.064], [0.015, 0.06], [0.015, 0.049], [0.006, 0.04], [0, 0.04]], "height": 0.018, "pos": [-0.006, 0.009, 0.0], "euler": [90, 0, 0]}], "attach": {"to": "hand.jaw_r"}},
+    {"id": "funnel", "type": "printed", "shapes": [{"type": "revolve", "profile": [[0.006, 0.0], [0.008, 0.0], [0.008, 0.018], [0.03, 0.045], [0.03, 0.048], [0.028, 0.048], [0.006, 0.02]]}], "attach": {"to": "boom.+y", "offset": [0.0, 0.0]}},
+    {"id": "scoop", "type": "printed", "shapes": [{"type": "revolve", "profile": [[0.0, 0.0], [0.024, 0.0], [0.03, 0.022], [0.028, 0.022], [0.0225, 0.002], [0.0, 0.002]], "angle": 200}, {"type": "hull", "points": [[-0.012, -0.012, 0], [0.012, -0.012, 0], [0.012, 0.012, 0], [-0.012, 0.012, 0], [-0.004, -0.004, 0.03], [0.004, -0.004, 0.03], [0.004, 0.004, 0.03], [-0.004, 0.004, 0.03]], "pos": [-0.03, 0, 0.012], "euler": [0, -90, 0]}], "attach": {"to": "boom.-y", "offset": [0.0, 0.0]}}
+  ]
+}
