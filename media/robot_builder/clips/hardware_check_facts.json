@@ -1,0 +1,261 @@
+{
+ "what": "Numbers behind clip_verify/verify.mp4. Everything is computed by `python -m robot_builder verify DESIGN.json --payload 0.3` and its python API; nothing was built or simulated.",
+ "read_this_first": "THE SAG ON SCREEN IS EXAGGERATED 11 TIMES, by the same factor for both arms. The real computed droop is in droop_mm_at_pose (millimetres). Each arm starts exactly at the commanded pose (the pale ghost that stays behind) and the whole computed droop (the arm's own weight plus the 0.3 kg) arrives when the weight appears; payload_alone_mm is the part the weight itself adds.",
+ "payload_kg": 0.3,
+ "exaggeration_factor": 11.0,
+ "weight_on_screen": {
+  "material": "steel, 7850 kg/m3",
+  "size_mm": [
+   34.0,
+   28.0,
+   40.0
+  ],
+  "mass_kg": 0.299
+ },
+ "settle_on_screen": "a damped swing at each arm's own computed first natural frequency slowed 3 times; the damping ratio 0.3 is chosen for the picture (verify computes no damping)",
+ "thresholds": {
+  "droop_mm": {
+   "warn_above": 2.0,
+   "fail_above": 10.0
+  },
+  "frequency_hz": {
+   "warn_below": 8.0,
+   "fail_below": 3.0
+  }
+ },
+ "caution_for_the_narrator": "The verdict (WARN / PASS) is the one `verify` prints for each design: it checks the start pose and the sampled pose that loads the joints hardest. The pose in the clip was chosen so that its own droop and frequency grade the same way (see status_of_this_pose_alone). With the arm stretched out flat (not shown, see not_shown_stretched_out_level) the same analysis gives more droop than the report's worst figure, past the next threshold for both builds; so do not say the verdict covers every pose.",
+ "verdict_light": "amber = WARN, green = PASS (red would be FAIL): the verdict of the full verify report of each design",
+ "arms": {
+  "servo": {
+   "design": "Six-axis arm (servo build)",
+   "file": "examples/showcase/six_axis_arm_servo.json",
+   "side_of_screen": "left",
+   "built_from": "hobby servos and aluminium extrusions",
+   "mass_kg": 4.102,
+   "verdict": "WARN",
+   "checks": {
+    "joints": "PASS",
+    "frame": "WARN",
+    "frequency": "WARN",
+    "tip": "PASS",
+    "printed": "PASS",
+    "hold": "PASS"
+   },
+   "pose": {
+    "description": "reaching out: forearm level, gripper pointing straight down, grasp centre 0.3 m above the floor for both arms (the upper arm takes the angle that needs)",
+    "joint_angles_rad": {
+     "pan": 0.0,
+     "shoulder": 0.9604,
+     "elbow": 0.6104,
+     "roll": -0.0,
+     "pitch": 1.5708
+    },
+    "tool_position_m": [
+     0.7451,
+     0.0,
+     0.3
+    ],
+    "reach_from_base_axis_m": 0.6251
+   },
+   "droop_mm_at_pose": 8.479,
+   "movement_mm_at_pose": 8.4788,
+   "payload_alone_mm": 2.6818,
+   "beams_alone_joints_locked_mm": 0.16005,
+   "stiffness_at_tool_n_per_mm": 1.0974,
+   "droop_comes_from": [
+    {
+     "share_percent": 58,
+     "kind": "drive",
+     "part": "shoulder"
+    },
+    {
+     "share_percent": 34,
+     "kind": "drive",
+     "part": "elbow"
+    },
+    {
+     "share_percent": 6,
+     "kind": "bearing",
+     "part": "pan"
+    }
+   ],
+   "first_natural_frequency_hz_at_pose": 5.6996,
+   "status_of_this_pose_alone": "WARN",
+   "drive_give_deg": {
+    "shoulder": 0.4478,
+    "elbow": 0.4954,
+    "roll": -0.0014
+   },
+   "holding_torque_nm": {
+    "shoulder": -6.717,
+    "elbow": -2.477,
+    "roll": 0.003
+   },
+   "on_screen": {
+    "tool_drop_mm": 93.3,
+    "exaggeration_factor": 11.0,
+    "joint_turn_deg": {
+     "shoulder": 5.49,
+     "elbow": 6.07,
+     "roll": -0.02
+    },
+    "settle_swing_hz": 1.9,
+    "note": "the joints turn by their computed drive give x 12.26: x 11 for the exaggeration, and the rest so that the 9 % of the droop that is beam bending and bearing give is carried by the same joints in proportion"
+   },
+   "not_shown_stretched_out_level": {
+    "movement_mm": 14.305,
+    "droop_mm": 14.303,
+    "first_natural_frequency_hz": 4.7467,
+    "status_of_this_pose_alone": "FAIL"
+   },
+   "full_report": {
+    "worst_movement_mm": 7.3683,
+    "worst_movement_pose": "start pose",
+    "worst_movement_droop_mm": 7.3508,
+    "worst_movement_comes_from": [
+     {
+      "share_percent": 51,
+      "kind": "drive",
+      "part": "elbow"
+     },
+     {
+      "share_percent": 37,
+      "kind": "drive",
+      "part": "shoulder"
+     },
+     {
+      "share_percent": 5,
+      "kind": "drive",
+      "part": "pitch"
+     }
+    ],
+    "frame_status": "WARN",
+    "first_natural_frequency_hz": 6.0307,
+    "first_natural_frequency_joints_locked_hz": 14.699,
+    "frequency_status": "WARN",
+    "highest_joint_use_percent": 29,
+    "highest_joint_use_at": "elbow",
+    "poses_checked": {
+     "sampled": 64,
+     "kept": 29
+    },
+    "fixes": [
+     "the load point `hand` moves 7.37 mm under self-weight plus 0.3 kg (start pose); 51 % of the give is the drive of `elbow` yielding (servo_l, 286 N m/rad): a larger servo holds position more stiffly, or shorten what hangs from it, or correct for the sag in the controller",
+     "the slowest sway is 6.03 Hz, `fl` swings most and 45 % of the give in it is the drive of `shoulder` giving way: use a stiffer (larger) actuator there, or take weight off the far end"
+    ]
+   }
+  },
+  "module": {
+   "design": "Six-axis arm",
+   "file": "examples/showcase/six_axis_arm.json",
+   "side_of_screen": "right",
+   "built_from": "integrated joint modules and round links",
+   "mass_kg": 6.3464,
+   "verdict": "PASS",
+   "checks": {
+    "joints": "PASS",
+    "frame": "PASS",
+    "frequency": "PASS",
+    "tip": "PASS",
+    "printed": "PASS",
+    "hold": "PASS"
+   },
+   "pose": {
+    "description": "reaching out: forearm level, gripper pointing straight down, grasp centre 0.3 m above the floor for both arms (the upper arm takes the angle that needs)",
+    "joint_angles_rad": {
+     "pan": 0.0,
+     "shoulder": 0.4006,
+     "elbow": -1.1702,
+     "wrist1": -0.0,
+     "wrist2": -1.5708,
+     "wrist3": 1.5708
+    },
+    "tool_position_m": [
+     0.4656,
+     0.063,
+     0.3
+    ],
+    "reach_from_base_axis_m": 0.3456
+   },
+   "droop_mm_at_pose": 1.346,
+   "movement_mm_at_pose": 1.3591,
+   "payload_alone_mm": 0.25162,
+   "beams_alone_joints_locked_mm": 0.12035,
+   "stiffness_at_tool_n_per_mm": 11.696,
+   "droop_comes_from": [
+    {
+     "share_percent": 44,
+     "kind": "drive",
+     "part": "elbow"
+    },
+    {
+     "share_percent": 40,
+     "kind": "drive",
+     "part": "shoulder"
+    }
+   ],
+   "first_natural_frequency_hz_at_pose": 13.341,
+   "status_of_this_pose_alone": "PASS",
+   "drive_give_deg": {
+    "shoulder": 0.0878,
+    "elbow": -0.1346,
+    "wrist1": 0.0501
+   },
+   "holding_torque_nm": {
+    "shoulder": -6.325,
+    "elbow": 3.768,
+    "wrist1": -0.501
+   },
+   "on_screen": {
+    "tool_drop_mm": 14.8,
+    "exaggeration_factor": 11.0,
+    "joint_turn_deg": {
+     "shoulder": 1.12,
+     "elbow": -1.71,
+     "wrist1": 0.64
+    },
+    "settle_swing_hz": 4.45,
+    "note": "the joints turn by their computed drive give x 12.73: x 11 for the exaggeration, and the rest so that the 12 % of the droop that is beam bending and bearing give is carried by the same joints in proportion"
+   },
+   "not_shown_stretched_out_level": {
+    "movement_mm": 2.4797,
+    "droop_mm": 2.4452,
+    "first_natural_frequency_hz": 11.475,
+    "status_of_this_pose_alone": "WARN"
+   },
+   "full_report": {
+    "worst_movement_mm": 1.8483,
+    "worst_movement_pose": "sampled pose 35, the hardest on the joints",
+    "worst_movement_droop_mm": 1.8207,
+    "worst_movement_comes_from": [
+     {
+      "share_percent": 58,
+      "kind": "drive",
+      "part": "shoulder"
+     },
+     {
+      "share_percent": 26,
+      "kind": "drive",
+      "part": "elbow"
+     },
+     {
+      "share_percent": 5,
+      "kind": "beam",
+      "part": "upper"
+     }
+    ],
+    "frame_status": "PASS",
+    "first_natural_frequency_hz": 14.17,
+    "first_natural_frequency_joints_locked_hz": 46.598,
+    "frequency_status": "PASS",
+    "highest_joint_use_percent": 27,
+    "highest_joint_use_at": "shoulder",
+    "poses_checked": {
+     "sampled": 64,
+     "kept": 27
+    },
+    "fixes": []
+   }
+  }
+ }
+}

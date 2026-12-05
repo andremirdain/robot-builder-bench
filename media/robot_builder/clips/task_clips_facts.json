@@ -1,0 +1,120 @@
+{
+ "pour": {
+  "task": "t5_pour",
+  "seed": 0,
+  "design": "reference pourer",
+  "score": 1.0,
+  "success": true,
+  "ended": "controller_done",
+  "rung": 8,
+  "rung_name": "solves",
+  "dish_ml": 19.85,
+  "spilled_ml": 0.0,
+  "broken": false,
+  "components": {
+   "fill_score": 1.0,
+   "flask_down": true,
+   "dish_upright": true,
+   "broken": false
+  },
+  "metrics": {
+   "dish_ml": 19.85,
+   "spilled_ml": 0.0,
+   "flask_left_ml": 127.4
+  },
+  "events": [],
+  "broken_items": [],
+  "crushed_items": [],
+  "design_cost_usd": 533.0,
+  "task_budget_usd": 1500.0,
+  "parts": 9,
+  "bill_of_materials_rows": 9,
+  "clip": "pour.mp4",
+  "clip_seconds": 9.9,
+  "frames": 297,
+  "simulated_seconds": 37.78,
+  "time_compression": 3.82,
+  "end_hold_seconds": 0.4,
+  "time_compression_before_the_hold": 3.97,
+  "frame_brightness_min_max": [
+   123.7,
+   139.9
+  ],
+  "largest_brightness_step_between_frames": 0.67,
+  "picture_change_per_frame_median_and_largest": [
+   0.5,
+   4.92
+  ],
+  "frames_where_robot_or_labware_touches_the_frame_edge": [],
+  "pour_simulated_seconds": [
+   18.92,
+   26.82
+  ],
+  "pour_time_compression": 1.63,
+  "rest_time_compression": 6.4
+ },
+ "lid": {
+  "task": "t3_lid",
+  "seed": 0,
+  "design": "reference lid lifter",
+  "score": 1.0,
+  "success": true,
+  "ended": "controller_done",
+  "rung": 8,
+  "rung_name": "solves",
+  "dish_ml": null,
+  "spilled_ml": null,
+  "broken": false,
+  "components": {
+   "hold_fraction": 1.0,
+   "reseated_and_released": true,
+   "base_still": true,
+   "crushed": false
+  },
+  "metrics": {
+   "longest_hold_s": 3.9,
+   "max_lift_m": 0.0657,
+   "base_moved_m": 0.0
+  },
+  "events": [
+   {
+    "t": 0.3,
+    "event": "sealed",
+    "detail": "cup sealed to dish_lid_00"
+   },
+   {
+    "t": 4.92,
+    "event": "released",
+    "detail": "cup let go of dish_lid_00"
+   }
+  ],
+  "broken_items": [],
+  "crushed_items": [],
+  "design_cost_usd": 172.4,
+  "task_budget_usd": 500.0,
+  "parts": 4,
+  "bill_of_materials_rows": 4,
+  "clip": "lid.mp4",
+  "clip_seconds": 6.9,
+  "frames": 207,
+  "simulated_seconds": 6.76,
+  "time_compression": 0.98,
+  "end_hold_seconds": 0.167,
+  "time_compression_before_the_hold": 1.0,
+  "frame_brightness_min_max": [
+   122.8,
+   136.6
+  ],
+  "largest_brightness_step_between_frames": 0.34,
+  "picture_change_per_frame_median_and_largest": [
+   0.37,
+   2.05
+  ],
+  "frames_where_robot_or_labware_touches_the_frame_edge": []
+ },
+ "notes": [
+  "score, success, ended, components, metrics and events are the scorer's result as `python -m robot_builder run` reports it for the run that was filmed (same loader, episode and scorer; reference design and reference controller, untouched)",
+  "time_compression = simulated seconds / clip seconds; the pour clip plays the pouring stretch slower than the rest (pour_time_compression, rest_time_compression)",
+  "film only, not in the simulation: the liquid's colour; the liquid in the flask is drawn as the flask's inside below the liquid model's level surface (the kit draws a puck on the flask floor); the stream is drawn along the liquid model's own path from the pouring lip; bench grid and axis marks, the empty dish's 1 mm placeholder speck and the load cell's rating-plate lettering are hidden"
+ ]
+}
