@@ -1,0 +1,277 @@
+"""The catalogue and the task briefs as text, generated from the code so they cannot drift from it."""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+
+from robot_builder import kit
+from robot_builder.design import MAX_ACTUATORS, MAX_PARTS, MAX_PRINTED, MAX_SENSORS
+from robot_builder.evaluate import DEV_SEEDS, HELD_OUT_COUNT, SIMULATION_LIMIT
+from robot_builder.tasks import TASKS, Task
+
+_EXAMPLE_PARAMS = {"printed": {"shapes": [{"type": "box", "size": [0.04, 0.02, 0.005]}]}}
+FAMILIES = ("structure", "actuator", "passive", "end effector", "locomotion", "sensor")
+
+
+def _g(value: float) -> str:
+    return f"{value:.4g}"
+
+
+def _vec(values) -> str:
+    return "(" + ", ".join(_g(float(v)) for v in values) + ")"
+
+
+def part_entry(name: str) -> dict:
+    """One catalogue entry as data."""
+    part_type = kit.CATALOGUE[name]
+    build = kit.build_part(name, _EXAMPLE_PARAMS.get(name, {}))
+    entry = {
+        "type": name,
+        "family": part_type.family,
+        "summary": part_type.summary,
+        "notes": part_type.notes,
+        "root": build.root or None,
+        "params": {},
+        "ports": [],
+        "mass_kg": round(build.mass, 4),
+        "price": round(build.cost, 2),
+    }
+    for key, param in part_type.params.items():
+        if param.kind == "float":
+            entry["params"][key] = {"kind": "number", "min": param.low, "max": param.high, "default": param.default, "doc": param.doc}
+        elif param.kind == "floats":
+            entry["params"][key] = {"kind": f"list of {param.count} numbers", "min": param.low, "max": param.high, "default": list(param.default), "doc": param.doc}
+        elif param.kind == "choice":
+            entry["params"][key] = {"kind": "choice", "choices": list(param.choices), "default": param.default, "doc": param.doc}
+        else:
+            entry["params"][key] = {"kind": param.kind, "doc": param.doc}
+    for port in build.ports:
+        entry["ports"].append(
+            {"name": port.name, "pos": [round(v, 4) for v in port.pos], "normal": [round(v, 3) for v in port.z], "x": [round(v, 3) for v in port.x], "offset_span": [round(v, 4) for v in port.span], "many": port.multi, "on": port.group, "doc": port.doc}
+        )
+    joints = [j for j in build.joints if j.kind != "fixed"]
+    if joints:
+        entry["joints"] = [
+            {"name": j.name, "kind": j.kind, "axis": list(j.axis), "through": [round(v, 4) for v in j.anchor], "limits": None if j.limits is None else [round(v, 4) for v in j.limits], "moves": j.child, "relative_to": j.parent}
+            for j in joints
+        ]
+    if build.actuator is not None:
+        a = build.actuator
+        entry["actuator"] = {"kind": a.kind, "max_force": a.force, "max_speed": a.speed, "max_accel": a.accel, "resolution": a.resolution, "command_range": [round(v, 5) for v in a.command]}
+    if build.sensor is not None:
+        entry["sensor"] = {"kind": build.sensor.kind, **{k: v for k, v in build.sensor.params.items()}}
+    return entry
+
+
+def kit_data() -> dict:
+    return {
+        "kit_version": kit.KIT_VERSION,
+        "limits": {"parts": MAX_PARTS, "actuators": MAX_ACTUATORS, "sensors": MAX_SENSORS, "printed_parts": MAX_PRINTED},
+        "parts": [part_entry(name) for name in kit.CATALOGUE],
+    }
+
+
+def _part_markdown(entry: dict) -> str:
+    lines = [f"### `{entry['type']}`", "", entry["summary"]]
+    price = f"${entry['price']:g}" if not entry["params"] else f"${entry['price']:g} at the default size"
+    facts = [f"**{price}**", f"{entry['mass_kg'] * 1000:g} g" + (" at the default size" if entry["params"] else "")]
+    if entry["root"]:
+        facts.append("root part (" + ("bolted to the bench" if entry["root"] == "fixed" else "rests on the bench, free to move") + ")")
+    lines += ["", " · ".join(facts)]
+    if entry["notes"]:
+        lines += ["", entry["notes"]]
+    if entry["params"]:
+        lines += ["", "| parameter | values | default | |", "|---|---|---|---|"]
+        for key, p in entry["params"].items():
+            if "choices" in p:
+                values = " \\| ".join(f"`{c}`" for c in p["choices"])
+            elif "min" in p:
+                values = f"{p['kind']}, {_g(p['min'])} to {_g(p['max'])}"
+            else:
+                values = "see below"
+            default = "" if p.get("default") in (None, ()) else f"`{json.dumps(p['default'])}`"
+            lines.append(f"| `{key}` | {values} | {default} | {p['doc']} |")
+    if entry.get("actuator"):
+        a = entry["actuator"]
+        linear = a["kind"] == "gripper" or any(j["kind"] == "prismatic" for j in entry.get("joints", []))
+        length, force, speed = ("m", "N", "m/s") if linear else ("rad", "N m", "rad/s")
+        low, high = _g(a["command_range"][0]), _g(a["command_range"][1])
+        if a["kind"] == "suction":
+            text = "Command: 0 (off) or 1 (on)."
+        elif a["kind"] == "velocity":
+            text = f"Command: speed, {low} to {high} rad/s. Stall torque {_g(a['max_force'])} N m; the speed changes by at most {_g(a['max_accel'])} rad/s^2."
+        else:
+            what = "gap between the jaw ports" if a["kind"] == "gripper" else "position"
+            text = f"Command: {what}, {low} to {high} {length}, in steps of {_g(a['resolution'])} {length}. Up to {_g(a['max_force'])} {force}" + (" per jaw" if a["kind"] == "gripper" else "") + f", {_g(a['max_speed'])} {speed} and {_g(a['max_accel'])} {speed}^2."
+        lines += ["", text]
+    if entry.get("joints"):
+        for j in entry["joints"]:
+            limits = "unlimited" if j["limits"] is None else f"{_g(j['limits'][0])} to {_g(j['limits'][1])}"
+            name = f" `{j['name']}`" if j["name"] else ""
+            lines.append(f"Joint{name}: {j['kind']}, axis {_vec(j['axis'])} through {_vec(j['through'])}, {limits}; moves `{j['moves']}` relative to `{j['relative_to']}`.")
+    if entry.get("sensor"):
+        s = dict(entry["sensor"])
+        kind = s.pop("kind")
+        lines += ["", f"Sensor `{kind}`: " + ", ".join(f"{k} {v}" for k, v in s.items()) + "."]
+    lines += ["", "| port | position | outward normal | reference x | on | offset span | several children |", "|---|---|---|---|---|---|---|"]
+    for port in entry["ports"]:
+        span = "none" if not any(port["offset_span"]) else f"±{_g(port['offset_span'][0])}, ±{_g(port['offset_span'][1])}"
+        lines.append(f"| `{port['name']}` | {_vec(port['pos'])} | {_vec(port['normal'])} | {_vec(port['x'])} | {port['on']} | {span} | {'yes' if port['many'] else 'no'} |")
+    return "\n".join(lines)
+
+
+KIT_PREAMBLE = """# The parts kit
+
+Everything a design may use. A design is a tree of these parts, each attached by one of its ports
+to a port of a part that is already there. Units: metres, kilograms, newtons, newton-metres,
+radians for joint commands and readings, degrees for `roll`, `yaw`, `euler` and `tilt` in a design
+file. Prices are notional US dollars and are charged against the task budget.
+
+## How parts connect
+
+A **port** is a mounting face: a point, an outward normal (the port's Z) and a reference direction
+in the face (the port's X). Attaching is always the same operation:
+
+> put the child's port on the parent's port, normals opposed; with `roll` 0 the child's port X lies
+> along the parent's port X; `roll` turns the child about the parent port's normal.
+
+```json
+{"id": "upper", "type": "beam", "length": 0.30,
+ "attach": {"to": "shoulder.arm", "with": "base", "roll": 0, "offset": [0, 0]}}
+```
+
+* `to`: `<parent id>.<port>`. `with`: the child's own port, `base` if omitted.
+* A part attached by its `base` port grows out of the parent along the parent port's normal: its
+  own +Z is that normal, and at roll 0 its own +X is the parent port's X.
+* `offset: [u, v]` slides the mate along the parent port's X and Y, within that port's offset
+  span (a beam's side faces, for example, accept an offset along the beam). `with_offset` does
+  the same on the child's port.
+* A port takes one child unless the table says it takes several.
+* A design has one or more **root** parts, placed with `"mount": {"xy": [x, y], "yaw": degrees}`
+  instead of `attach`. Fixed roots are bolted to the bench; free roots rest on it.
+* A part with a joint has ports on both sides of the joint. Whatever is attached to the moving
+  side moves. The command keeps its meaning whichever side is mounted.
+* `"init"` on an actuated part sets its position at the start of the episode.
+
+`rbb check design.json` prints where every part, port and joint axis ended up in the bench frame,
+which is the quickest way to find a wrong roll.
+
+## What the simulation enforces
+
+* Every drive saturates at its rated force or torque and takes commands and reports positions in
+  steps of its resolution. A position command is followed along a trapezoidal profile: no faster
+  than the rated speed, accelerating and braking no harder than the rated acceleration. Ramps you
+  generate yourself in 20 ms steps are followed smoothly.
+* The controller reads its own actuators and the sensors in the design. Nothing else: no object
+  poses, no liquid volumes, unless a sensor measures them.
+* Mass is real. A long arm on a small servo sags or stalls.
+* Parts of the robot collide with each other, the bench and the labware. Two parts joined at a
+  port, and the two sides of a joint, do not collide with each other.
+* A dish or lid squeezed or struck with more than 15 N cracks; a flask hit with more than 150 N
+  breaks. Both are scored.
+* At most MAX_PARTS parts, MAX_ACTUATORS actuated parts, MAX_SENSORS sensors and MAX_PRINTED printed parts per design.
+* The robot must start inside the workspace: 0.15 m beyond the bench edges, 1.2 m above it.
+"""
+
+
+def kit_markdown() -> str:
+    data = kit_data()
+    limits = data["limits"]
+    preamble = KIT_PREAMBLE
+    for key, name in (("parts", "MAX_PARTS"), ("actuators", "MAX_ACTUATORS"), ("sensors", "MAX_SENSORS"), ("printed_parts", "MAX_PRINTED")):
+        preamble = preamble.replace(name, str(limits[key]))
+    out = [preamble]
+    out.append("## Price list\n\n| part | family | price | what it is |\n|---|---|---|---|")
+    for entry in data["parts"]:
+        price = f"${entry['price']:g}" + ("+" if any(p.get("kind") in ("number", "list of 2 numbers", "shapes") for p in entry["params"].values()) else "")
+        out.append(f"| `{entry['type']}` | {entry['family']} | {price} | {entry['summary']} |")
+    out.append("\nA `+` means the price grows with size: a beam is $3 + $20 per metre, a plate $2 + $400 per square metre, a linear stage $80 + $260 per metre of travel, a printed part $2 + $0.12 (PLA) or $0.20 (TPU) per cubic centimetre, a finger about $4 to $10.\n")
+    for family in FAMILIES:
+        entries = [e for e in data["parts"] if e["family"] == family]
+        if not entries:
+            continue
+        out.append(f"## {family.capitalize()}\n")
+        out += [_part_markdown(e) + "\n" for e in entries]
+    return "\n".join(out)
+
+
+INTERFACE = """## The controller
+
+One Python file. It may import `math`, `numpy` and a few standard-library modules, nothing else.
+
+```python
+def setup(info):      # optional, once
+    ...
+def step(obs):        # every 20 ms of simulated time
+    return {"lift": 0.05, "cup": 1}      # one number per actuated part, by part id
+```
+
+* `info["dt"]`: 0.02. `info["task"]`: this brief as data (targets, nominal object positions,
+  labware dimensions). `info["robot"]`: where every part, port and joint of your design is at the
+  zero configuration, in the bench frame.
+* `obs["t"]`: seconds since the start. `obs["joints"][part_id]`: encoder reading of each actuated
+  part (position, gap, wheel speed, or 1/0 for a vacuum cup's seal). `obs["sensors"][part_id]`:
+  one reading per sensor in the design.
+* Return `{"done": True}` along with the commands to end the episode early.
+* Missing commands keep their last value. Commands are clipped to the part's range.
+
+## The bench frame
+
+Origin on the bench top at the middle of the near edge. +X goes across the bench away from you
+(0 to 0.70 m), +Y to the left (-0.70 to 0.70 m), +Z up. Positions the brief calls *nominal* are
+shifted per seed by up to the stated jitter; the controller is told the nominal ones.
+"""
+
+
+def task_data(task: Task, seed: int = 0) -> dict:
+    scene = task.scene(np.random.default_rng([task.tier, seed, 20261205]))
+    return {
+        "id": task.id,
+        "title": task.title,
+        "goal": task.goal,
+        "scoring": task.scoring,
+        "budget": task.budget,
+        "time_limit_s": task.time_limit_s,
+        "position_jitter_m": task.jitter_m,
+        "info_task": {"id": task.id, "time_limit_s": task.time_limit_s, **scene.nominal},
+    }
+
+
+def task_markdown(task: Task) -> str:
+    data = task_data(task)
+    info = json.dumps(data["info_task"], indent=1)
+    return "\n".join(
+        [
+            f"# {task.id}: {task.title}",
+            "",
+            task.goal,
+            "",
+            f"**Scoring.** {task.scoring}",
+            "",
+            f"**Budget** ${task.budget:g} · **time limit** {task.time_limit_s:g} s · **position jitter** ±{task.jitter_m * 1000:g} mm per axis",
+            "",
+            f"You may simulate {SIMULATION_LIMIT} times on the practice seeds ({DEV_SEEDS[0]} to {DEV_SEEDS[-1]}) before submitting. "
+            f"A submission is scored on {HELD_OUT_COUNT} other seeds.",
+            "",
+            "What the controller receives as `info[\"task\"]` (seed 0; `targets`, when present, change with the seed):",
+            "",
+            "```json",
+            info,
+            "```",
+            "",
+            INTERFACE,
+        ]
+    )
+
+
+def tasks_markdown() -> str:
+    lines = ["# The task ladder", "", "| task | what | budget | time limit |", "|---|---|---|---|"]
+    for task in TASKS.values():
+        lines.append(f"| `{task.id}` | {task.title} | ${task.budget:g} | {task.time_limit_s:g} s |")
+    lines.append("")
+    for task in TASKS.values():
+        lines += [f"## {task.id}: {task.title}", "", task.goal, "", f"**Scoring.** {task.scoring}", ""]
+    lines.append(INTERFACE)
+    return "\n".join(lines)

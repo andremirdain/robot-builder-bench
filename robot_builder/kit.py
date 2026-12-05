@@ -125,6 +125,7 @@ class ActuatorSpec:
     resolution: float = 0.0  # command and encoder quantum [rad or m]
     command: tuple = (0.0, 0.0)  # allowed command range
     stiffness_error: float = 0.0  # position error at which the drive reaches full force
+    accel: float = 0.0  # the drive's motion profile accelerates no harder than this [rad/s^2 or m/s^2]
 
 
 @dataclass(frozen=True)
@@ -318,11 +319,11 @@ def build_printed(shapes=(), material: str = "pla", ports=()) -> PartBuild:
 SERVO_RANGE_RAD = math.radians(150.0)
 
 SERVOS = {
-    # name: (width x, depth y, height z, mass, stall torque, speed, resolution deg, price, armature)
-    "servo_s": (0.032, 0.024, 0.040, 0.06, 1.5, 6.0, 0.29, 22.0, 0.0006),
-    "servo_m": (0.040, 0.030, 0.050, 0.13, 4.0, 5.0, 0.088, 70.0, 0.0025),
-    "servo_l": (0.050, 0.040, 0.062, 0.30, 10.0, 4.0, 0.088, 190.0, 0.010),
-    "servo_xl": (0.066, 0.054, 0.080, 0.85, 30.0, 3.0, 0.022, 480.0, 0.040),
+    # name: (width x, depth y, height z, mass, stall torque, speed, resolution deg, price, armature, acceleration)
+    "servo_s": (0.032, 0.024, 0.040, 0.06, 1.5, 6.0, 0.29, 22.0, 0.0006, 60.0),
+    "servo_m": (0.040, 0.030, 0.050, 0.13, 4.0, 5.0, 0.088, 70.0, 0.0025, 50.0),
+    "servo_l": (0.050, 0.040, 0.062, 0.30, 10.0, 4.0, 0.088, 190.0, 0.010, 40.0),
+    "servo_xl": (0.066, 0.054, 0.080, 0.85, 30.0, 3.0, 0.022, 480.0, 0.040, 25.0),
 }
 
 
@@ -346,7 +347,7 @@ def _rotary_geometry(w: float, d: float, h: float, case_material: str):
 
 
 def build_servo(name: str) -> Callable[[], PartBuild]:
-    w, d, h, mass, torque, speed, resolution_deg, price, armature = SERVOS[name]
+    w, d, h, mass, torque, speed, resolution_deg, price, armature, accel = SERVOS[name]
 
     def build() -> PartBuild:
         geoms, ports = _rotary_geometry(w, d, h, "housing")
@@ -356,7 +357,7 @@ def build_servo(name: str) -> Callable[[], PartBuild]:
             geoms,
             ports,
             [JointSpec("", "revolute", "case", "horn", (0, 0, 1), (0, 0, 0), (-SERVO_RANGE_RAD, SERVO_RANGE_RAD), armature, 0.02 * torque, 0.01 * torque)],
-            ActuatorSpec("position", ("",), torque, speed, math.radians(resolution_deg), (-SERVO_RANGE_RAD, SERVO_RANGE_RAD), math.radians(2.0)),
+            ActuatorSpec("position", ("",), torque, speed, math.radians(resolution_deg), (-SERVO_RANGE_RAD, SERVO_RANGE_RAD), math.radians(2.0), accel),
             cost=price,
         )
 
@@ -374,7 +375,7 @@ def build_turntable() -> PartBuild:
         ],
         [_base_port("case"), PortSpec("top", "top", (0, 0, h), (0, 0, 1), (1, 0, 0), (0.04, 0.04), True, "rotating top face")],
         [JointSpec("", "revolute", "case", "top", (0, 0, 1), (0, 0, 0), None, 0.02, 0.2, 0.05)],
-        ActuatorSpec("position", ("",), 8.0, 1.0, math.radians(0.05), (-1.0e3, 1.0e3), math.radians(1.0)),
+        ActuatorSpec("position", ("",), 8.0, 1.0, math.radians(0.05), (-1.0e3, 1.0e3), math.radians(1.0), 5.0),
         cost=150.0,
     )
 
@@ -419,7 +420,7 @@ def build_linear_stage(travel: float = 0.2) -> PartBuild:
             PortSpec("carriage", "carriage", (-travel / 2, 0, rail_h + cz), (0, 0, 1), (1, 0, 0), (0.02, 0.02), True, "moving carriage face; +X is the direction of travel"),
         ],
         [JointSpec("", "prismatic", "rail", "carriage", (1, 0, 0), (0, 0, 0), (0.0, travel), 0.6, 8.0, 1.0)],
-        ActuatorSpec("position", ("",), 80.0, 0.30, 0.00002, (0.0, travel), 0.002),
+        ActuatorSpec("position", ("",), 80.0, 0.30, 0.00002, (0.0, travel), 0.002, 3.0),
         cost=80.0 + 260.0 * travel,
     )
 
@@ -456,7 +457,7 @@ def build_gripper(name: str) -> Callable[[], PartBuild]:
             geoms,
             ports,
             joints,
-            ActuatorSpec("gripper", ("l", "r"), force, speed, 0.0001, (gap_min, gap_max), 0.001),
+            ActuatorSpec("gripper", ("l", "r"), force, speed, 0.0001, (gap_min, gap_max), 0.001, 1.0),
             cost=price,
         )
 
@@ -478,26 +479,41 @@ def build_finger_flat(length: float = 0.05, width: float = 0.016) -> PartBuild:
     )
 
 
+VEE_DEPTH_M = 0.010  # the V vertex lies this far behind the finger's X = 0 plane
+VEE_FACE_DEG = 60.0  # each face of the V makes this angle with the closing direction (a 120 degree V)
+
+
+def vee_gap(radius: float) -> float:
+    """Gap between the jaw ports at which two V fingers just hold a cylinder of ``radius``."""
+    return 2.0 * (radius / math.sin(math.radians(VEE_FACE_DEG)) - VEE_DEPTH_M)
+
+
 def build_finger_vee(length: float = 0.05, width: float = 0.020, groove: str = "across") -> PartBuild:
-    """A 90 degree V block. Its vertex lies 16 mm behind the finger's X = 0 plane."""
+    """A 120 degree V block. A 90 degree V lined with rubber wedges a cylinder fast (friction 1.0
+    against a 45 degree face is self-locking); 120 degrees centres it and lets go again."""
     if groove not in ("across", "along"):
         raise KitError('finger_vee: groove must be "across" (cylinder axis along the finger\'s Y) or "along" (along its Z)')
-    spine, pad_t, pad_l, depth = 0.005, 0.004, 0.024, 0.016
-    offset = (pad_l / 2) / math.sqrt(2.0)  # pad centre from the vertex, along and across
-    back = -depth - pad_t / math.sqrt(2.0) - spine / 2
+    spine, pad_t, pad_l, depth = 0.005, 0.004, 0.020, VEE_DEPTH_M
+    cos_f, sin_f = math.cos(math.radians(VEE_FACE_DEG)), math.sin(math.radians(VEE_FACE_DEG))
+    # Each pad is a slab whose rubber face lies in one plane of the V: its centre is half a pad
+    # length from the vertex along that plane and half a pad thickness behind it.
+    x_pad = -depth + (pad_l / 2) * cos_f - (pad_t / 2) * sin_f
+    side = (pad_l / 2) * sin_f + (pad_t / 2) * cos_f
+    back = -depth - 0.006 - spine / 2
     geoms = [GeomSpec("box", (spine, width, length), (back, 0, length / 2))]
     if groove == "across":
-        zc = length - pad_l / math.sqrt(2.0) - 0.002
+        zc = length - pad_l * sin_f - 0.004
         for sign in (1.0, -1.0):
-            geoms.append(GeomSpec("box", (pad_l, width, pad_t), (-depth + offset, 0, zc + sign * offset), (0, -sign * 45.0, 0), material="rubber"))
-        geoms.append(GeomSpec("box", (abs(back) - depth + spine / 2, width, 0.006), ((back - depth) / 2, 0, zc)))
+            geoms.append(GeomSpec("box", (pad_l, width, pad_t), (x_pad, 0, zc + sign * side), (0, -sign * VEE_FACE_DEG, 0), material="rubber"))
+        geoms.append(GeomSpec("box", (0.006 + spine / 2, width, 0.008), (-depth - (0.006 + spine / 2) / 2, 0, zc)))
     else:
-        if width < 0.030:
-            width = 0.030
+        if width < 0.036:
+            width = 0.036
             geoms[0] = GeomSpec("box", (spine, width, length), (back, 0, length / 2))
         pad_len = min(length, 0.030)
         for sign in (1.0, -1.0):
-            geoms.append(GeomSpec("box", (pad_l, pad_t, pad_len), (-depth + offset, sign * offset, length - pad_len / 2), (0, 0, sign * 45.0), material="rubber"))
+            geoms.append(GeomSpec("box", (pad_l, pad_t, pad_len), (x_pad, sign * side, length - pad_len / 2), (0, 0, sign * VEE_FACE_DEG), material="rubber"))
+        geoms.append(GeomSpec("box", (0.006 + spine / 2, 0.008, pad_len), (-depth - (0.006 + spine / 2) / 2, 0, length - pad_len / 2)))
     return PartBuild("finger_vee", {"body": 0.014 + 0.3 * length}, geoms, [_base_port()], cost=9.0)
 
 
@@ -541,7 +557,7 @@ def build_wheel_drive() -> PartBuild:
         ],
         [_base_port("motor")],
         [JointSpec("", "revolute", "motor", "wheel", (0, 1, 0), (0, 0, WHEEL_AXLE_M), None, 0.0002, 0.002, 0.002)],
-        ActuatorSpec("velocity", ("",), 0.8, 15.0, 0.0, (-15.0, 15.0)),
+        ActuatorSpec("velocity", ("",), 0.8, 15.0, 0.0, (-15.0, 15.0), 0.0, 60.0),
         cost=30.0,
     )
 
@@ -694,7 +710,7 @@ _register(
     "Rigid in simulation whatever the material. Overlapping shapes are charged twice.",
 )
 for _name in SERVOS:
-    _w, _d, _h, _mass, _torque, _speed, _res, _price, _ = SERVOS[_name]
+    _w, _d, _h, _mass, _torque, _speed, _res, _price, _, _accel = SERVOS[_name]
     _register(_name, "actuator", f"Position servo, {_torque:g} N m stall, {_speed:g} rad/s, +/-150 deg, {_res:g} deg steps.", {}, build_servo(_name))
 _register("turntable", "actuator", "Slewing stage, continuous rotation, 8 N m, 1 rad/s.", {}, build_turntable)
 _register(
@@ -738,14 +754,15 @@ _register(
 _register(
     "finger_vee",
     "end effector",
-    "Rubber-lined 90 degree V block for gripping cylinders.",
+    "Rubber-lined 120 degree V block for gripping cylinders.",
     {
         "length": Param("float", 0.03, 0.15, 0.05),
         "width": Param("float", 0.010, 0.06, 0.020),
         "groove": Param("choice", default="across", choices=("across", "along"), doc="across: cylinder axis along the finger's Y; along: along the finger's Z"),
     },
     build_finger_vee,
-    "The V vertex is 16 mm behind the X = 0 plane: two of them hold a cylinder of radius r at a commanded gap of about 2 * (1.414 * r - 0.016) m.",
+    "The V vertex is 10 mm behind the X = 0 plane: two of them hold a cylinder of radius r at a gap of 2 * (1.155 * r - 0.010) m, for radii from about "
+    "9 to 28 mm. With groove \"across\" the centre of the V is (length - 0.0213) m from the finger's base. The V centres the cylinder between the jaws.",
 )
 _register(
     "vacuum_cup",
@@ -768,8 +785,8 @@ _register(
     build_camera,
     "It sees an object only if nothing blocks the line of sight to its tag.",
 )
-_register("load_cell", "sensor", "Inline force sensor: axial force between its two faces, 1 gram-force noise, 50 N range.", {}, build_load_cell, "Reads positive when the load pulls the two faces apart.")
-_register("scale", "sensor", "Bench balance with a 130 mm pan 28 mm above the bench, 0.01 g steps, 2 kg range. A fixed root.", {}, build_scale, "Root part. Reads the mass resting on the pan in grams.")
+_register("load_cell", "sensor", "Inline force sensor: axial force between its two faces, 1 gram-force noise, 50 N range.", {}, build_load_cell, "Reads positive when the load pulls the two faces apart. Each reading is the mean force over the last control period (20 ms).")
+_register("scale", "sensor", "Bench balance with a 130 mm pan 28 mm above the bench, 0.01 g steps, 2 kg range. A fixed root.", {}, build_scale, "Root part. Reads the mass resting on the pan in grams, averaged over the last control period (20 ms).")
 _register("distance", "sensor", "Time-of-flight range sensor along its +Z, 10 mm to 1 m, 1 mm noise.", {}, build_distance)
 _register("bumper", "sensor", "Contact switch with a 22 mm paddle. Reads 1 while something presses it.", {}, build_bumper)
 

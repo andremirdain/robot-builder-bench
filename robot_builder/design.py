@@ -384,7 +384,7 @@ def describe(design: Design) -> dict:
             )
         actuator = part.build.actuator
         if actuator is not None:
-            entry["command"] = {"kind": actuator.kind, "range": [round(float(v), 4) for v in actuator.command], "max_force": actuator.force, "max_speed": actuator.speed}
+            entry["command"] = {"kind": actuator.kind, "range": [round(float(v), 4) for v in actuator.command], "max_force": actuator.force, "max_speed": actuator.speed, "max_accel": actuator.accel}
         if part.build.sensor is not None:
             sensor = part.build.sensor
             entry["sensor"] = {

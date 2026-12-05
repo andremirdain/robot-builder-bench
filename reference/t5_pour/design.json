@@ -1,0 +1,14 @@
+{
+  "name": "reference pourer",
+  "parts": [
+    {"id": "base", "type": "base_plate", "mount": {"xy": [0.1459, 0.0024], "yaw": 71.57}},
+    {"id": "travel", "type": "linear_stage", "travel": 0.34, "attach": {"to": "base.top"}, "init": 0.027},
+    {"id": "lift", "type": "linear_stage", "travel": 0.16, "attach": {"to": "travel.carriage", "with": "end_a", "roll": -90}, "init": 0.116},
+    {"id": "boom", "type": "beam", "length": 0.10, "attach": {"to": "lift.carriage"}},
+    {"id": "cell", "type": "load_cell", "attach": {"to": "boom.-x", "offset": [0.03, 0]}},
+    {"id": "wrist", "type": "servo_m", "attach": {"to": "cell.out", "with": "side"}},
+    {"id": "hand", "type": "gripper_s", "attach": {"to": "wrist.horn"}, "init": 0.06},
+    {"id": "finger_l", "type": "finger_vee", "length": 0.05, "width": 0.02, "attach": {"to": "hand.jaw_l"}},
+    {"id": "finger_r", "type": "finger_vee", "length": 0.05, "width": 0.02, "attach": {"to": "hand.jaw_r"}}
+  ]
+}

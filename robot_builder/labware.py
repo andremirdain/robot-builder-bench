@@ -71,6 +71,11 @@ def lid_name(index: int) -> str:
     return f"dish_lid_{index:02d}"
 
 
+def contents_name(vessel: str) -> str:
+    """The body that carries the mass of what ``vessel`` (a dish base or a flask) holds."""
+    return f"{vessel}_contents"
+
+
 # -- inertia helpers -------------------------------------------------------------------------------
 
 
@@ -103,6 +108,39 @@ def dish_base_inertia(dish: PetriDishSpec, liquid_ml: float = 0.0):
         depth = liquid_ml * ML / dish.inner_area_m2
         parts.append(_disc(AGAR_DENSITY_KG_M3 * liquid_ml * ML, r_in, depth, t + depth / 2))
     return _combine(parts)
+
+
+MIN_CONTENTS_ML = 0.01  # a contents body is never massless
+
+
+def dish_contents_inertia(dish: PetriDishSpec, liquid_ml: float):
+    """Mass, centre height and (Ixx, Izz) of what is in a dish base, alone."""
+    volume = max(liquid_ml, MIN_CONTENTS_ML) * ML
+    depth = volume / dish.inner_area_m2
+    return _combine([_disc(AGAR_DENSITY_KG_M3 * volume, dish.inner_radius_m, depth, dish.base_floor_m + depth / 2)])
+
+
+def flask_contents_inertia(flask: ErlenmeyerSpec, liquid_ml: float):
+    """Mass, centre height and (Ixx, Izz) of the liquid in an upright flask, alone."""
+    (z0, rb_in), _, _ = flask.inner_profile()
+    volume_ml = max(liquid_ml, MIN_CONTENTS_ML)
+    level, r_level = flask_level(flask, volume_ml)
+    return _combine([_disc(AGAR_DENSITY_KG_M3 * volume_ml * ML, (rb_in + r_level) / 2, level - z0, z0 + (level - z0) * 0.4)])
+
+
+def _contents_body(name: str, mass: float, com_z: float, ixx: float, izz: float) -> str:
+    """What a vessel holds, as a body fixed inside it.
+
+    The harness changes this body's mass, inertia and position as liquid moves. It must not move the
+    vessel's own centre of mass instead: MuJoCo keeps each body's collision boxes in that body's
+    inertial frame, so a ``body_ipos`` written at run time shifts the boxes off the geoms and
+    contacts are found late (a flask that had poured out 20 mL sank a millimetre into the bench and
+    bounced for ever).
+    """
+    return (
+        f'<body name="{name}" pos="0 0 {com_z:.9g}">'
+        f'<inertial pos="0 0 0" mass="{mass:.9g}" diaginertia="{ixx:.9g} {ixx:.9g} {izz:.9g}"/></body>'
+    )
 
 
 def dish_lid_inertia(dish: PetriDishSpec):
@@ -243,7 +281,8 @@ def assets_xml(spec: WetlabSpec, layout: SceneLayout) -> str:
     return "\n    ".join(
         [
             '<texture name="epoxy" type="2d" builtin="flat" rgb1="0.05 0.05 0.055" width="64" height="64"/>',
-            '<material name="bench" rgba="0.06 0.06 0.065 1" specular="0.35" shininess="0.5" reflectance="0.08"/>',
+            '<texture name="sky" type="skybox" builtin="gradient" rgb1="0.93 0.94 0.96" rgb2="0.70 0.74 0.80" width="64" height="384"/>',
+            '<material name="bench" rgba="0.16 0.16 0.17 1" specular="0.2" shininess="0.3"/>',
             '<material name="polystyrene" rgba="0.85 0.90 0.95 0.33" specular="0.8" shininess="0.9"/>',
             '<material name="glass" rgba="0.80 0.90 0.95 0.30" specular="0.9" shininess="0.95"/>',
             '<material name="agar" rgba="0.86 0.60 0.22 0.85" specular="0.6" shininess="0.8"/>',
@@ -273,8 +312,18 @@ def bench_xml(layout: SceneLayout) -> str:
         f'rgba="{fmt(f.get("rgba", (0.75, 0.76, 0.78, 1)))}"/>'
         for f in layout.fixtures
     )
+    # A 0.1 m grid and the bench-frame axes, drawn on the bench top for whoever reads the pictures.
+    grid = []
+    for i in range(round(depth / 0.1) + 1):
+        grid.append(f'<geom class="visual" type="box" pos="{fmt([i * 0.1, 0, 0.0002])}" size="{fmt([0.0006, width / 2, 0.0002])}" rgba="0.45 0.46 0.48 1"/>')
+    for j in range(-round(width / 0.2), round(width / 0.2) + 1):
+        grid.append(f'<geom class="visual" type="box" pos="{fmt([depth / 2, j * 0.1, 0.0002])}" size="{fmt([depth / 2, 0.0006, 0.0002])}" rgba="0.45 0.46 0.48 1"/>')
+    grid.append('<geom class="visual" type="box" pos="0.05 0 0.0006" size="0.05 0.003 0.0006" rgba="0.90 0.15 0.15 1"/>')
+    grid.append('<geom class="visual" type="box" pos="0 0.05 0.0006" size="0.003 0.05 0.0006" rgba="0.15 0.70 0.20 1"/>')
+    grid_xml = "\n    ".join(grid)
     return f"""    <geom name="bench" class="world" type="box" pos="{fmt([depth / 2, 0, -thickness / 2])}" size="{fmt([depth / 2, width / 2, thickness / 2])}" material="bench" friction="0.5 0.003 0.0001"/>
-    <geom name="floor" class="world" type="plane" pos="0 0 -0.92" size="3 3 0.1" rgba="0.72 0.71 0.66 1"/>{fixtures}"""
+    <geom name="floor" class="world" type="plane" pos="0 0 -0.92" size="3 3 0.1" rgba="0.72 0.71 0.66 1"/>{fixtures}
+    {grid_xml}"""
 
 
 def dish_xml(spec: WetlabSpec, start: DishStart, clearance: float = 0.0002) -> str:
@@ -294,6 +343,7 @@ def dish_xml(spec: WetlabSpec, start: DishStart, clearance: float = 0.0002) -> s
       <geom name="{base}_grip" class="dish_simple" type="cylinder" pos="0 0 {fmt([h / 2])}" size="{fmt([r_out, h / 2])}" {friction}/>
       <geom name="{base}_visual" class="visual" type="mesh" mesh="dish_base_visual" material="polystyrene"/>
       <geom name="{base}_agar" class="visual" type="cylinder" pos="0 0 {fmt([dish.base_floor_m + 0.0005])}" size="{fmt([dish.inner_radius_m * 0.02, 0.0005])}" material="agar"/>
+      {_contents_body(contents_name(base), *dish_contents_inertia(dish, 0.0))}
     </body>"""
     if start.lid_on:
         lid_pos = (start.xy[0], start.xy[1], z_base + dish.lid_seat_offset_m + clearance)
@@ -334,13 +384,14 @@ def flask_xml(flask: ErlenmeyerSpec, body: str, xy: tuple[float, float], liquid_
     level, r_level = flask_level(flask, max(liquid_ml, 1e-3))
     return f"""    <body name="{body}" pos="{fmt([xy[0], xy[1], lift])}">
       <freejoint name="{body}"/>
-      {_inertial(*flask_inertia(flask, liquid_ml))}
+      {_inertial(*flask_inertia(flask, 0.0))}
       <geom name="{body}_cone" class="flask" type="mesh" mesh="{flask.name}_cone" group="3" rgba="0.2 0.6 0.9 0.25" {friction}/>
       <geom name="{body}_neck" class="flask" type="cylinder" pos="0 0 {fmt([(zs + zr) / 2])}" size="{fmt([rn, (zr - zs) / 2])}" group="3" rgba="0.2 0.6 0.9 0.25" {friction}/>
       <geom name="{body}_bead" class="flask" type="cylinder" pos="0 0 {fmt([zr - RIM_BEAD_HEIGHT_M / 2])}" size="{fmt([rn + RIM_BEAD_M, RIM_BEAD_HEIGHT_M / 2])}" group="3" rgba="0.2 0.6 0.9 0.25" {friction}/>
       {feet_xml.replace("{F}", friction)}
       <geom name="{body}_visual" class="visual" type="mesh" mesh="{flask.name}_visual" material="glass"/>
       <geom name="{body}_liquid" class="visual" type="cylinder" pos="0 0 {fmt([(z0 + level) / 2])}" size="{fmt([(rb_in + r_level) / 2 * 0.97, max((level - z0) / 2, 1e-4)])}" material="agar"/>
+      {_contents_body(contents_name(body), *flask_contents_inertia(flask, liquid_ml))}
     </body>"""
 
 
@@ -378,7 +429,7 @@ def scene_xml(
   <visual>
     <global offwidth="1280" offheight="960"/>
     <quality shadowsize="4096"/>
-    <headlight ambient="0.45 0.45 0.45" diffuse="0.5 0.5 0.5" specular="0.1 0.1 0.1"/>
+    <headlight ambient="0.50 0.50 0.50" diffuse="0.45 0.45 0.45" specular="0.05 0.05 0.05"/>
     <map znear="0.01"/>
   </visual>
 {defaults_xml()}

@@ -154,6 +154,8 @@ class Episode:
         self.base_body = {k: m.body(labware.base_name(k)).id for k in self.dish_ids}
         self.lid_body = {k: m.body(labware.lid_name(k)).id for k in self.dish_ids}
         self.flask_body = m.body("flask").id if self.scene.layout.flask_xy is not None else -1
+        self.flask_contents = m.body(labware.contents_name("flask")).id if self.flask_body >= 0 else -1
+        self.base_contents = {k: m.body(labware.contents_name(labware.base_name(k))).id for k in self.dish_ids}
         self.additive_body = m.body("additive_vessel").id if self.scene.layout.additive_xy is not None else -1
         self.agar_geom = {k: m.geom(labware.base_name(k) + "_agar").id for k in self.dish_ids}
         self.ray_groups = np.array([1, 0, 0, 1, 0, 0], dtype=np.uint8)
@@ -180,6 +182,7 @@ class Episode:
                 self.cups.append({"drive": drive, "site": site, "body": int(m.site_bodyid[site]), "welds": welds, "sealed": None, "over": 0, "pull": 0.0})
         self.sensor_sites = {pid: m.site(info.site).id for pid, info in self.compiled.sensors.items()}
         self.sensor_state: dict = {}
+        self._force_totals = {pid: (int(m.sensor(info.mj_sensor).adr[0]), [0.0, 0.0]) for pid, info in self.compiled.sensors.items() if info.kind in ("load_cell", "scale")}
         self.crushed: set = set()
         self.broken: set = set()
         self.robot_touch: set = set()
@@ -281,11 +284,27 @@ class Episode:
             self.events.append({"t": round(self.time, 2), "event": "unknown_command", "detail": f"no actuator named {sorted(unknown)}; actuators are {sorted(d['info'].part for d in self.drives)}"})
 
     def _advance_setpoints(self) -> None:
+        """Move every drive's setpoint towards its commanded target along a trapezoidal profile:
+        no faster than the rated speed, accelerating and braking no harder than the rated acceleration."""
         for drive in self.drives:
             info = drive["info"]
+            spec = info.spec
             if info.kind in ("position", "gripper"):
-                step = info.spec.speed * TIMESTEP
-                drive["setpoint"] += min(max(drive["target"] - drive["setpoint"], -step), step)
+                error = drive["target"] - drive["setpoint"]
+                accel = spec.accel if spec.accel > 0 else 1e9
+                # fastest speed from which the drive can still stop at the target
+                wanted = math.copysign(min(spec.speed, math.sqrt(2.0 * accel * abs(error))), error)
+                change = accel * TIMESTEP
+                velocity = drive.get("velocity", 0.0)
+                velocity += min(max(wanted - velocity, -change), change)
+                if abs(error) <= abs(velocity) * TIMESTEP or (abs(error) < 1e-7 and abs(velocity) <= change):
+                    drive["setpoint"], velocity = drive["target"], 0.0
+                else:
+                    drive["setpoint"] += velocity * TIMESTEP
+                drive["velocity"] = velocity
+            elif info.kind == "velocity":
+                change = (spec.accel if spec.accel > 0 else 1e9) * TIMESTEP
+                drive["setpoint"] += min(max(drive["target"] - drive["setpoint"], -change), change)
             else:
                 drive["setpoint"] = drive["target"]
             self._write_ctrl(drive, drive["setpoint"])
@@ -462,8 +481,11 @@ class Episode:
                     state["frame"], state["t"] = seen, self.time
                 out[part] = {"t": round(state["t"], 3), "objects": state["frame"]}
             elif info.kind in ("load_cell", "scale"):
-                address = m.sensor(info.mj_sensor).adr[0]
-                axial = -float(d.sensordata[address + 2])
+                # A force reading is the mean over the control period, as an integrating converter gives:
+                # one instantaneous sample every 20 ms would alias the robot's own vibration into it.
+                address, total = self._force_totals[part]
+                axial = -(total[0] / total[1] if total[1] else float(d.sensordata[address + 2]))
+                total[0] = total[1] = 0.0
                 if info.kind == "load_cell":
                     value = axial + self.rng.normal(0.0, info.params["noise_n"])
                     out[part] = round(float(np.clip(value, -info.params["range_n"], info.params["range_n"])), 4)
@@ -598,6 +620,13 @@ class Episode:
             bench_z=tensor([0.0]),
         )
 
+    def _write_contents(self, body: int, inertia) -> None:
+        """Set what a vessel holds. Only the contents body changes; see ``labware._contents_body``."""
+        mass, com, ixx, izz = inertia
+        self.model.body_mass[body] = mass
+        self.model.body_pos[body] = (0.0, 0.0, com)
+        self.model.body_inertia[body] = (ixx, ixx, izz)
+
     def _step_liquid(self) -> None:
         state = self._scene_state()
         self.liquid.advance(self._previous_state, state, CONTROL_DT)
@@ -606,19 +635,12 @@ class Episode:
         spec = self.scene.spec
         flask_ml = float(self.liquid.flask_volume[0]) / ML
         if self.flask_body >= 0 and (self._flask_mass_written is None or abs(flask_ml - self._flask_mass_written) > 0.2):
-            mass, com, ixx, izz = labware.flask_inertia(spec.flask, flask_ml)
-            m.body_mass[self.flask_body] = mass
-            m.body_ipos[self.flask_body] = (0.0, 0.0, com)
-            m.body_inertia[self.flask_body] = (ixx, ixx, izz)
+            self._write_contents(self.flask_contents, labware.flask_contents_inertia(spec.flask, flask_ml))
             self._flask_mass_written = flask_ml
         for index, k in enumerate(self.dish_ids):
             dish_ml = float(self.liquid.dish_volume[0, index]) / ML
             if abs(dish_ml - self._base_mass_written.get(k, 0.0)) > 0.1:
-                mass, com, ixx, izz = labware.dish_base_inertia(spec.dish, dish_ml)
-                body = self.base_body[k]
-                m.body_mass[body] = mass
-                m.body_ipos[body] = (0.0, 0.0, com)
-                m.body_inertia[body] = (ixx, ixx, izz)
+                self._write_contents(self.base_contents[k], labware.dish_contents_inertia(spec.dish, dish_ml))
                 self._base_mass_written[k] = dish_ml
                 depth = max(dish_ml * ML / spec.dish.inner_area_m2, 0.0002)
                 coverage = float(self.liquid.coverage[0, index])
@@ -632,6 +654,9 @@ class Episode:
         for _ in range(steps):
             self._advance_setpoints()
             mujoco.mj_step(self.model, self.data)
+            for address, total in self._force_totals.values():
+                total[0] += self.data.sensordata[address + 2]
+                total[1] += 1.0
             if self.cups:
                 self._update_seals()
         if self.data.warning[mujoco.mjtWarning.mjWARN_BADQACC].number > 0 or not np.all(np.isfinite(self.data.qpos)):
