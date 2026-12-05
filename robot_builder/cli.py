@@ -171,6 +171,11 @@ def cmd_verify(args) -> int:
     return 0
 
 
+def _plain(value):
+    """A numpy scalar or array as plain Python, so that json can write what a component reports."""
+    return value.tolist() if hasattr(value, "tolist") else str(value)
+
+
 def _feedback(result, rung: int, reasons: list, task, design) -> str:
     out = result.to_dict(with_trace=False)
     lines = [f"task {task.id} seed {result.seed}: score {out['score']:.3f}  success {out['success']}  ended {out['ended']}  ({out['sim_seconds']} s simulated)"]
@@ -178,9 +183,9 @@ def _feedback(result, rung: int, reasons: list, task, design) -> str:
     if out["issues"]:
         lines += ["issues:"] + [f"  {i}" for i in out["issues"]]
     if out["components"]:
-        lines.append("components: " + json.dumps(out["components"]))
+        lines.append("components: " + json.dumps(out["components"], default=_plain))
     if out["metrics"]:
-        lines.append("metrics: " + json.dumps(out["metrics"]))
+        lines.append("metrics: " + json.dumps(out["metrics"], default=_plain))
     if out["events"]:
         lines.append("events:")
         lines += [f"  t={e['t']:<6} {e['event']}: {e['detail']}" for e in out["events"][:25]]
@@ -227,7 +232,7 @@ def cmd_run(args) -> int:
     _print(_trace_text(result.trace))
     out_dir.mkdir(parents=True, exist_ok=True)
     record = {**result.to_dict(), "rung": rung, "rung_name": RUNGS[rung], "reasons": reasons, "cost": None if submission.design is None else round(submission.design.cost, 2), **provenance(submission, task)}
-    (out_dir / "result.json").write_text(json.dumps(record, indent=1))
+    (out_dir / "result.json").write_text(json.dumps(record, indent=1, default=_plain))
     if recorder is not None and recorder.frames:
         episode = getattr(result, "episode", None)
         moments = [e["t"] for e in result.events[:4]]
@@ -258,7 +263,7 @@ def cmd_submit(args) -> int:
     summary["simulations_used"] = Ledger(args.workdir).used(task.id)
     out = Path(args.out or Path(args.workdir) / f"submission_{task.id}.json")
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(summary, indent=1))
+    out.write_text(json.dumps(summary, indent=1, default=_plain))
     _print(f"{task.id}: mean score {summary['mean_score']:.3f} (95% interval {summary['ci95'][0]:.3f} to {summary['ci95'][1]:.3f}) over {len(seeds)} held-out seeds")
     _print(f"success rate {summary['success_rate']:.2f}; reached {summary['rung']} of 8 ({summary['rung_name']}); cost ${summary['cost']} of ${task.budget:g}")
     endings = {}
