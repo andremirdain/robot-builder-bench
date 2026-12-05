@@ -241,6 +241,47 @@ def _reference(stage, path, file, pos):
     return prim.GetPrim()
 
 
+def _remove_furnishing_colliders(stage, furnishings):
+    """Keep the off-workcell SimReady visuals and use the room's barrier cubes for physics."""
+    from pxr import Sdf, Usd, UsdPhysics
+
+    traverse = Usd.TraverseInstanceProxies()
+    colliders = {}
+    instance_roots = set()
+    for prim in Usd.PrimRange(furnishings, traverse):
+        if not prim.HasAPI(UsdPhysics.CollisionAPI):
+            continue
+        colliders[prim.GetPath()] = [name for name in prim.GetAppliedSchemas()
+                                     if name.endswith("CollisionAPI")]
+        # A local override below an instance has no effect until that branch is
+        # editable. Nested instances need an opinion at each enclosing root.
+        ancestor = prim.GetParent()
+        while ancestor.IsInstanceProxy() or ancestor.IsInstance():
+            if ancestor.IsInstance():
+                instance_roots.add(ancestor.GetPath())
+            ancestor = ancestor.GetParent()
+
+    # All of these prims come from referenced assets. Batch stronger local
+    # opinions so the 236 prop hierarchies recompose only once.
+    edit = stage.GetEditTarget()
+    layer = edit.GetLayer()
+    with Sdf.ChangeBlock():
+        for path in instance_roots:
+            Sdf.CreatePrimInLayer(layer, edit.MapToSpecPath(path)).instanceable = False
+        for path, names in colliders.items():
+            spec = Sdf.CreatePrimInLayer(layer, edit.MapToSpecPath(path))
+            schemas = Sdf.TokenListOp()
+            schemas.deletedItems = names
+            spec.SetInfo("apiSchemas", schemas)
+
+    remaining = next((p for p in Usd.PrimRange(furnishings, traverse)
+                      if p.HasAPI(UsdPhysics.CollisionAPI)), None)
+    if remaining is not None:
+        raise RuntimeError(f"Background collider still applied at {remaining.GetPath()}")
+    print(f"[startup] Disabled {len(colliders)} off-workcell furnishing colliders "
+          f"across {len(instance_roots)} editable instance roots.", flush=True)
+
+
 def build_station(stage, *, seed=0, asset_cache=None):
     """Compose the CAD cabinet, physical labware and existing NVIDIA lab room.
 
@@ -259,7 +300,8 @@ def build_station(stage, *, seed=0, asset_cache=None):
     room = ensure_lab_room((1.40, 0., layout.origin[2]))
     started = time.monotonic()
     print(f"[startup] Composing NVIDIA teaching-lab references from {room.name}", flush=True)
-    _reference(stage, "/World/TeachingLab", room, (0,0,0))
+    lab = _reference(stage, "/World/TeachingLab", room, (0,0,0))
+    _remove_furnishing_colliders(stage, lab.GetChild("Furnishings"))
     print(f"[startup] Teaching-lab USD references composed in {time.monotonic()-started:.1f}s", flush=True)
     anchor = UsdGeom.Xform.Define(stage,ROOT)
     anchor.AddTranslateOp().Set(Gf.Vec3d(*layout.origin))
