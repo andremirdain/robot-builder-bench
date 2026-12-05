@@ -60,7 +60,7 @@ PACKAGE_FILES = (
     "assets/usd/aspiration_*.usda", "assets/usd/dish_base.usda", "assets/usd/dish_lid.usda",
     "assets/usd/erlenmeyer_50_5ml.usda", "assets/usd/lab/textures/*.png",
     "assets/usd/class-ii-biosafety-cabinet-1-8-m-on-stand.glb",
-    "tasks/__init__.py", "tasks/aspiration_media.py", "tasks/aspiration_plumbing.py",
+    "tasks/__init__.py", "tasks/aspiration_contacts.py", "tasks/aspiration_media.py", "tasks/aspiration_plumbing.py",
     "tasks/isaac_aspiration_control.py",
 )
 if modal.is_local():

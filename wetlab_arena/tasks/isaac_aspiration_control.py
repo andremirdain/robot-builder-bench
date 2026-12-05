@@ -17,6 +17,9 @@ from scipy.spatial.transform import Rotation
 
 
 from wetlab_arena.assets.aspiration_station import DISH, LID, LID_GRIP, PIPETTE, SPEC
+from wetlab_arena.tasks.aspiration_contacts import (
+    PipetteContactView, TIP_RADIUS_M, at_distal_tip, dish_contact_surface, mouth_intersects_lid_top,
+)
 
 
 BODIES = {'dish': DISH, 'lid': LID, 'pipette': PIPETTE}
@@ -208,7 +211,7 @@ class IsaacAspirationController:
 
     def reset(self):
         from isaaclab_physx.physics import PhysxManager
-        from omni.physx import get_physx_simulation_interface
+        from omni.physx import get_physx_scene_query_interface, get_physx_simulation_interface
 
         # Isaac Lab owns this stage's live PhysX simulation and tensor backend.
         physics = PhysxManager.get_physics_sim_view()
@@ -217,10 +220,14 @@ class IsaacAspirationController:
         self.objects = {k: physics.create_rigid_body_view(path) for k, path in BODIES.items()}
         for arm in self.arms.values():
             arm.initialize(self.stage, physics)
+        filters = [LID, DISH]
+        for arm in self.arms.values():
+            filters.extend(arm.art.link_paths[0])
+        self.native_tool_contacts = PipetteContactView(physics, PIPETTE, filters)
+        self.scene_query = get_physx_scene_query_interface()
         physics.update_articulations_kinematic()
         self.held = {'left': None, 'right': None}
         self.closed = {'left': False, 'right': False}
-        self.attached = {}
         self.dropped = set()
         self.lid_was_parked = False
         self.contacts = []
@@ -321,16 +328,19 @@ class IsaacAspirationController:
         target = self.origin + np.array(command['pos'])
         held = self.held[side]
         if held:
-            tcp_rel, hand_rel = self.attached[side]
+            body_p, body_rot = _pose(self.objects[held])
+            tcp, hand_rot = self.arms[side].tcp()
             if held == 'lid':
                 # The circular lid and its rest have no required heading. Keep
                 # the lid level and centre it with the off-axis grip at the
                 # measured azimuth, even if the free wrist turns during carry.
-                _, measured = _pose(self.objects['lid'])
-                object_rot = Rotation.from_euler('z', _yaw_degrees(measured), degrees=True)
-            if held == 'dish':
-                target = target - object_rot.apply(self.floor)
-            return target + object_rot.apply(tcp_rel), object_rot * hand_rel
+                object_rot = Rotation.from_euler('z', _yaw_degrees(body_rot), degrees=True)
+            # Finite solver compliance changes the object-to-hand transform
+            # under load. Apply the desired motion of the *measured object* to
+            # the measured hand so the closed loop regulates the labware.
+            measured_point = body_p + body_rot.apply(self.floor) if held == 'dish' else body_p
+            correction = object_rot * body_rot.inv()
+            return target + correction.apply(tcp - measured_point), correction * hand_rot
         # Tilt the left wrist outboard of the occupied dish and pipette.
         # Both pairs of fingers still close across Y.
         down = Rotation.from_euler('x', 180., degrees=True)
@@ -363,7 +373,6 @@ class IsaacAspirationController:
         joint.CreateLocalPos1Attr().Set(Gf.Vec3f(0.))
         joint.CreateLocalRot1Attr().Set(Gf.Quatf(1.))
         self.held[side] = obj
-        self.attached[side] = (q.inv().apply(tcp - p), q.inv() * qr)
 
     def _release(self, side):
         obj = self.held[side]
@@ -388,8 +397,9 @@ class IsaacAspirationController:
         tilt = math.degrees(math.atan2(-uphill_axis[2], math.hypot(*uphill_axis[:2])))
         hits = set()
         if self.held['right'] == 'pipette':
+            tool_inverse = tq.inv()
             for other, point in self.contacts:
-                if np.linalg.norm(point - tip) > .003:
+                if not at_distal_tip(tool_inverse.apply(point - tip)):
                     continue
                 if other == DISH + '/AspirationContacts/floor':
                     hits.add('floor' if local[2] >= -.0005 else 'dish underside')
@@ -403,6 +413,30 @@ class IsaacAspirationController:
                     hits.add('robot')
                 else:
                     hits.add('station')
+            for other, point in self.native_tool_contacts.points():
+                if at_distal_tip(tool_inverse.apply(point - tip)):
+                    if other == LID:
+                        hits.add('lid')
+                    elif other == DISH:
+                        hits.add(dish_contact_surface(dq.inv().apply(point - floor)))
+                    else:
+                        hits.add('robot')
+            shaft_axis = tq.apply([0., 0., 1.])
+            lid_inverse = lq.inv()
+            if mouth_intersects_lid_top(lid_inverse.apply(tip - lid), lid_inverse.apply(shaft_axis)):
+                hits.add('lid')
+            # Query an inscribed sphere tangent to the mouth. Static station and
+            # teaching-lab colliders are independent of GPU pose readback.
+            from carb import Float3
+            centre = tip + shaft_axis * TIP_RADIUS_M
+            def static_hit(hit):
+                path = str(hit.collision)
+                if (path.startswith('/World/TeachingLab/') or
+                        (path.startswith('/World/Aspiration/') and
+                         not any(path == body or path.startswith(body + '/') for body in BODIES.values()))):
+                    hits.add('station')
+                return True
+            self.scene_query.overlap_sphere(TIP_RADIUS_M, Float3(*map(float, centre)), static_hit, False)
         return {'t': self.t, 'left_pos': self._logical_tcp('left'), 'right_pos': self._logical_tcp('right'),
                 'left_held': self.held['left'], 'right_held': self.held['right'],
                 'left_grip': self.closed['left'], 'right_grip': self.closed['right'],
@@ -500,8 +534,12 @@ class IsaacReference:
         waypoint('Grasp lid', right_grip=True, check=lambda o: o['right_held'] == 'lid')
         waypoint('Lift lid', right=lid + high)
         waypoint('Carry lid to rest', right=rest + high)
+        # Centre the lid before its skirt touches the rubber pads. Sliding
+        # sideways after seating would fight fixture friction.
+        waypoint('Align lid over rest pads', right=rest + [0., 0., .006])
         waypoint('Seat lid on rest', right=rest,
-                 check=lambda o: np.linalg.norm(rest - o['lid_pos']) < .0025 and _upright(_rotation(o['lid_quat_wxyz'])))
+                 check=lambda o: np.linalg.norm(rest[:2] - o['lid_pos'][:2]) < .0025
+                 and abs(rest[2] - o['lid_pos'][2]) < .0015 and _upright(_rotation(o['lid_quat_wxyz'])))
         def at_tab(o, height):
             return np.asarray(o['lid_pos']) + _rotation(o['lid_quat_wxyz']).apply(LID_GRIP) + [0., 0., height]
         waypoint('Release lid', right=lambda o: at_tab(o, 0.), right_grip=False,

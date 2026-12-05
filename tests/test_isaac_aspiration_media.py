@@ -4,6 +4,7 @@ import math
 import unittest
 
 from wetlab_arena.tasks.aspiration_media import ML, Media, UsdMedia
+from wetlab_arena.tasks.aspiration_contacts import SPEC, TIP_RADIUS_M, at_distal_tip, mouth_intersects_lid_top
 
 
 def mesh_ml(model):
@@ -21,6 +22,27 @@ def mesh_ml(model):
 
 
 class AspirationMediaTests(unittest.TestCase):
+    def test_lid_contact_requires_intersection_with_measured_top(self):
+        z = SPEC.lid_height_m
+        upright = (0., 0., 1.)
+        self.assertTrue(mouth_intersects_lid_top((0., 0., z), upright))
+        self.assertFalse(mouth_intersects_lid_top((0., 0., z + .00001), upright))
+        self.assertFalse(mouth_intersects_lid_top((0., 0., z - 2*SPEC.lid_top_m), upright))
+        self.assertFalse(mouth_intersects_lid_top((SPEC.lid_outer_radius_m + .001, 0., z), upright))
+        # A tilted circular opening contacts first at its lowest edge.
+        self.assertTrue(mouth_intersects_lid_top((0., 0., z + TIP_RADIUS_M*.49), (.5, 0., math.sqrt(.75))))
+        self.assertFalse(mouth_intersects_lid_top((0., 0., z + TIP_RADIUS_M*.51), (.5, 0., math.sqrt(.75))))
+        media = Media(initial_ml=0.)
+        media.step(.02, 0., (0., 0., .10), False)
+        self.assertEqual(media.report()['broken'], [])
+        media.step(.02, 0., (0., 0., .10), False, contacts=['lid'])
+        self.assertEqual(media.report()['broken'], ['tool_contact'])
+
+    def test_native_contact_location_excludes_pipette_shaft(self):
+        self.assertTrue(at_distal_tip((TIP_RADIUS_M, 0., .0002)))
+        self.assertFalse(at_distal_tip((TIP_RADIUS_M, 0., .003)))
+        self.assertFalse(at_distal_tip((.003, 0., 0.)))
+
     def test_seeded_initial_fill_and_level_surface(self):
         a, b = Media(seed=4), Media(seed=4)
         self.assertEqual(a.initial_ml, b.initial_ml)
