@@ -51,6 +51,9 @@ def describe(cell: Workcell, time_limit_s: float = TIME_LIMIT_S) -> dict:
             "grip_range_m": [0.0, 0.04],
             "grip_at_contact_m": round(arm.tips.contact_q(radius), 4),
             "joint_speed_limit_rad_s": arm.speed.tolist(),
+            "joint_limits_rad": [[round(float(low), 4), round(float(high), 4)] for low, high in zip(arm.low, arm.high)],
+            "fingertips_reach_beyond_tool_point_m": round(arm.tips.reach_m, 4),
+            "fingertips_width_m": round(arm.tips.width_m, 4),
         }
     return {
         "control_dt_s": CONTROL_DT,
@@ -65,6 +68,8 @@ def describe(cell: Workcell, time_limit_s: float = TIME_LIMIT_S) -> dict:
                 "base_height_m": dish.base_height_m,
                 "lid_outer_radius_m": dish.lid_outer_radius_m,
                 "lid_height_m": dish.lid_height_m,
+                "seated_lid_underside_above_bench_m": round(dish.lid_seat_offset_m, 4),
+                "lid_play_on_base_m": round(dish.lid_inner_radius_m - dish.base_outer_radius_m, 5),
             },
             "flask": {
                 "height_m": flask.height_m,

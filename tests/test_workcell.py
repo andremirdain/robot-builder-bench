@@ -278,3 +278,26 @@ def test_a_vision_language_action_model_gets_pictures_and_joints_only():
     assert policy.calls == len(seen) == 3  # 50 steps, 5 per row, 4 rows per call
     report = run_policy(VLAPolicy(lambda images, state, instruction: np.zeros(7)), seed=0, time_limit_s=1.0)
     assert report["ended"] == "policy_error" and "must return (16,)" in report["error"]
+
+
+@needs_robot
+def test_what_the_brief_says_about_the_hands_is_what_the_model_has():
+    """Fingertip reach and joint limits in ``info`` are read off the simulator's own model."""
+    from wetlab_bench.policy import describe
+
+    cell = Workcell(seed=0)
+    obs = cell.start()
+    info = describe(cell)
+    for name, tips in (("pour", robots.VEE), ("lid", robots.WIDE)):
+        arm, told = cell.arms[name], info["arms"][name]
+        tool, axis = cell.data.site_xpos[arm.site], cell.data.site_xmat[arm.site].reshape(3, 3)[:, 2]
+        furthest = 0.0
+        for geom in range(cell.model.ngeom):
+            if cell.model.geom_bodyid[geom] in arm.finger_bodies and cell.model.geom_type[geom] == mujoco.mjtGeom.mjGEOM_BOX and cell.model.geom_contype[geom]:
+                rotation, half = cell.data.geom_xmat[geom].reshape(3, 3), cell.model.geom_size[geom]
+                furthest = max(furthest, float((cell.data.geom_xpos[geom] - tool) @ axis + np.abs(rotation.T @ axis) @ half))
+        assert told["fingertips_reach_beyond_tool_point_m"] == pytest.approx(furthest, abs=5e-4) == pytest.approx(tips.reach_m, abs=5e-4)
+        limits = np.array(told["joint_limits_rad"])
+        assert np.all(limits[:, 0] < obs["arms"][name]["q"]) and np.all(obs["arms"][name]["q"] < limits[:, 1])
+    assert info["labware"]["dish"]["seated_lid_underside_above_bench_m"] == pytest.approx(obs["objects"]["dish_lid"]["pos"][2], abs=3e-4)
+    cell.close()

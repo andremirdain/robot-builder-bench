@@ -130,6 +130,17 @@ class Fingertips:
         """Finger travel at which the tips meet a cylinder of this radius."""
         raise NotImplementedError
 
+    @property
+    def reach_m(self) -> float:
+        """How far the fingertips reach beyond the tool point, along the hand axis."""
+        tops = [pos[2] + abs(math.cos(math.radians(turn))) * half[2] + abs(math.sin(math.radians(turn))) * half[1] for _, pos, half, turn, _ in self.boxes]
+        return max(tops) - (self.tcp_z - FINGER_BASE_Z)
+
+    @property
+    def width_m(self) -> float:
+        """Width of the fingertips across the direction they close in."""
+        return 2 * max(half[0] for _, _, half, _, _ in self.boxes)
+
 
 VEE_DEPTH, VEE_PAD_LENGTH, VEE_PAD_THICKNESS, VEE_HALF_WIDTH, VEE_CENTRE_Z = 0.010, 0.020, 0.004, 0.010, 0.075
 WIDE_SETBACK, WIDE_CENTRE_Z = 0.012, 0.072

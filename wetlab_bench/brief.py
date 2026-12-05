@@ -73,7 +73,7 @@ left, +Z up**. Metres. Quaternions are w, x, y, z. The bench top is z = 0.
 
 | Thing | Where (nominal x, y) | What it is |
 |---|---|---|
-| Petri dish | {layout.dish_xy} | base {mm(2 * dish.base_outer_radius_m)} across and {mm(dish.base_height_m)} tall, inner radius {mm(dish.inner_radius_m)}; lid {mm(2 * dish.lid_outer_radius_m)} across and {mm(dish.lid_height_m)} tall, resting on the base |
+| Petri dish | {layout.dish_xy} | base {mm(2 * dish.base_outer_radius_m)} across and {mm(dish.base_height_m)} tall, inner radius {mm(dish.inner_radius_m)}; lid {mm(2 * dish.lid_outer_radius_m)} across and {mm(dish.lid_height_m)} tall, resting on the base like a cap: seated, its rim hangs to {mm(dish.lid_seat_offset_m)} above the bench, with {mm(dish.lid_inner_radius_m - dish.base_outer_radius_m)} of play around the base |
 | Spirit lamp (the flame) | {layout.flame_xy} | a glass cylinder {mm(2 * labware.LAMP_RADIUS_M)} across and {mm(labware.LAMP_HEIGHT_M)} tall with the flame above it; fixed to the bench |
 | Flask | {layout.flask_xy} | {flask.nominal_ml:g} mL Erlenmeyer, {mm(flask.height_m)} tall, base {mm(flask.base_outer_diameter_m)} across, neck {mm(flask.neck_outer_diameter_m)} across starting {mm(flask.shoulder_z_m)} above its foot; holds about 150 mL of molten agar at about 55 C, cooling slowly |
 
@@ -104,10 +104,11 @@ tool's y axis**. `grip` is the distance of each finger from the centre line, 0 (
 with the grip force. `info["arms"][name]["grip_at_contact_m"]` is the `grip` at which the tips just
 touch the thing that arm is made to hold.
 
-The hand is solid and collides with whatever it meets. With its fingertips it is roughly a box
-21 cm wide along the tool's y axis, 6.5 cm thick along the tool's x axis, reaching from 16 cm
-behind the tool point to 1 cm beyond it along the tool's z axis; the wrist and forearm continue
-behind it.
+The hand is solid and collides with whatever it meets. It is roughly a box 21 cm wide along the
+tool's y axis and 6.5 cm thick along the tool's x axis, reaching 16 cm behind the tool point along
+the tool's z axis; the wrist and forearm continue behind it. The fingertips reach beyond the tool
+point: {robots.VEE.reach_m * 1000:.0f} mm on `pour` and {robots.WIDE.reach_m * 1000:.0f} mm on `lid` (they are {robots.VEE.width_m * 1000:.0f} and {robots.WIDE.width_m * 1000:.0f} mm wide). So when the `lid` hand
+points down, its pads hang {robots.WIDE.reach_m * 1000:.0f} mm below the tool point, on either side of whatever it holds.
 
 At the start of every episode:
 
@@ -139,9 +140,9 @@ def act(obs):         # {1 / CONTROL_DT:.0f} times per simulated second
             "lid":  {{"pos": [x, y, z], "quat": [w, x, y, z], "grip": 0.04}}}}
 ```
 
-**`info`**: `control_dt_s`, `time_limit_s`, `arms` (per arm: base pose, fingertips, grip force,
-`grip_at_contact_m`, joint speed limits), `nominal` places, `labware` dimensions, `rules` (id, when
-judged, text) and `numbers` (every threshold).
+**`info`**: `control_dt_s`, `time_limit_s`, `arms` (per arm: base pose, fingertips and their reach,
+grip force, `grip_at_contact_m`, joint limits and joint speed limits), `nominal` places, `labware`
+dimensions, `rules` (id, when judged, text) and `numbers` (every threshold).
 
 **`obs`**:
 
@@ -159,13 +160,11 @@ perception. A real robot would have to estimate them.
 **Action**: for each arm either a tool pose (`pos` and `quat`, bench frame) or seven joint angles
 (`q`), plus `grip`. An arm you leave out holds its last command. Tool poses go through inverse
 kinematics that takes a small step every control period, and joints are limited to
-{speed_text}: command a path, not a jump, and
-expect the tool to lag a fast-moving command. Joint limits are real: a pose the arm cannot reach
-is approached as far as it goes and no error is raised, so compare `tool_pos` and `tool_quat` with
-what you commanded. The `pour` arm's starting posture leaves its last joint about 110 degrees of
-travel in the direction that tips a held flask towards -X (rotation about the hand's own axis), and
-little the other way. Return `None` (or `{{"done": True}}`) when you have
-finished. The episode also ends after {TIME_LIMIT_S:g} simulated seconds. The plate then stands for {STAND_S:g} s
+{speed_text}: command a path, not a jump. The tool
+trails a moving command by about 0.1 s (3 cm at 0.3 m/s). Joint limits are real
+(`info["arms"][name]["joint_limits_rad"]`): a pose the arm cannot reach is approached as far as it
+goes and no error is raised, so compare `tool_pos` and `tool_quat` with what you commanded. Return
+`None` (or `{{"done": True}}`) when you have finished. The episode also ends after {TIME_LIMIT_S:g} simulated seconds. The plate then stands for {STAND_S:g} s
 with the arms holding still, and is judged.
 
 {trying}
