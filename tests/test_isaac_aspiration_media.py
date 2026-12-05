@@ -4,7 +4,9 @@ import math
 import unittest
 
 from wetlab_arena.tasks.aspiration_media import ML, Media, UsdMedia
-from wetlab_arena.tasks.aspiration_contacts import SPEC, TIP_RADIUS_M, at_distal_tip, mouth_intersects_lid_top
+from wetlab_arena.tasks.aspiration_contacts import (
+    SPEC, TIP_RADIUS_M, at_distal_tip, dish_contact_surface, mouth_intersects_lid_top,
+)
 
 
 def mesh_ml(model):
@@ -42,6 +44,30 @@ class AspirationMediaTests(unittest.TestCase):
         self.assertTrue(at_distal_tip((TIP_RADIUS_M, 0., .0002)))
         self.assertFalse(at_distal_tip((TIP_RADIUS_M, 0., .003)))
         self.assertFalse(at_distal_tip((.003, 0., 0.)))
+
+    def test_measured_mouth_at_inner_facet_is_distinct_from_outer_face_and_top(self):
+        # Mouth measured on the RTX run at t=18.11 s; its radius cleared the
+        # actual inner facet by only 16 microns after accounting for the glass.
+        mouth = (.0380800875, -.0164322792, .0077712885)
+        angle = math.radians(-22.5)
+        normal = (math.cos(angle), math.sin(angle), 0.)
+        def point(distance, z):
+            return (distance * normal[0], distance * normal[1], z)
+        inner = SPEC.inner_radius_m * math.cos(math.radians(7.5))
+        outer = SPEC.base_outer_radius_m * math.cos(math.radians(7.5))
+        for collider in (None, 'wall'):
+            self.assertEqual(dish_contact_surface(point(inner-.00012, mouth[2]), mouth, normal, collider), 'wall')
+            self.assertEqual(dish_contact_surface(point(outer-.00012, mouth[2]),
+                             point(outer + TIP_RADIUS_M, mouth[2]), normal, collider), 'dish exterior')
+            top = point((inner+outer)/2 - .00010, SPEC.wall_inner_height_m)
+            self.assertEqual(dish_contact_surface(top, top, (0,0,1), collider), 'dish exterior')
+
+    def test_floor_underside_and_gripping_tab_stay_distinct(self):
+        for collider in (None, 'floor'):
+            self.assertEqual(dish_contact_surface((.040,0.,-.0001), (.040,0.,.0001), (0,0,1), collider), 'floor')
+            bottom = (.040,0.,-SPEC.base_floor_m)
+            self.assertEqual(dish_contact_surface(bottom, bottom, (0,0,-1), collider), 'dish underside')
+        self.assertEqual(dish_contact_surface((-.0421,.003,.0056), (-.0414,.003,.0056), (1,0,0)), 'dish exterior')
 
     def test_seeded_initial_fill_and_level_surface(self):
         a, b = Media(seed=4), Media(seed=4)

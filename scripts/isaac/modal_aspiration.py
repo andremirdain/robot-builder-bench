@@ -8,6 +8,7 @@ scores each episode together. Each run has a fresh local and Modal directory.
 """
 
 from datetime import datetime, timezone
+import json
 import os
 from pathlib import Path
 import shutil
@@ -76,22 +77,23 @@ if modal.is_local():
 def expected_artifacts(phase):
     if phase == "smoke":
         return ["smoke-workcell.png", "smoke-dish.png"]
-    if phase == "pass-physics":
-        return ["pass-physics.json"]
+    if phase in ("pass-physics", "pass-physics-slow"):
+        return [f"{phase}.json"]
     if phase == "reel":
         return ["reel.mp4"]
     return [f"{phase}.mp4", f"{phase}.json"]
 
 
-def run_recorder(project, out, phase, seed, seconds):
+def run_recorder(project, out, phase, seed, seconds, tip_speed_scale=1.):
     args = {
         "pass-physics": ("--variant", "pass", "--physics-check"),
+        "pass-physics-slow": ("--variant", "pass", "--physics-check"),
         "reel": ("--assemble-existing",),
     }.get(phase, ("--variant", phase))
     command = [
         "timeout", "--kill-after=15", str(seconds), ISAAC_LAB, "-p",
         str(project / "scripts/isaac/record_aspiration.py"),
-        *args, "--seed", str(seed), "--out", str(out),
+        *args, "--seed", str(seed), "--out", str(out), "--tip-speed-scale", str(tip_speed_scale),
         "--asset-cache", str(STORE / "cabinet-cache"),
     ]
     # Stream Kit diagnostics to the dashboard and keep the log with the frames
@@ -144,10 +146,14 @@ def render(run_id: str, variant: str, seed: int):
         # The room generator writes its derived USD alongside the packaged USD.
         project = Path(tmp) / "project"
         shutil.copytree(SOURCE, project)
-        phases = [*EPISODES, "reel"] if variant == "all" else [variant]
+        phases = ["pass-physics", "pass-physics-slow", *EPISODES, "reel"] if variant == "all" else [variant]
         sent = set()
         unexpected = False
+        tip_speed_scale = 1.
+        retry_approach = False
         for phase in phases:
+            if phase == "pass-physics-slow" and not retry_approach:
+                continue
             if phase == "reel" and unexpected:
                 return
             remaining = int(deadline - time.monotonic())
@@ -156,7 +162,24 @@ def render(run_id: str, variant: str, seed: int):
                 status = 124
             else:
                 seconds = min(remaining, 23 * 60) if phase == "smoke" else remaining
-                status = run_recorder(project, out, phase, seed, seconds)
+                speed = .6 if phase == "pass-physics-slow" else tip_speed_scale
+                status = run_recorder(project, out, phase, seed, seconds, speed)
+            # Validate on actual PhysX before filming all four with identical
+            # settings. Keep both scores if a slower approach is tried. A
+            # scored mismatch still proceeds to film, including when both miss.
+            if variant == "all" and phase in ("pass-physics", "pass-physics-slow"):
+                score_path = out / f"{phase}.json"
+                if score_path.is_file():
+                    score = json.loads(score_path.read_text())
+                    matched = score["matched_expected_outcome"]
+                    if phase == "pass-physics":
+                        retry_approach = not matched
+                    elif matched:
+                        tip_speed_scale = .6
+                    print(f"{phase} measured failures: {score['broken']}. "
+                          f"Recording tip speed scale: {tip_speed_scale:g}.", flush=True)
+                    if not matched and status == 1:
+                        status = 0
             volume.commit()
             current = {path.name for path in out.iterdir() if path.is_file()}
             yield status, sorted(current - sent)

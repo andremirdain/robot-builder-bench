@@ -175,7 +175,7 @@ class CameraPair:
 
 
 class Film:
-    def __init__(self, path):
+    def __init__(self, path, variant):
         from PIL import ImageFont
         self.proc = subprocess.Popen([encoder(), "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
             "-f", "rawvideo", "-pixel_format", "rgb24", "-video_size", "1280x600", "-framerate", str(FPS),
@@ -184,7 +184,14 @@ class Film:
         try:
             self.font = ImageFont.truetype("DejaVuSans.ttf", 23)
         except OSError:
-            self.font = ImageFont.load_default()
+            try:
+                self.font = ImageFont.load_default(size=23)
+            except TypeError:
+                # Older Pillow versions do not bundle a scalable default font.
+                from matplotlib import get_data_path
+                self.font = ImageFont.truetype(str(Path(get_data_path()) / "fonts/ttf/DejaVuSans.ttf"), 23)
+        self.title = {"pass": "Reference attempt", "scrape": "Floor scrape", "spill": "Spill",
+                      "tip_contact": "Parked lid contact", "policy": "External policy"}[variant]
         self.before = None
 
     def frame(self, images, obs, phase, summary, *, before_after=False, verdict=None):
@@ -193,13 +200,16 @@ class Film:
         if before_after and self.before is not None:
             for index, view in enumerate([self.before, images[1]]):
                 frame.paste(ImageOps.contain(view, (640, 480)), (index * 640 + 64, 45))
-            header = "Before aspiration                                    After return to level"
+            header = "Before aspiration"
         else:
             frame.paste(images[0], (0, 45))
             frame.paste(images[1], (768, 45))
-            header = "Isaac Sim  |  Glass pipette aspiration"
+            header = f"Isaac Sim  |  Glass pipette aspiration  |  {self.title}"
         draw = ImageDraw.Draw(frame)
         draw.text((18, 8), header, font=self.font, fill="white")
+        if before_after and self.before is not None:
+            final_heading = "After return to level" if obs["dish_supported"] and dish_is_level(obs) else "Final pose"
+            draw.text((658, 8), final_heading, font=self.font, fill="white")
         draw.text((18, 527), f"{obs['t']:.2f} s    {phase}", font=self.font, fill="#c9e9e3")
         label = (f"Dish {summary['remaining_ml']:.2f} mL    Waste {summary['waste_ml']:.2f} mL    "
                  f"Spill {summary['spilled_ml']:.2f} mL")
@@ -281,6 +291,8 @@ def run_one(args, sim):
             controller.close()
         return 0
     policy = load_policy(args.policy, args.variant)
+    if args.policy is None:
+        policy.tip_speed_scale = args.tip_speed_scale
     if callable(getattr(policy, "reset", None)):
         policy.reset({"seed": args.seed, "physics_dt_s": PHYSICS_DT, "control_dt_s": CONTROL_DT,
                       "radius_m": SPEC.inner_radius_m, "initial_ml": model.initial_ml})
@@ -332,7 +344,8 @@ def run_one(args, sim):
                 "phase": phase, "t": sample["t"], "tip_local_m": sample["tip_local"],
                 "tip_pos_deck_m": sample["tip_pos"], "dish_pos_deck_m": sample["dish_pos"],
                 "lid_pos_deck_m": sample["lid_pos"], "pipette_pos_deck_m": sample["pipette_pos"],
-                "tip_contacts": sample["tip_contacts"], "dish_tilt_deg": sample["dish_tilt_deg"],
+                "tip_contacts": sample["tip_contacts"], "contact_details": sample.get("tip_contact_details", []),
+                "dish_tilt_deg": sample["dish_tilt_deg"],
                 "suction": sample["suction"], "remaining_ml": model.remaining_ml,
                 "scrape_mm": model.max_drag_m * 1000}
 
@@ -341,7 +354,7 @@ def run_one(args, sim):
     try:
         with tempfile.TemporaryDirectory(dir=args.out) as scratch:
             output = Path(scratch)/"episode.mp4"
-            film = Film(output) if camera is not None else None
+            film = Film(output, name) if camera is not None else None
             try:
                 for tick in range(round(120/CONTROL_DT)+1):
                     if tick % 2 == 0:
@@ -412,6 +425,8 @@ def run_one(args, sim):
                               open_level_inspection_s=before_time, phases=phases,
                               suction_readings=suction_readings, first_rule_observations=first_rule_observations)
                 if args.policy is None:
+                    report["tip_speed_scale"] = args.tip_speed_scale
+                if args.policy is None:
                     success = (ended == "finished" and set(report["broken"]) == EXPECTED_RULES[args.variant]
                                and before_time is not None)
                 else:
@@ -425,6 +440,8 @@ def run_one(args, sim):
                         report["diagnostics"]["arm_readback_error"] = str(exc)
                 if film is None:
                     stem = f"{name}-physics"
+                    if args.tip_speed_scale < 1:
+                        stem += "-slow"
                 else:
                     images = camera.read(obs)
                     label = "PASS" if report["passed"] else "FAIL  " + ", ".join(report["broken"])
@@ -482,6 +499,8 @@ def main(argv=None):
     parser.add_argument("--out", type=Path, default=ROOT/"runs"/"isaac_aspiration")
     parser.add_argument("--variant", choices=("all", "smoke", *VARIANTS), default="all")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--tip-speed-scale", type=float, default=1.,
+                        help="Scale the reference controller's fine pipette motions (0.1 to 1)")
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--asset-cache", type=Path, help="Cache for the real cabinet model")
     parser.add_argument("--policy", type=Path, help="Trusted Python file defining act(obs)")
@@ -490,6 +509,8 @@ def main(argv=None):
     parser.add_argument("--assemble-existing", action="store_true",
                         help="Join four recorded and scored MP4s already in --out, without starting Kit")
     args = parser.parse_args(argv)
+    if not 0.1 <= args.tip_speed_scale <= 1 or (args.policy and args.tip_speed_scale != 1):
+        parser.error("--tip-speed-scale must be 0.1 to 1 and applies only to the scripted reference")
     if args.variant == "smoke" and (args.policy or args.physics_check):
         parser.error("The smoke check exercises only the built-in robot and camera initialization.")
     args.out = args.out.resolve()
@@ -502,7 +523,8 @@ def main(argv=None):
         args.out.mkdir(parents=True, exist_ok=True)
         for variant in VARIANTS:
             cmd = [sys.executable, str(Path(__file__).resolve()), "--variant", variant,
-                   "--seed", str(args.seed), "--out", str(args.out), "--device", args.device]
+                   "--seed", str(args.seed), "--out", str(args.out), "--device", args.device,
+                   "--tip-speed-scale", str(args.tip_speed_scale)]
             if args.asset_cache:
                 cmd.extend(["--asset-cache", str(args.asset_cache)])
             if args.physics_check:

@@ -271,7 +271,8 @@ class IsaacAspirationController:
             for i in range(hdr.contact_data_offset, hdr.contact_data_offset + hdr.num_contact_data):
                 point = data[i]
                 if point.separation <= .0001:
-                    self.contacts.append((other, np.asarray(tuple(point.position), dtype=float)))
+                    self.contacts.append((other, np.asarray(tuple(point.position), dtype=float),
+                                          tuple(point.normal), float(point.separation)))
 
     def _poses(self):
         return {k: _pose(v) for k,v in self.objects.items()}
@@ -392,39 +393,47 @@ class IsaacAspirationController:
         lid, lq = poses['lid']
         tool, tq = poses['pipette']
         floor, tip = dish + dq.apply(self.floor), tool + tq.apply(self.tip)
-        local = dq.inv().apply(tip - floor)
+        dish_inverse = dq.inv()
+        local = dish_inverse.apply(tip - floor)
         uphill_axis = dq.apply([1., 0., 0.])
         tilt = math.degrees(math.atan2(-uphill_axis[2], math.hypot(*uphill_axis[:2])))
-        hits = set()
+        evidence = []
+        def record(source, surface, collider, point=None, normal=None, separation=None):
+            entry = {'source': source, 'surface': surface, 'collider': collider}
+            if point is not None:
+                entry['point_in_dish_m'] = point.tolist()
+                entry['normal_in_dish'] = normal.tolist()
+                entry['separation_m'] = separation
+            evidence.append(entry)
+
         if self.held['right'] == 'pipette':
             tool_inverse = tq.inv()
-            for other, point in self.contacts:
-                if not at_distal_tip(tool_inverse.apply(point - tip)):
-                    continue
-                if other == DISH + '/AspirationContacts/floor':
-                    hits.add('floor' if local[2] >= -.0005 else 'dish underside')
-                elif other.startswith(DISH + '/AspirationContacts/wall_'):
-                    hits.add('wall')
-                elif other.startswith(DISH + '/'):
-                    hits.add('dish exterior')
-                elif other.startswith(BODIES['lid']):
-                    hits.add('lid')
-                elif 'panda' in other.lower():
-                    hits.add('robot')
-                else:
-                    hits.add('station')
-            for other, point in self.native_tool_contacts.points():
-                if at_distal_tip(tool_inverse.apply(point - tip)):
-                    if other == LID:
-                        hits.add('lid')
-                    elif other == DISH:
-                        hits.add(dish_contact_surface(dq.inv().apply(point - floor)))
+            for source, contacts in [('PhysX event', self.contacts),
+                                     ('PhysX tensor', self.native_tool_contacts.points())]:
+                for other, point, normal, separation in contacts:
+                    if not at_distal_tip(tool_inverse.apply(point - tip)):
+                        continue
+                    point_local = dish_inverse.apply(point - floor)
+                    normal_local = dish_inverse.apply(normal)
+                    if other == DISH:
+                        surface = dish_contact_surface(point_local, local, normal_local)
+                    elif other == DISH + '/AspirationContacts/floor':
+                        surface = dish_contact_surface(point_local, local, normal_local, 'floor')
+                    elif other.startswith(DISH + '/AspirationContacts/wall_'):
+                        surface = dish_contact_surface(point_local, local, normal_local, 'wall')
+                    elif other.startswith(DISH + '/'):
+                        surface = 'dish exterior'
+                    elif other == LID or other.startswith(LID + '/'):
+                        surface = 'lid'
+                    elif 'panda' in other.lower():
+                        surface = 'robot'
                     else:
-                        hits.add('robot')
+                        surface = 'station'
+                    record(source, surface, other, point_local, normal_local, separation)
             shaft_axis = tq.apply([0., 0., 1.])
             lid_inverse = lq.inv()
             if mouth_intersects_lid_top(lid_inverse.apply(tip - lid), lid_inverse.apply(shaft_axis)):
-                hits.add('lid')
+                record('lid mouth intersection', 'lid', LID)
             # Query an inscribed sphere tangent to the mouth. Static station and
             # teaching-lab colliders are independent of GPU pose readback.
             from carb import Float3
@@ -434,7 +443,7 @@ class IsaacAspirationController:
                 if (path.startswith('/World/TeachingLab/') or
                         (path.startswith('/World/Aspiration/') and
                          not any(path == body or path.startswith(body + '/') for body in BODIES.values()))):
-                    hits.add('station')
+                    record('PhysX scene query', 'station', path)
                 return True
             if self.scene_query is not None:
                 try:
@@ -452,7 +461,8 @@ class IsaacAspirationController:
                 'lid_parked': self.held['right'] != 'lid' and np.linalg.norm(lid-self.origin-self.rest)<.007 and _upright(lq),
                 'dish_supported': self.held['left'] is None and np.linalg.norm(floor-self.origin-self.home)<.006 and abs(tilt)<2.,
                 'dish_tilt_deg': tilt, 'dish_quat_wxyz': _quat(dq).tolist(), 'tip_local': local.tolist(),
-                'tip_contacts': sorted(hits), 'suction': self.suction, 'dropped': sorted(self.dropped),
+                'tip_contacts': sorted({hit['surface'] for hit in evidence}), 'tip_contact_details': evidence,
+                'suction': self.suction, 'dropped': sorted(self.dropped),
                 'arm_q': {k: a.art.get_dof_positions().numpy()[0, a.joints].tolist() for k,a in self.arms.items()}}
 
     def step(self, action, dt=.02, render=False, on_substep=None):
@@ -493,6 +503,7 @@ class IsaacReference:
         if variant not in ('pass', 'scrape', 'spill', 'tip_contact'):
             raise ValueError(f'Unknown reference variant: {variant}')
         self.variant = variant
+        self.tip_speed_scale = 1.0
         self.reset()
 
     def reset(self, info=None):
@@ -520,7 +531,7 @@ class IsaacReference:
         tilt = 0.
 
         def waypoint(name, *, left=None, right=None, left_grip=None, right_grip=None,
-                     angle=None, suction=None, check=None, tolerance=.0025, align_lid=False):
+                     angle=None, suction=None, check=None, tolerance=.0025, align_lid=False, max_correction=None):
             nonlocal lpos, rpos, lg, rg, tilt, vacuum
             if left is not None:
                 lpos = left
@@ -534,7 +545,7 @@ class IsaacReference:
                 tilt = angle
             if suction is not None:
                 vacuum = suction
-            seq.append((name, lpos, rpos, lg, rg, tilt, vacuum, check, tolerance, align_lid))
+            seq.append((name, lpos, rpos, lg, rg, tilt, vacuum, check, tolerance, align_lid, max_correction))
 
         # During release the right hand's public TCP changes from lid-centre to
         # pipette collar. Release is judged by the measured parked state alone.
@@ -577,35 +588,79 @@ class IsaacReference:
                      check=lambda o: 'lid' in o['tip_contacts'])
             waypoint('Withdraw from lid', right=lambda o: at_lid(o, .058))
 
+        def collar_for_inlet(o, local):
+            tool_offset = np.asarray(o['pipette_pos']) - o['tip_pos']
+            return np.asarray(o['dish_pos']) + _rotation(o['dish_quat_wxyz']).apply(local) + tool_offset
+
         def inlet_target(x, z):
-            def target(o):
-                tool_offset = np.asarray(o['pipette_pos']) - o['tip_pos']
-                height = z(o) if callable(z) else z
-                local = np.array([x, 0, height])
-                return np.asarray(o['dish_pos']) + _rotation(o['dish_quat_wxyz']).apply(local) + tool_offset
-            return target
+            return lambda o: collar_for_inlet(o, [x, 0., z])
 
-        edge = SPEC.inner_radius_m - .0015
-        bulk_clearance = .002
-        def intake_clearance(o):
-            # Remain 2 mm above the dish while the pool is deep. Only the
-            # final 0.125 mL needs a closer approach to the receding meniscus.
-            # Keep x/y fixed throughout the descent, suction, and withdrawal.
-            return min(bulk_clearance, .00075 + .010 * o['liquid']['remaining_ml'])
+        # Enter the tilted opening away from its wall. The right wrist is
+        # 125 mm above the mouth; a fast move can swing the tip outside a
+        # 42.75 mm-radius dish even if the collar reaches its own waypoint.
+        entry = .022
+        bulk_edge = SPEC.inner_radius_m - .00525
+        finish_edge = SPEC.inner_radius_m - .00275
+        bulk_height = .0024
+        last_sample = None
+        last_flow = 0.
+        trim = np.zeros(3)
 
-        waypoint('Bring tip over low edge', right=inlet_target(edge-.007, .052))
-        waypoint('Approach pooled media', right=inlet_target(edge, .007))
-        waypoint('Lower inlet to low edge', right=inlet_target(edge, bulk_clearance), tolerance=.0006)
+        def final_pool(o):
+            nonlocal last_sample, last_flow, trim
+            now, volume = o['t'], o['liquid']['remaining_ml']
+            # Roll can shift the last pool sideways. Follow measured gravity
+            # projected into the tilted dish's floor, including small yaw.
+            downslope = -_rotation(o['dish_quat_wxyz']).inv().apply([0., 0., 1.])[:2]
+            direction = downslope / max(np.linalg.norm(downslope), 1e-9)
+            height = min(bulk_height, .00075 + .0077 * volume)
+            goal = np.r_[finish_edge * direction, height]
+            actual = np.asarray(o['tip_local'])
+            if last_sample is None or volume < last_sample[1]:
+                last_flow = now
+            elif volume > 0. and now - last_flow > .30:
+                # When uptake stalls, correct a persistent measured tip error
+                # by at most 0.6 mm/s. Bound the correction in every axis.
+                dt = now - last_sample[0]
+                trim = np.clip(trim + dt * np.clip(1.5 * (goal - actual), -.0006, .0006),
+                               [-.001, -.001, -.0008], [.001, .001, .0008])
+            last_sample = now, volume
+            if actual[2] < .00065:
+                trim[2] = max(trim[2], 0.)
+            target = goal + trim
+            if actual[2] < .00065:
+                target[2] = max(target[2], .0010)
+            target[:2] = _limited(target[:2], SPEC.inner_radius_m - .0023)
+            return collar_for_inlet(o, target)
+
+        def ready_for_suction(o):
+            x, y, z = o['tip_local']
+            return (bulk_edge - .0015 <= x <= bulk_edge + .0015 and abs(y) < .003
+                    and .0014 <= z <= .0034 and not o['tip_contacts']
+                    and abs(o['dish_tilt_deg'] - 8.) <= .6)
+
+        waypoint('Move tip over dish interior', right=inlet_target(entry, .045), max_correction=.008)
+        waypoint('Align above open dish', right=inlet_target(entry, .021), max_correction=.004)
+        waypoint('Enter dish above the floor', right=inlet_target(entry, .007), max_correction=.0025)
+        waypoint('Approach pool inside low rim', right=inlet_target(bulk_edge, .007), max_correction=.002)
+        waypoint('Lower inlet into pooled media', right=inlet_target(bulk_edge, bulk_height),
+                 max_correction=.0008, check=ready_for_suction)
         if self.variant == 'scrape':
-            waypoint('Touch dish floor', right=inlet_target(edge, -.00030),
+            waypoint('Touch dish floor', right=inlet_target(bulk_edge, -.00030), max_correction=.0006,
                      check=lambda o: 'floor' in o['tip_contacts'] or o['tip_local'][2] <= .00025)
-            waypoint('Slide tip across protected floor', right=inlet_target(.017, -.00030),
+            waypoint('Slide tip across protected floor', right=inlet_target(.017, -.00030), max_correction=.002,
                      check=lambda o: o['tip_local'][0] < .019)
-            waypoint('Lift tip above scratch', right=inlet_target(.017, .004))
-            waypoint('Return to pooled media', right=inlet_target(edge, bulk_clearance), tolerance=.0006)
-        waypoint('Aspirate pooled media', right=inlet_target(edge, intake_clearance), suction=True,
-                 check=lambda o: o['liquid']['remaining_ml'] == 0.)
-        waypoint('Turn off suction and withdraw', right=inlet_target(edge, .058), suction=False)
+            waypoint('Lift tip above scratch', right=inlet_target(.017, .006), max_correction=.0015)
+            waypoint('Return toward low rim', right=inlet_target(bulk_edge, .006), max_correction=.002)
+            waypoint('Lower inlet into pooled media again', right=inlet_target(bulk_edge, bulk_height),
+                     max_correction=.0008, check=ready_for_suction)
+        waypoint('Aspirate pooled media', right=inlet_target(bulk_edge, bulk_height), suction=True,
+                 max_correction=.0008, check=lambda o: o['liquid']['remaining_ml'] <= 1.)
+        waypoint('Aspirate final pool near rim', right=final_pool,
+                 max_correction=.0014, check=lambda o: o['liquid']['remaining_ml'] == 0.)
+        waypoint('Turn off suction and lift clear of rim', right=inlet_target(finish_edge, .024),
+                 max_correction=.002, suction=False)
+        waypoint('Withdraw over dish interior', right=inlet_target(entry, .058), max_correction=.005)
         waypoint('Move tip away from dish', right=clear_of_rack)
         waypoint('Position glass pipette above rack', right=above_rack)
         waypoint('Level empty dish', angle=0.)
@@ -623,7 +678,7 @@ class IsaacReference:
         if self.i >= len(self.sequence):
             self.phase = 'Finished'
             return None
-        name, left, right, lg, rg, tilt, suction, check, tolerance, align_lid = self.sequence[self.i]
+        name, left, right, lg, rg, tilt, suction, check, tolerance, align_lid, max_correction = self.sequence[self.i]
         self.phase = name
         right = right(obs) if callable(right) else right
         now = obs['t']
@@ -646,6 +701,11 @@ class IsaacReference:
                 raise RuntimeError(f'{name} stalled: left error {1000*left_err:.1f} mm, '
                                    f'right {1000*right_err:.1f} mm, measured tilt {obs["dish_tilt_deg"]:.2f}°, '
                                    f'left holding {obs["left_held"]}, right holding {obs["right_held"]}.')
+        if max_correction is not None:
+            # Bound the actual servo request, while the arrival check above
+            # still uses the full desired tip displacement.
+            measured = np.asarray(obs['right_pos'])
+            right = measured + _limited(right - measured, max_correction * self.tip_speed_scale)
         yaw = _yaw_degrees(_rotation(obs['lid_quat_wxyz'])) if align_lid else 0.
         return {'left': {'pos': left.tolist(), 'grip': lg, 'tilt_deg': tilt},
                 'right': {'pos': right.tolist(), 'grip': rg, 'yaw_deg': yaw}, 'suction': suction}
