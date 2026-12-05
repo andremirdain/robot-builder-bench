@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 
 from wetlab_bench.rules import RULES, RuleSpec
-from wetlab_bench.workcell import CONTROL_DT, JOINT_SPEED_RAD_S, CellLayout, Workcell
+from wetlab_bench.workcell import CONTROL_DT, CellLayout, Workcell
 
 TIME_LIMIT_S = 60.0
 STAND_S = 8.0
@@ -41,7 +41,7 @@ def describe(cell: Workcell, time_limit_s: float = TIME_LIMIT_S) -> dict:
         base = layout.pour_base if name == "pour" else layout.lid_base
         holds, radius = ("the flask, by its neck", flask.neck_outer_diameter_m / 2) if name == "pour" else ("the dish lid, by its rim", dish.lid_outer_radius_m)
         arms[name] = {
-            "robot": "Franka Emika Panda, 7 joints, with the Franka Hand",
+            "robot": f"{arm.body.title}, 7 joints, with the Franka Hand",
             "base_xy": list(base[:2]),
             "base_yaw_deg": base[2],
             "fingertips": arm.tips.name,
@@ -49,7 +49,7 @@ def describe(cell: Workcell, time_limit_s: float = TIME_LIMIT_S) -> dict:
             "grip_force_n_per_finger": arm.tips.grip_force_n,
             "grip_range_m": [0.0, 0.04],
             "grip_at_contact_m": round(arm.tips.contact_q(radius), 4),
-            "joint_speed_limit_rad_s": JOINT_SPEED_RAD_S.tolist(),
+            "joint_speed_limit_rad_s": arm.speed.tolist(),
         }
     return {
         "control_dt_s": CONTROL_DT,
@@ -87,13 +87,29 @@ class FilePolicy:
     model's submission, say) inside a container or another sandbox you trust.
     """
 
+    ALLOWED_IMPORTS = ("math", "numpy", "dataclasses", "typing", "collections", "itertools", "functools", "enum", "__future__")
+
     def __init__(self, path: str | Path):
         self.path = Path(path)
+        self._check_imports(self.path.read_text())
         spec = importlib.util.spec_from_file_location(f"policy_{self.path.stem}", self.path)
         self.module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.module)
         if not callable(getattr(self.module, "act", None)):
             raise ValueError(f"{self.path} has no act(obs) function")
+
+    def _check_imports(self, source: str) -> None:
+        """Refuse a file that imports anything but arithmetic. This keeps a submission honest (it cannot
+        import the reference); it is not a security sandbox."""
+        import ast
+
+        for node in ast.walk(ast.parse(source, str(self.path))):
+            names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
+            for name in names:
+                if name.split(".")[0] not in self.ALLOWED_IMPORTS:
+                    raise ValueError(f"{self.path.name} imports {name!r}; a policy may import only {', '.join(self.ALLOWED_IMPORTS[:-1])}")
+            if isinstance(node, ast.Name) and node.id in ("open", "exec", "eval", "__import__", "compile"):
+                raise ValueError(f"{self.path.name} uses {node.id}(); a policy may not read files or build code")
 
     def reset(self, info: dict) -> None:
         if callable(getattr(self.module, "reset", None)):
@@ -139,13 +155,13 @@ def _clean(action, arms) -> dict | None:
     return cleaned
 
 
-def run_policy(policy, seed: int = 0, cell: Workcell | None = None, recorder=None, time_limit_s: float = TIME_LIMIT_S, images: tuple = (), trace: list | None = None, trace_every_s: float = 0.2) -> dict:
+def run_policy(policy, seed: int = 0, cell: Workcell | None = None, recorder=None, time_limit_s: float = TIME_LIMIT_S, images: tuple = (), trace: list | None = None, trace_every_s: float = 0.2, robot: str = "panda") -> dict:
     """One episode. Never raises for a policy's mistake: the report says how the episode ended.
 
     ``images`` adds camera pictures to every observation, as ``(name, (height, width))`` pairs.
     ``trace``, if a list, is filled with a compact observation every ``trace_every_s``.
     """
-    cell = cell or Workcell(seed=seed)
+    cell = cell or Workcell(seed=seed, robot=robot)
     cell.images = tuple(images)
     if hasattr(policy, "bind"):  # the scripted reference reads the simulator directly
         policy.bind(cell)
@@ -180,7 +196,7 @@ def run_policy(policy, seed: int = 0, cell: Workcell | None = None, recorder=Non
     if ended != "physics_unstable":
         cell.finish(STAND_S, recorder, _Standing())
     report = cell.rules.report()
-    report.update({"seed": seed, "ended": ended, "error": error, "wall_seconds": round(time.time() - started, 1)})
+    report.update({"seed": seed, "robot": cell.robot.key, "ended": ended, "error": error, "wall_seconds": round(time.time() - started, 1)})
     report["rules_kept"] = sum(rule["ok"] for rule in report["rules"])
     cell.close()
     return report
@@ -199,13 +215,15 @@ def compact(obs: dict, cell: Workcell) -> dict:
         "objects": {name: ({"pos": r(thing["pos"]), "up": r(thing["up"], 3)} if isinstance(thing, dict) else r(thing)) for name, thing in obs["objects"].items()},
         "liquid": {key: round(float(value), 2) for key, value in obs["liquid"].items()},
         "lid_seated": bool(obs["lid_seated"]),
+        "pressing_n": cell.pressing(),
+        "dish_open_s": round(cell.rules.open_s, 2),
         "broken_so_far": sorted(cell.rules.violations),
     }
 
 
-def evaluate(make_policy, seeds=DEV_SEEDS, time_limit_s: float = TIME_LIMIT_S) -> dict:
+def evaluate(make_policy, seeds=DEV_SEEDS, time_limit_s: float = TIME_LIMIT_S, robot: str = "panda") -> dict:
     """Run a fresh policy from ``make_policy()`` on every seed and summarise."""
-    reports = [run_policy(make_policy(), seed, time_limit_s=time_limit_s) for seed in seeds]
+    reports = [run_policy(make_policy(), seed, time_limit_s=time_limit_s, robot=robot) for seed in seeds]
     count = len(RULES)
     broken: dict = {}
     for report in reports:

@@ -1,9 +1,0 @@
-{
-  "name": "reference lid lifter",
-  "parts": [
-    {"id": "base", "type": "base_plate", "mount": {"xy": [0.30, -0.185], "yaw": 0}},
-    {"id": "lift", "type": "linear_stage", "travel": 0.10, "attach": {"to": "base.top", "with": "end_a", "roll": 90}, "init": 0.05},
-    {"id": "boom", "type": "beam", "length": 0.17, "attach": {"to": "lift.carriage"}},
-    {"id": "cup", "type": "vacuum_cup", "attach": {"to": "boom.-x", "offset": [0.0730, 0.0]}}
-  ]
-}

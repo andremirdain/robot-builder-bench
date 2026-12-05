@@ -12,7 +12,8 @@ pytest.importorskip("torch")
 from wetlab_bench import robots, scripted  # noqa: E402
 from wetlab_bench.workcell import CONTROL_DT, Workcell  # noqa: E402
 
-needs_robot = pytest.mark.skipif(not (robots.menagerie_dir() / "franka_emika_panda" / "panda.xml").is_file(), reason="robot model not fetched: python -m wetlab_bench fetch")
+needs_robot = pytest.mark.skipif(not robots.available("panda"), reason="robot model not fetched: python -m wetlab_bench fetch")
+needs_fr3 = pytest.mark.skipif(not robots.available("fr3"), reason="robot model not fetched: python -m wetlab_bench fetch")
 
 
 def test_fingertips_reach_what_they_must_hold():
@@ -34,6 +35,31 @@ def test_the_arm_is_the_published_franka():
         assert np.allclose(cell.model.actuator(f"pour/actuator{index}").forcerange, stock.actuator(f"actuator{index}").forcerange)
     assert np.isclose(cell.model.body("pour/link7").mass[0], stock.body("link7").mass[0])
     assert set(cell.arms) == {"pour", "lid"}
+
+
+@needs_fr3
+def test_the_second_body_is_the_published_fr3_with_the_franka_hand():
+    stock = mujoco.MjModel.from_xml_path(str(robots.model_path("fr3")))
+    panda = mujoco.MjModel.from_xml_path(str(robots.panda_path()))
+    cell = Workcell(seed=0, robot="fr3")
+    for index in range(1, 8):
+        ours, theirs = cell.model.joint(f"lid/fr3_joint{index}"), stock.joint(f"fr3_joint{index}")
+        assert np.allclose(ours.range, theirs.range)
+        assert np.allclose(cell.model.actuator(f"lid/fr3_joint{index}").forcerange, stock.actuator(f"fr3_joint{index}").forcerange)
+    # The hand sits on the FR3's flange exactly as it sits on the Panda's.
+    ours, theirs = cell.model.body("lid/hand:hand"), panda.body("hand")
+    assert np.allclose(ours.pos, theirs.pos) and np.allclose(np.abs(ours.quat), np.abs(theirs.quat), atol=1e-6)
+    assert cell.model.body(ours.parentid[0]).name == "lid/fr3_link7"
+    assert cell.arms["pour"].speed.tolist() == [2.62, 2.62, 2.62, 2.62, 5.26, 4.18, 5.26]
+
+
+@needs_fr3
+@pytest.mark.parametrize("name", ["pass", "slow", "low_pour"])
+def test_the_same_script_and_rules_work_on_the_fr3(name):
+    report = scripted.run(name, 0, robot="fr3")
+    assert report["robot"] == "fr3" and report["ended"] == "script_finished"
+    assert set(report["expected_to_break"]) <= set(report["broken"])
+    assert report["passed"] == (name == "pass")
 
 
 @needs_robot
@@ -96,3 +122,85 @@ def test_every_rule_has_a_failure_that_shows_it():
 
     shown = {rule for variant in scripted.VARIANTS.values() for rule in variant.expect}
     assert {rule for rule, _, _ in RULES} - shown <= {"coverage"}, "coverage falls with underfill and miss; every other rule needs its own clip"
+
+
+# -- the policy interface --------------------------------------------------------------------------
+
+
+def test_the_brief_is_generated_from_the_rules():
+    from wetlab_bench.brief import brief
+    from wetlab_bench.rules import RULES, RuleSpec
+
+    text = brief(rules=RuleSpec(max_open_s=7.0), evaluations=25)
+    assert all(f"`{rule}`" in text for rule, _, _ in RULES)
+    assert "no longer than 7 s" in text and "at most **25 episodes**" in text
+    assert "scripted" not in text.lower(), "the brief must not point at the reference"
+
+
+def test_a_policy_file_may_only_import_arithmetic(tmp_path):
+    from wetlab_bench.policy import FilePolicy
+
+    good = tmp_path / "good.py"
+    good.write_text("import math\nimport numpy as np\n\ndef act(obs):\n    return None\n")
+    assert FilePolicy(good).act({}) is None
+    for line in ("import wetlab_bench.scripted", "from wetlab_bench import scripted", "import os", "x = open('f')", "import mujoco"):
+        bad = tmp_path / "bad.py"
+        bad.write_text(f"{line}\n\ndef act(obs):\n    return None\n")
+        with pytest.raises(ValueError):
+            FilePolicy(bad)
+    empty = tmp_path / "empty.py"
+    empty.write_text("x = 1\n")
+    with pytest.raises(ValueError, match="no act"):
+        FilePolicy(empty)
+
+
+@needs_robot
+def test_example_policy_keeps_the_sterility_rules_but_makes_no_plate():
+    from pathlib import Path
+
+    from wetlab_bench.policy import FilePolicy, run_policy
+
+    trace = []
+    report = run_policy(FilePolicy(Path(__file__).parent.parent / "examples" / "open_and_close.py"), seed=0, trace=trace)
+    assert report["ended"] == "policy_finished" and report["broken"] == ["fill", "coverage"] and report["rules_kept"] == 12
+    assert 1.0 < report["measured"]["open_s"] < 5.0
+    assert any(not step["lid_seated"] and "dish lid + lid arm" in step["pressing_n"] for step in trace)
+
+
+@needs_robot
+def test_a_broken_policy_is_reported_not_raised():
+    from wetlab_bench.policy import run_policy
+
+    class Raises:
+        def act(self, obs):
+            raise RuntimeError("boom")
+
+    class WrongShape:
+        def act(self, obs):
+            return {"pour": {"pos": [0.0, 0.0], "quat": [1.0, 0.0, 0.0, 0.0]}}
+
+    class UnknownArm:
+        def act(self, obs):
+            return {"left": {"grip": 0.0}}
+
+    for policy, words in ((Raises(), "boom"), (WrongShape(), "pour.pos must be 3"), (UnknownArm(), "no arm called 'left'")):
+        report = run_policy(policy, seed=0)
+        assert report["ended"] == "policy_error" and words in report["error"]
+        assert not report["passed"]
+
+
+@needs_robot
+def test_time_limit_ends_an_episode_and_pictures_can_be_asked_for():
+    from wetlab_bench.policy import run_policy
+
+    class Idle:
+        seen = None
+
+        def act(self, obs):
+            Idle.seen = obs
+            return {}
+
+    report = run_policy(Idle(), seed=0, time_limit_s=1.0, images=(("wrist_lid", (64, 64)), ("top", (48, 64))))
+    assert report["ended"] == "time_limit" and report["measured"]["sim_seconds"] == pytest.approx(1.0 + 8.0, abs=0.05)
+    assert Idle.seen["images"]["wrist_lid"].shape == (64, 64, 3) and Idle.seen["images"]["top"].shape == (48, 64, 3)
+    assert Idle.seen["images"]["wrist_lid"].std() > 1.0, "the wrist camera should see something"

@@ -3,9 +3,7 @@
 Anyone can propose a change: fork the repository, push a branch to your fork and open a pull
 request against `main`.
 
-**Team members:** put the phrase you were given in the description of your first pull request.
-You will then be added as a collaborator and can push branches here directly. The phrase works
-once; a pull request without it stays open for review like any other.
+Team members are collaborators and can push branches here directly.
 
 ## Ground rules
 
@@ -21,8 +19,17 @@ once; a pull request without it stays open for review like any other.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
-pip install -e ".[test]"
+pip install -e ".[bench,test]"
+python -m wetlab_bench fetch
 python -m pytest tests -q
 ```
 
-The tests that need Isaac Lab or Isaac Lab-Arena sources skip themselves when those are absent.
+The tests that need the robot model, Isaac Lab or Isaac Lab-Arena sources skip themselves when
+those are absent.
+
+## Changing a rule
+
+Rules and their numbers live in `wetlab_bench/rules.py`. After a change, run
+`python -m wetlab_bench check` (every scripted variant must still break the rule it was written
+for, and the reference must still pass), then `python -m wetlab_bench demo --out media` to
+regenerate the clips and the results table, and commit both.

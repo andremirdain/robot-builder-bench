@@ -72,6 +72,7 @@ class Variant:
     release_flask: bool = True
     flask_temp_c: float | None = None
     lid_grip_n: float | None = None
+    pour_z: float | None = None  # height of the neck axis while pouring
 
 
 VARIANTS = {
@@ -90,6 +91,7 @@ VARIANTS = {
         Variant("hold_flask", "Flask never put down", ("flask_returned",), release_flask=False),
         Variant("cold", "Agar poured too cold", ("pour_temperature",), flask_temp_c=41.0),
         Variant("crush", "Lid gripped too hard", ("intact",), lid_grip_n=45.0),
+        Variant("low_pour", "Pouring too low: the hand hits the bench", ("no_collision",), pour_z=0.098),
     )
 }
 
@@ -207,7 +209,7 @@ class Scripted:
         cell, v = self.cell, self.variant
         fx, fy = self.flask
         dx, dy = self.dish
-        over = np.array([dx + self.STREAM_AHEAD + v.pour_offset_xy[0], dy + v.pour_offset_xy[1], self.POUR_Z])
+        over = np.array([dx + self.STREAM_AHEAD + v.pour_offset_xy[0], dy + v.pour_offset_xy[1], self.POUR_Z if v.pour_z is None else v.pour_z])
         behind = over + np.array([self.WAIT_BACK, 0.0, 0.0])
         self.phase["pour"] = "grasp the flask"
         yield from self._move("pour", 1.2, pos=[fx, fy, self.grip_z])
@@ -276,7 +278,7 @@ class Scripted:
             yield
         if v.lid_tilt_deg:
             self.phase["lid"] = "turn the lid over"
-            yield from self._move("lid", 0.7, pos=aside + [0.0, 0.03, 0.06], tilt=math.radians(v.lid_tilt_deg))
+            yield from self._move("lid", 0.7, pos=aside + [0.0, 0.09, 0.06], tilt=math.radians(v.lid_tilt_deg))  # far enough aside that the hand, turning, stays clear of the flask
             yield from self._until("pour_done")
             yield from self._move("lid", 0.6, pos=aside, tilt=0.0)
         if v.lid_on_bench:
@@ -311,10 +313,10 @@ class Scripted:
         self.phase["lid"] = "done"
 
 
-def make_cell(variant: Variant, seed: int = 0) -> Workcell:
+def make_cell(variant: Variant, seed: int = 0, robot: str = "panda") -> Workcell:
     layout = CellLayout() if variant.flame_xy is None else replace(CellLayout(), flame_xy=variant.flame_xy)
     tips = None if variant.lid_grip_n is None else {"lid": replace(WIDE, grip_force_n=variant.lid_grip_n)}
-    cell = Workcell(seed=seed, layout=layout, tips=tips)
+    cell = Workcell(seed=seed, layout=layout, tips=tips, robot=robot)
     if variant.flask_temp_c is not None:
         cell.liquid.flask_temp[:] = variant.flask_temp_c
     return cell
@@ -326,12 +328,12 @@ def as_expected(report: dict) -> bool:
     return expected <= set(report["broken"]) if expected else not report["broken"]
 
 
-def run(variant: str | Variant = "pass", seed: int = 0, recorder=None, time_limit_s: float = 60.0) -> dict:
+def run(variant: str | Variant = "pass", seed: int = 0, recorder=None, time_limit_s: float = 60.0, robot: str = "panda") -> dict:
     """Run the scripted reference (or one of its deliberate failures) and return the rule report."""
     from wetlab_bench.policy import run_policy
 
     variant = VARIANTS[variant] if isinstance(variant, str) else variant
-    report = run_policy(Scripted(variant=variant), seed, cell=make_cell(variant, seed), recorder=recorder, time_limit_s=time_limit_s)
+    report = run_policy(Scripted(variant=variant), seed, cell=make_cell(variant, seed, robot), recorder=recorder, time_limit_s=time_limit_s)
     if report["ended"] == "policy_finished":
         report["ended"] = "script_finished"
     report.update({"variant": variant.name, "title": variant.title, "expected_to_break": list(variant.expect)})

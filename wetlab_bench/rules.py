@@ -22,6 +22,7 @@ RULES = (
     ("lid_faces_down", "during", "The inside of the lid keeps facing down (tilt under {lid_max_tilt_deg:g} degrees)."),
     ("no_touch", "during", "The flask never touches the dish or its lid."),
     ("intact", "during", "Nothing is broken: no knock over {break_force_n:g} N on the flask, no grip over {crush_force_n:g} N on the dish or lid."),
+    ("no_collision", "during", "The arms hit nothing: not the bench, the lamp or each other, and they touch labware with their fingertips only (contact over {collision_force_n:g} N)."),
     ("fill", "end", "The dish holds {fill_low_ml:g} to {fill_high_ml:g} mL (target {target_ml:g} mL)."),
     ("coverage", "end", "Agar covers at least {min_coverage_pct:g}% of the dish floor."),
     ("spill", "end", "No more than {max_spill_ml:g} mL is spilled."),
@@ -39,6 +40,7 @@ LABELS = {
     "lid_faces_down": "lid inside faces down",
     "no_touch": "flask never touches dish",
     "intact": "nothing broken",
+    "no_collision": "arms hit nothing",
     "fill": "{fill_low_ml:g} to {fill_high_ml:g} mL in the dish",
     "coverage": "agar covers the floor",
     "spill": "under {max_spill_ml:g} mL spilled",
@@ -60,6 +62,7 @@ class RuleSpec:
     pour_temperature_c: tuple = (45.0, 60.0)  # [lit]
     break_force_n: float = 150.0  # [assumed] borosilicate flask
     crush_force_n: float = 15.0  # [assumed] polystyrene dish or lid
+    collision_force_n: float = 2.0  # [assumed] an arm pressing on the bench, the lamp or the other arm harder than this has hit it
     touch_force_n: float = 0.05  # a contact lighter than this is not counted as a touch
 
     def texts(self) -> dict:
@@ -69,6 +72,7 @@ class RuleSpec:
             "lid_max_tilt_deg": self.lid_max_tilt_deg,
             "break_force_n": self.break_force_n,
             "crush_force_n": self.crush_force_n,
+            "collision_force_n": self.collision_force_n,
             "fill_low_ml": self.fill_window_ml[0],
             "fill_high_ml": self.fill_window_ml[1],
             "target_ml": self.target_ml,
@@ -95,7 +99,7 @@ class RuleMonitor:
         self.max_dish_flame_m = 0.0
         self.max_pour_flame_m = 0.0
         self.max_lid_tilt_deg = 0.0
-        self.max_force = {"flask": 0.0, "dish": 0.0}
+        self.max_force = {"flask": 0.0, "dish": 0.0, "collision": 0.0}
 
     def begin(self) -> None:
         pass
@@ -144,6 +148,22 @@ class RuleMonitor:
             self.max_force["dish"] = max(self.max_force["dish"], squeeze)
             if squeeze > spec.crush_force_n:
                 self._fail("intact", f"the gripper squeezed the {name} with {squeeze:.0f} N and cracked it")
+
+        for (a, b), (_, total) in cell.contacts.items():
+            if a[0] != "robot" and b[0] != "robot":
+                continue
+            robot, other = (a, b) if a[0] == "robot" else (b, a)
+            if a[0] == b[0] == "robot":
+                what = "the two arms hit each other"
+            elif other[0] in ("world", "lamp"):
+                what = f"the {robot[1]} arm hit the {'bench' if other[0] == 'world' else 'lamp'}"
+            elif not robot[2]:  # labware is for fingertips only: a hand or a forearm against it is a knock
+                what = f"the {robot[1]} arm knocked the {dict(flask='flask', lid='dish lid', base='dish')[other[0]]} with something other than its fingers"
+            else:
+                continue
+            self.max_force["collision"] = max(self.max_force["collision"], total)
+            if total > spec.collision_force_n:
+                self._fail("no_collision", f"{what} ({total:.0f} N)")
 
     def report(self) -> dict:
         """Judge the finished plate and list every rule."""
@@ -198,6 +218,7 @@ class RuleMonitor:
                 "pour_temperature_c": round(temperature, 1),
                 "max_force_on_flask_n": round(self.max_force["flask"], 1),
                 "max_gripper_force_on_dish_n": round(self.max_force["dish"], 1),
+                "max_collision_force_n": round(self.max_force["collision"], 1),
                 "sim_seconds": round(cell.time, 2),
             },
         }

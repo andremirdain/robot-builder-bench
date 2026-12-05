@@ -18,12 +18,12 @@ import numpy as np
 
 from wetlab_arena.spec import ML, ProtocolSpec, WetlabSpec
 from wetlab_bench import labware
-from wetlab_bench.robots import VEE, WIDE, Arm, attach_panda
+from wetlab_bench.robots import BODIES, VEE, WIDE, Arm, attach_arm
 from wetlab_bench.rules import RuleMonitor, RuleSpec
 
 CONTROL_DT, TIMESTEP = 0.02, 0.002
 SETTLE_S = 0.5
-JOINT_SPEED_RAD_S = np.array([2.175, 2.175, 2.175, 2.175, 2.61, 2.61, 2.61])  # Franka's published limits
+JOINT_SPEED_RAD_S = np.array(BODIES["panda"].speed_rad_s)  # the Panda's published limits; each arm carries its own in ``Arm.speed``
 
 
 @dataclass(frozen=True)
@@ -48,7 +48,7 @@ def quat_from_matrix(matrix) -> np.ndarray:
 
 
 class Workcell:
-    def __init__(self, seed: int = 0, layout: CellLayout | None = None, rules: RuleSpec | None = None, agar_ml: float = 150.0, tips: dict | None = None):
+    def __init__(self, seed: int = 0, layout: CellLayout | None = None, rules: RuleSpec | None = None, agar_ml: float = 150.0, tips: dict | None = None, robot: str = "panda"):
         import torch
 
         from wetlab_arena.physics.liquid_sim import LiquidSim
@@ -64,12 +64,13 @@ class Workcell:
         self.scene = scene
         mjspec = mujoco.MjSpec.from_string(labware.scene_xml(self.spec, scene, timestep=TIMESTEP))
         tips = {"pour": VEE, "lid": WIDE, **(tips or {})}
-        attach_panda(mjspec, "pour", (*self.layout.pour_base[:2], 0.0), self.layout.pour_base[2], tips["pour"])
-        attach_panda(mjspec, "lid", (*self.layout.lid_base[:2], 0.0), self.layout.lid_base[2], tips["lid"])
+        self.robot = BODIES[robot]
+        attach_arm(mjspec, "pour", (*self.layout.pour_base[:2], 0.0), self.layout.pour_base[2], tips["pour"], self.robot)
+        attach_arm(mjspec, "lid", (*self.layout.lid_base[:2], 0.0), self.layout.lid_base[2], tips["lid"], self.robot)
         self.model = m = mjspec.compile()
         self.data = mujoco.MjData(m)
         self.plan = mujoco.MjData(m)
-        self.arms = {"pour": Arm(m, "pour", tips["pour"]), "lid": Arm(m, "lid", tips["lid"])}
+        self.arms = {"pour": Arm(m, "pour", tips["pour"], self.robot), "lid": Arm(m, "lid", tips["lid"], self.robot)}
         self.base_body, self.lid_body, self.flask_body = m.body(labware.base_name(0)).id, m.body(labware.lid_name(0)).id, m.body("flask").id
         self.lamp_body = m.body("alcohol_lamp").id
         self.flask_contents = m.body(labware.contents_name("flask")).id
@@ -262,7 +263,7 @@ class Workcell:
                 wanted = arm.solve(self.plan, q_before, command["pos"], command["quat"], iterations=3)
             else:
                 wanted = q_before
-            limit = JOINT_SPEED_RAD_S * CONTROL_DT
+            limit = arm.speed * CONTROL_DT
             q_after = q_before + np.clip(wanted - q_before, -limit, limit)
             targets[name] = (q_before, q_after)
             self.q_cmd[name] = q_after
@@ -309,6 +310,15 @@ class Workcell:
             if {a[0], b[0]} == {kind_a, kind_b}:
                 total += max(summed, 1e-9)
         return total
+
+    def pressing(self) -> dict:
+        """Which things press on which right now, in newtons, by name: ``{"flask + pour arm": 80.1}``."""
+        names = {"base": "dish base", "lid": "dish lid", "flask": "flask", "lamp": "lamp", "world": "bench"}
+        found: dict = {}
+        for (a, b), (_, total) in self.contacts.items():
+            key = " + ".join(sorted(f"{owner[1]} arm" if owner[0] == "robot" else names[owner[0]] for owner in (a, b)))
+            found[key] = round(found.get(key, 0.0) + total, 1)
+        return found
 
     def _scene_state(self):
         from wetlab_arena.physics.liquid_sim import SceneState

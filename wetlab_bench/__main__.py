@@ -5,6 +5,8 @@
     run      run the scripted reference or one of its deliberate failures, optionally filmed
     check    run every variant on some seeds and say whether each broke the rule it was meant to
     demo     film every variant and write the clips, stills, a reel and a results table
+    brief    print the task as it is handed to whoever writes a policy
+    eval     run a policy file and judge the plate it makes
 """
 
 from __future__ import annotations
@@ -33,7 +35,7 @@ def _rules(args) -> int:
 def _fetch(args) -> int:
     from wetlab_bench.robots import MENAGERIE_COMMIT, fetch_menagerie
 
-    print(f"robot model at {fetch_menagerie()} (MuJoCo Menagerie {MENAGERIE_COMMIT[:10]})")
+    print(f"robot models at {fetch_menagerie()} (MuJoCo Menagerie {MENAGERIE_COMMIT[:10]})")
     return 0
 
 
@@ -42,7 +44,7 @@ def _line(report: dict) -> str:
 
     m = report["measured"]
     verdict = "as expected" if as_expected(report) else "NOT AS EXPECTED"
-    return f"{report['variant']:15s} seed {report['seed']:<3d} broke {', '.join(report['broken']) or 'nothing':45s} {m['dish_ml']:5.1f} mL  open {m['open_s']:4.1f} s  spilled {m['spilled_ml']:4.1f} mL  {verdict}"
+    return f"{report['variant']:15s} {report['robot']:5s} seed {report['seed']:<4d} broke {', '.join(report['broken']) or 'nothing':45s} {m['dish_ml']:5.1f} mL  open {m['open_s']:4.1f} s  spilled {m['spilled_ml']:4.1f} mL  {verdict}"
 
 
 def _run(args) -> int:
@@ -54,7 +56,7 @@ def _run(args) -> int:
 
         variant = scripted.VARIANTS[args.variant]
         film = Film(args.video, variant.title, _subtitle(variant))
-    report = scripted.run(args.variant, args.seed, recorder=film)
+    report = scripted.run(args.variant, args.seed, recorder=film, robot=args.robot)
     if film is not None:
         film.verdict(report)
         film.close()
@@ -85,7 +87,7 @@ def _check(args) -> int:
     wrong = 0
     for name in names:
         for seed in args.seeds:
-            report = scripted.run(name, seed)
+            report = scripted.run(name, seed, robot=args.robot)
             wrong += not scripted.as_expected(report)
             print(_line(report), flush=True)
     print(f"{wrong} run(s) not as expected" if wrong else "every run as expected")
@@ -105,7 +107,7 @@ def _demo(args) -> int:
         variant = scripted.VARIANTS[name]
         started = time.time()
         film = Film(out / f"{name}.mp4", variant.title, _subtitle(variant))
-        report = scripted.run(variant, args.seed, recorder=film)
+        report = scripted.run(variant, args.seed, recorder=film, robot=args.robot)
         film.verdict(report)
         stills.append(film.still(out / f"{name}.jpg", width=960))
         film.close()
@@ -120,7 +122,7 @@ def _demo(args) -> int:
         lines = [
             "# Scripted runs: the reference and one deliberate failure per rule",
             "",
-            f"Made by `python -m wetlab_bench demo --out {args.out}` (seed {args.seed}). Each clip shows the checklist live; a red banner marks the moment a rule breaks.",
+            f"Made by `python -m wetlab_bench demo --out {args.out}` (seed {args.seed}, robot `{args.robot}`). Each clip shows the checklist live; a red banner marks the moment a rule breaks.",
             "The rule monitor decides what failed, not the script: a variant only changes what the robot does.",
             "",
             "| Clip | What the robot does | Rules broken (when, what the monitor saw) | In the dish | Open |",
@@ -134,6 +136,68 @@ def _demo(args) -> int:
     wrong = [r["variant"] for r in reports if not scripted.as_expected(r)]
     print(f"not as expected: {wrong}" if wrong else "every variant as expected")
     return 1 if wrong else 0
+
+
+def _brief(args) -> int:
+    from wetlab_bench.brief import brief
+
+    print(brief(evaluations=args.evaluations, robot=args.robot))
+    return 0
+
+
+LEDGER = ".wetlab_evals.jsonl"
+
+
+def _eval(args) -> int:
+    import os
+
+    from wetlab_bench.policy import HELD_OUT_SEEDS, FilePolicy, run_policy
+
+    seeds = list(HELD_OUT_SEEDS) if args.held_out else (args.seeds or [args.seed])
+    limit = os.environ.get("WETLAB_EVAL_LIMIT")
+    ledger = Path(LEDGER)
+    used = sum(1 for _ in ledger.open()) if ledger.is_file() else 0
+    if limit is not None and not args.held_out and used + len(seeds) > int(limit):
+        print(f"refused: {used} of {limit} development episodes are used and this would run {len(seeds)} more")
+        return 2
+    reports = []
+    for seed in seeds:
+        film, trace = None, ([] if args.trace else None)
+        try:
+            policy = FilePolicy(args.policy)
+        except Exception as problem:  # noqa: BLE001 - whatever the file does on import
+            print(f"could not load {args.policy}: {type(problem).__name__}: {problem}")
+            return 2
+        if args.video or args.stills:
+            from wetlab_bench.video import Film
+
+            film = Film(args.video, Path(args.policy).stem, f"seed {seed}", stills=args.stills)
+        report = run_policy(policy, seed, recorder=film, trace=trace, robot=args.robot)
+        if film is not None:
+            film.verdict(report)
+            film.close()
+        if trace is not None:
+            Path(args.trace).write_text(json.dumps(trace))
+        reports.append(report)
+        if not args.held_out:
+            with ledger.open("a") as log:
+                log.write(json.dumps({"policy": args.policy, "seed": seed, "passed": report["passed"], "broken": report["broken"], "ended": report["ended"]}) + "\n")
+        if len(seeds) == 1:
+            for rule in report["rules"]:
+                print(f"  {'ok  ' if rule['ok'] else 'FAIL'} {rule['rule']:17s} {rule['text']}" + ("" if rule["ok"] else f"  -> {rule['detail']} (at {rule['t']} s)"))
+            print("measured:", json.dumps(report["measured"]))
+        ending = report["ended"] + (f": {report['error']}" if report["error"] else "")
+        print(f"seed {seed}: {'PLATE ACCEPTED' if report['passed'] else 'plate rejected'}, {report['rules_kept']} of {len(report['rules'])} rules kept, ended by {ending}" + ("" if report["passed"] else f"; broke {', '.join(report['broken'])}"), flush=True)
+    accepted = sum(report["passed"] for report in reports)
+    if len(seeds) > 1:
+        kept = sum(report["rules_kept"] for report in reports) / len(reports)
+        print(f"{accepted} of {len(reports)} plates accepted; {kept:.1f} of {len(reports[0]['rules'])} rules kept on average")
+    if limit is not None and not args.held_out:
+        print(f"development episodes used: {used + len(seeds)} of {limit}")
+    if args.json:
+        keep = ("seed", "passed", "rules_kept", "broken", "ended", "error", "measured", "rules")
+        Path(args.json).write_text(json.dumps({"policy": args.policy, "accepted": accepted, "episodes": [{key: report[key] for key in keep} for report in reports]}, indent=1))
+    return 0 if accepted == len(reports) else 1
 
 
 def main(argv=None) -> int:
@@ -158,6 +222,23 @@ def main(argv=None) -> int:
     demo.add_argument("--seed", type=int, default=0)
     demo.add_argument("--only", help="comma-separated variant names")
     demo.set_defaults(run=_demo)
+    brief = commands.add_parser("brief")
+    brief.add_argument("--evaluations", type=int, help="state a limit on development episodes in the brief")
+    brief.set_defaults(run=_brief)
+    evaluate = commands.add_parser("eval")
+    evaluate.add_argument("--policy", required=True, help="a Python file with act(obs) and optionally reset(info)")
+    evaluate.add_argument("--seed", type=int, default=0)
+    evaluate.add_argument("--seeds", type=int, nargs="+")
+    evaluate.add_argument("--held-out", action="store_true", help="the seeds a final score is reported on")
+    evaluate.add_argument("--video")
+    evaluate.add_argument("--stills", help="folder for a picture of the bench every second")
+    evaluate.add_argument("--trace", help="JSON file of what happened, five times a second")
+    evaluate.add_argument("--json")
+    evaluate.set_defaults(run=_eval)
+    from wetlab_bench.robots import BODIES
+
+    for command in (run, check, demo, brief, evaluate):
+        command.add_argument("--robot", default="panda", choices=sorted(BODIES), help="which arm body both arms are")
     args = parser.parse_args(argv)
     return args.run(args)
 

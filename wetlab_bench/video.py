@@ -29,12 +29,13 @@ def _font(size: int):
 
 
 class Film:
-    def __init__(self, path: str | Path | None = None, title: str = "", subtitle: str = "", every: int = 2, view: tuple = (0.40, 0.0, 0.06, 0.9, 15.0, -40.0)):
+    def __init__(self, path: str | Path | None = None, title: str = "", subtitle: str = "", every: int = 2, view: tuple = (0.40, 0.0, 0.06, 0.9, 15.0, -40.0), stills: str | Path | None = None, stills_every_s: float = 1.0):
         """Frames go straight to ``path`` (an .mp4) as they are drawn; only a few are kept in memory.
 
         ``view`` is look-at x, y, z, distance, azimuth and elevation of the main camera.
         """
         self.path = None if path is None else Path(path)
+        self.stills_dir, self.stills_every_s, self._next_still = (None if stills is None else Path(stills)), stills_every_s, 0.0
         self.title, self.subtitle, self.every, self.view = title, subtitle, every, view
         self.count = 0  # frames written
         self.last = None  # the latest frame
@@ -101,6 +102,10 @@ class Film:
         if self.count == 0 and (self.title or self.subtitle):
             self._card(image, [(self.title, 54, WHITE), (self.subtitle, 22, WHITE)], seconds=2.0)
         self._put(image)
+        if self.stills_dir is not None and cell.time >= self._next_still - 1e-9:
+            self.stills_dir.mkdir(parents=True, exist_ok=True)
+            Image.fromarray(image).resize((960, 540), Image.LANCZOS).save(self.stills_dir / f"t{cell.time:05.1f}.jpg", quality=80)
+            self._next_still += self.stills_every_s
         if self._key_at is None and cell.rules.violations:
             self._key_at = cell.time + 0.5
         if self.key is None and self._key_at is not None and cell.time >= self._key_at:

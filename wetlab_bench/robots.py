@@ -1,8 +1,11 @@
 """Generic robot arms for the lab bench.
 
-The arm is the Franka Emika Panda from MuJoCo Menagerie, used as published: links, joints, joint
-limits, torque limits and arm servo gains are untouched. It is the body most vision-language-action
-models have been trained on (DROID, LIBERO, Open X-Embodiment).
+The arms come from MuJoCo Menagerie and are used as published: links, joints, joint limits, torque
+limits and arm servo gains are untouched. ``BODIES`` lists them:
+
+* ``panda``: the Franka Emika Panda, the body most vision-language-action models have been trained
+  on (DROID, LIBERO, Open X-Embodiment).
+* ``fr3``: the Franka Research 3, its successor, with the same Franka Hand bolted to its flange.
 
 Two things are changed, both at the fingers, and both are what a lab would do to a stock arm:
 
@@ -16,7 +19,7 @@ Two things are changed, both at the fingers, and both are what a lab would do to
   (a real Franka Hand gives 30 to 70 N).
 
 The model files are not in this repository. ``python -m wetlab_bench fetch`` clones the pinned
-Menagerie commit (Apache-2.0 for the Panda) into a cache folder.
+Menagerie commit (both Franka models are Apache-2.0) into a cache folder.
 """
 
 from __future__ import annotations
@@ -34,11 +37,43 @@ from wetlab_bench import labware
 
 MENAGERIE_URL = "https://github.com/google-deepmind/mujoco_menagerie"
 MENAGERIE_COMMIT = "526cc497b73413ecd990200b926be9357c6e6b26"
-MENAGERIE_MODELS = ("franka_emika_panda",)
+MENAGERIE_MODELS = ("franka_emika_panda", "franka_fr3")
 
 ROBOT_CONTYPE, ROBOT_CONAFFINITY = labware.COLLISION_CLASSES["robot"]
 FINGER_BASE_Z = 0.0584  # finger frames sit this far along the hand axis from the hand origin
 FINGER_MAX_Q = 0.04  # travel of each finger from the centre line
+
+
+@dataclass(frozen=True)
+class Body:
+    """A robot arm as Menagerie publishes it, and where the Franka Hand goes on it."""
+
+    key: str
+    title: str
+    folder: str
+    file: str
+    joints: tuple  # seven joint names, base to wrist
+    actuators: tuple
+    base: str  # the body the arm stands on
+    wrist: str | None  # the body the hand is bolted to; None if the model file already has the hand
+    hand_prefix: str  # prefix of the hand's names inside the arm model
+    speed_rad_s: tuple  # [lit] the maker's joint speed limits
+    home: tuple = (0.0, -0.3, 0.0, -2.2, 0.0, 2.0, 0.785)  # hand pointing down
+    forward: tuple = (0.0, 0.2, 0.0, -2.0, 0.0, 3.5, 0.785)  # hand pointing ahead
+
+
+PANDA = Body(
+    "panda", "Franka Emika Panda", "franka_emika_panda", "panda.xml",
+    tuple(f"joint{i}" for i in range(1, 8)), tuple(f"actuator{i}" for i in range(1, 8)), "link0", None, "",
+    (2.175, 2.175, 2.175, 2.175, 2.61, 2.61, 2.61),
+)  # fmt: skip
+FR3 = Body(
+    "fr3", "Franka Research 3", "franka_fr3", "fr3.xml",
+    tuple(f"fr3_joint{i}" for i in range(1, 8)), tuple(f"fr3_joint{i}" for i in range(1, 8)), "fr3_link0", "fr3_link7", "hand:",
+    (2.62, 2.62, 2.62, 2.62, 5.26, 4.18, 5.26),
+)  # fmt: skip
+BODIES = {"panda": PANDA, "fr3": FR3}
+HAND_MOUNT_POS, HAND_MOUNT_QUAT = (0.0, 0.0, 0.107), (0.9238795, 0.0, 0.0, -0.3826834)  # the Franka Hand on its flange, as in Menagerie's Panda
 
 
 def menagerie_dir() -> Path:
@@ -50,21 +85,32 @@ def menagerie_dir() -> Path:
 def fetch_menagerie(target: Path | None = None) -> Path:
     """Sparse-clone the robot models this package uses, at the pinned commit."""
     target = Path(target) if target else menagerie_dir()
-    if (target / MENAGERIE_MODELS[0]).is_dir():
+    if all((target / model).is_dir() for model in MENAGERIE_MODELS):
         return target
-    target.parent.mkdir(parents=True, exist_ok=True)
     run = lambda *args, cwd=None: subprocess.run(args, cwd=cwd, check=True)  # noqa: E731
-    run("git", "clone", "--filter=blob:none", "--sparse", "--no-checkout", MENAGERIE_URL, str(target))
+    if not (target / ".git").exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        run("git", "clone", "--filter=blob:none", "--sparse", "--no-checkout", MENAGERIE_URL, str(target))
     run("git", "sparse-checkout", "set", *MENAGERIE_MODELS, cwd=target)
     run("git", "checkout", MENAGERIE_COMMIT, cwd=target)
     return target
 
 
-def panda_path() -> Path:
-    path = menagerie_dir() / "franka_emika_panda" / "panda.xml"
+def model_path(body: Body | str = "panda") -> Path:
+    body = BODIES[body] if isinstance(body, str) else body
+    path = menagerie_dir() / body.folder / body.file
     if not path.is_file():
-        raise FileNotFoundError(f"{path} is missing. Run `python -m wetlab_bench fetch` first (it clones the robot model from MuJoCo Menagerie).")
+        raise FileNotFoundError(f"{path} is missing. Run `python -m wetlab_bench fetch` first (it clones the robot models from MuJoCo Menagerie).")
     return path
+
+
+def panda_path() -> Path:
+    return model_path(PANDA)
+
+
+def available(body: Body | str = "panda") -> bool:
+    body = BODIES[body] if isinstance(body, str) else body
+    return (menagerie_dir() / body.folder / body.file).is_file() and (menagerie_dir() / PANDA.folder / "hand.xml").is_file()
 
 
 # -- fingertips ------------------------------------------------------------------------------------
@@ -133,20 +179,29 @@ FINGERTIPS = {"vee": VEE, "wide": WIDE}
 # -- building the arm into a scene -----------------------------------------------------------------
 
 
-def attach_panda(spec: mujoco.MjSpec, name: str, pos, yaw_deg: float, tips: Fingertips) -> None:
-    """Add a Panda with ``tips`` to ``spec``, standing at ``pos`` and facing ``yaw_deg``. Names get the prefix ``name/``."""
-    child = mujoco.MjSpec.from_file(str(panda_path()))
+def attach_arm(spec: mujoco.MjSpec, name: str, pos, yaw_deg: float, tips: Fingertips, body: Body = PANDA) -> None:
+    """Add an arm with ``tips`` to ``spec``, standing at ``pos`` and facing ``yaw_deg``. Names get the prefix ``name/``."""
+    child = mujoco.MjSpec.from_file(str(model_path(body)))
     for key in list(child.keys):
         child.delete(key)
+    if body.wrist is not None:  # the arm is published without a hand: bolt the Franka Hand to its flange
+        hand = mujoco.MjSpec.from_file(str(menagerie_dir() / PANDA.folder / "hand.xml"))
+        for key in list(hand.keys):
+            hand.delete(key)
+        hand.body("hand").quat = [1.0, 0.0, 0.0, 0.0]
+        mount = child.body(body.wrist).add_frame()
+        mount.pos, mount.quat = [*HAND_MOUNT_POS], [*HAND_MOUNT_QUAT]
+        child.attach(hand, prefix=body.hand_prefix, frame=mount)
+    hp = body.hand_prefix
     for geom in child.geoms:
         if geom.contype or geom.conaffinity:
             geom.contype, geom.conaffinity = ROBOT_CONTYPE, ROBOT_CONAFFINITY
     for body in child.bodies:
         body.gravcomp = 1.0  # the real arm's controller cancels its own weight; the Menagerie servos alone sag by millimetres
     for finger in ("left_finger", "right_finger"):
-        body = child.body(finger)
+        finger_body = child.body(hp + finger)
         for box_name, box_pos, half, about_x, rgba in tips.boxes:
-            geom = body.add_geom()
+            geom = finger_body.add_geom()
             geom.name = f"{finger}_{box_name}"
             geom.type = mujoco.mjtGeom.mjGEOM_BOX
             geom.size = [*half]
@@ -161,14 +216,14 @@ def attach_panda(spec: mujoco.MjSpec, name: str, pos, yaw_deg: float, tips: Fing
             geom.mass = 0.004
             geom.rgba = [*rgba]
             geom.group = 2
-    site = child.body("hand").add_site()
+    site = child.body(hp + "hand").add_site()
     site.name = "tcp"
     site.pos = [0.0, 0.0, tips.tcp_z]
     site.size = [0.004, 0.004, 0.004]
     site.rgba = [0.1, 0.8, 0.9, 0.0]
     # A wrist camera, as on the arms the public manipulation datasets were recorded with: on the side of the
     # hand, looking past the fingers at what they hold.
-    camera = child.body("hand").add_camera()
+    camera = child.body(hp + "hand").add_camera()
     camera.name = "wrist"
     eye = np.array([0.060, 0.0, 0.025])
     back = eye - np.array([0.0, 0.0, tips.tcp_z])
@@ -177,7 +232,7 @@ def attach_panda(spec: mujoco.MjSpec, name: str, pos, yaw_deg: float, tips: Fing
     quat = np.zeros(4)
     mujoco.mju_mat2Quat(quat, np.column_stack([across, np.cross(back, across), back]).reshape(9))
     camera.pos, camera.quat, camera.fovy = [*eye], [*quat], 80.0
-    gripper = child.actuator("actuator8")
+    gripper = child.actuator(hp + "actuator8")
     stiffness = 20000.0
     gripper.gainprm[0] = stiffness
     gripper.biasprm[0], gripper.biasprm[1], gripper.biasprm[2] = 0.0, -stiffness, -120.0
@@ -190,26 +245,30 @@ def attach_panda(spec: mujoco.MjSpec, name: str, pos, yaw_deg: float, tips: Fing
     spec.attach(child, prefix=f"{name}/", frame=frame)
 
 
+def attach_panda(spec: mujoco.MjSpec, name: str, pos, yaw_deg: float, tips: Fingertips) -> None:
+    attach_arm(spec, name, pos, yaw_deg, tips, PANDA)
+
+
 class Arm:
-    """Handles to one attached Panda, and its inverse kinematics."""
+    """Handles to one attached arm, and its inverse kinematics."""
 
-    HOME = np.array([0.0, -0.3, 0.0, -2.2, 0.0, 2.0, 0.785])  # hand pointing down
-    FORWARD = np.array([0.0, 0.2, 0.0, -2.0, 0.0, 3.5, 0.785])  # hand pointing ahead
-
-    def __init__(self, model: mujoco.MjModel, name: str, tips: Fingertips):
-        self.model, self.name, self.tips = model, name, tips
-        joints = [model.joint(f"{name}/joint{i}") for i in range(1, 8)]
+    def __init__(self, model: mujoco.MjModel, name: str, tips: Fingertips, body: Body = PANDA):
+        self.model, self.name, self.tips, self.body = model, name, tips, body
+        self.HOME, self.FORWARD = np.array(body.home), np.array(body.forward)
+        self.speed = np.array(body.speed_rad_s)
+        hp = body.hand_prefix
+        joints = [model.joint(f"{name}/{joint}") for joint in body.joints]
         self.qadr = np.array([j.qposadr[0] for j in joints])
         self.dofs = np.array([j.dofadr[0] for j in joints])
         self.low = np.array([j.range[0] for j in joints]) + 0.02
         self.high = np.array([j.range[1] for j in joints]) - 0.02
-        self.actuators = np.array([model.actuator(f"{name}/actuator{i}").id for i in range(1, 8)])
-        self.gripper = model.actuator(f"{name}/actuator8").id
-        self.fingers = [model.joint(f"{name}/finger_joint{i}").qposadr[0] for i in (1, 2)]
+        self.actuators = np.array([model.actuator(f"{name}/{actuator}").id for actuator in body.actuators])
+        self.gripper = model.actuator(f"{name}/{hp}actuator8").id
+        self.fingers = [model.joint(f"{name}/{hp}finger_joint{i}").qposadr[0] for i in (1, 2)]
         self.site = model.site(f"{name}/tcp").id
-        self.hand = model.body(f"{name}/hand").id
+        self.hand = model.body(f"{name}/{hp}hand").id
         self.bodies = {b for b in range(model.nbody) if model.body(b).name.startswith(f"{name}/")}
-        self.finger_bodies = {model.body(f"{name}/left_finger").id, model.body(f"{name}/right_finger").id}
+        self.finger_bodies = {model.body(f"{name}/{hp}left_finger").id, model.body(f"{name}/{hp}right_finger").id}
         self.rest = self.HOME.copy()  # the posture the arm drifts towards when the task leaves it free
 
     def follow(self, plan: mujoco.MjData, q, path) -> tuple[np.ndarray, float] | None:
@@ -228,7 +287,7 @@ class Arm:
         """Joint angles that reach a tool pose in a natural posture, and from which ``path`` (later tool poses) can be followed."""
         model = self.model
         mujoco.mj_kinematics(model, plan)
-        base = model.body(f"{self.name}/link0").id
+        base = model.body(f"{self.name}/{self.body.base}").id
         to_target = plan.xmat[base].reshape(3, 3).T @ (np.asarray(pos, dtype=float) - plan.xpos[base])
         yaw = math.atan2(to_target[1], to_target[0])
         middle, span = (self.low + self.high) / 2, (self.high - self.low) / 2

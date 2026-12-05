@@ -69,7 +69,7 @@ def test_every_rule_has_a_text_and_a_label_with_its_number():
     texts, labels = spec.texts(), spec.labels()
     assert set(texts) == set(labels) == {rule for rule, _, _ in RULES}
     assert "7 s" in texts["open_time"] and "12 cm" in texts["dish_near_flame"] and "12 cm" in labels["pour_near_flame"]
-    assert len(RULES) == 13
+    assert len(RULES) == 14
 
 
 def test_a_closed_filled_plate_passes(bench, monitor):
@@ -146,6 +146,31 @@ def test_breaking_things(bench, monitor):
     bench.contacts = {(("flask",), ("world",)): (160.0, 160.0)}
     run(bench, monitor, 0.1)
     assert "broke" in monitor.violations["intact"]["detail"]
+
+
+def test_arms_must_not_hit_the_bench_the_lamp_or_each_other(bench):
+    for pair, words in (
+        ((("robot", "pour", False), ("world",)), "the pour arm hit the bench"),
+        ((("lamp",), ("robot", "lid", True)), "the lid arm hit the lamp"),
+        ((("robot", "lid", False), ("robot", "pour", False)), "the two arms hit each other"),
+        ((("flask",), ("robot", "lid", False)), "the lid arm knocked the flask with something other than its fingers"),
+        ((("base",), ("robot", "pour", False)), "the pour arm knocked the dish with something other than its fingers"),
+    ):
+        monitor = RuleMonitor(RuleSpec(), bench)
+        bench.contacts = {pair: (1.0, 1.5)}  # a brush lighter than the limit
+        run(bench, monitor, 0.1)
+        assert "no_collision" not in monitor.violations
+        bench.contacts = {pair: (30.0, 40.0)}
+        run(bench, monitor, 0.1)
+        assert monitor.violations["no_collision"]["detail"] == f"{words} (40 N)"
+    bench.contacts = {}
+
+
+def test_holding_the_flask_and_the_lid_is_not_a_collision(bench, monitor):
+    bench.lid_seated = False
+    bench.contacts = {(("flask",), ("robot", "pour", True)): (40.0, 80.0), (("lid",), ("robot", "lid", True)): (3.0, 6.0)}
+    run(bench, monitor, 1.0)
+    assert not monitor.violations
 
 
 def test_crushing_the_lid_counts_the_whole_grip(bench):
