@@ -439,9 +439,11 @@ results and before/after images. The three deliberate failures demonstrate a tip
 the floor, media lost over the rim, and contact with the parked lid. Flying over the lid carries
 no penalty.
 
-For a full-frame view from an operator standing in front of the cabinet, double-click
-[`render_front_pov.command`](scripts/isaac/render_front_pov.command) on your Mac. It records
-the passing trial on one Modal GPU. Finder reveals the recording when it downloads.
+The [standing operator's view](media/aspiration_front_pov.mp4) shows both arms through the
+front sash. The viewing copy has a fixed contrast and white-balance adjustment for the glass.
+To record the original RTX camera output, double-click
+[`render_front_pov.command`](scripts/isaac/render_front_pov.command) on your Mac.
+It records the passing trial on one Modal GPU. Finder reveals the recording when it downloads.
 For a local Isaac Sim installation, add `--view front` to the recorder command.
 
 On a machine with Isaac Lab 3.0 and Isaac Sim 6.2, call the recorder directly. An external
