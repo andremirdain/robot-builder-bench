@@ -27,6 +27,13 @@ Why this is a harder and more honest test than driving a given arm:
 
 ![The hardware check on a six-axis arm, and its verdict for every machine](media/robot_builder/hardware_check.jpg)
 
+![A six-axis arm built from joint modules, links and a column, path-traced](media/robot_builder/stills/six_axis_arm_pathtraced.png)
+
+**Films and more stills** are in [`media/robot_builder/`](media/robot_builder/README.md): every part of the kit and its
+ports, one arm assembled and re-assembled, 48 machines from the one kit, the hardware check on a weak
+and a stiff arm, and the two reference machines doing their tasks. That page says for each file how
+it was made and what it does not show.
+
 **Branches.** `main` holds the bench itself (`wetlab_bench`: two stock arms, same protocol), `eval`
 its evaluation bench. This branch is the robot-assembly track: `robot_builder/` plus `wetlab_arena/`.
 
