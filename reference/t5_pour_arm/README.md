@@ -11,7 +11,8 @@ is on this branch (kit version 0.4).
 | Cost | $1,442.30 (12 parts, 3.500 kg) |
 | `verify --payload 0.35` | `VERDICT: PASS`, all six checks PASS |
 | `run`, practice seeds 0 to 4 | score 1.000 on each, 19.75 to 20.42 mL in the dish, 0 mL spilled |
-| `submit`, 20 held-out seeds | mean score 0.950: 19 of 20 solved at 1.000 (19.34 to 20.66 mL, 0 mL spilled); one stopped by the evaluator's wall-clock limit on the controller, 1 simulated second in (see Scores) |
+| `submit`, 20 held-out seeds, first run | mean score 0.950: 19 of 20 solved at 1.000 (19.34 to 20.66 mL, 0 mL spilled); one stopped by the evaluator's wall-clock limit on the controller, 1 simulated second in (see Scores) |
+| `submit`, same files, second run | mean score 1.000: 20 of 20 solved (19.34 to 20.66 mL, 0 mL spilled) |
 
 ![Seed 0 as the simulator draws it](seed0_strip.png)
 
@@ -102,7 +103,8 @@ jaws, which the check does not model. The wrist reads 0 N m for that reason.
 
 Each ended `controller_done`, `reached: 8 of 8 (solves)`, with no events (nothing crushed or broken).
 
-`python -m robot_builder submit ... --task t5_pour` (20 held-out seeds), as printed:
+`python -m robot_builder submit ... --task t5_pour` (20 held-out seeds) was run twice on the same two
+files. The first run, as printed:
 
 ```text
 t5_pour: mean score 0.950 (95% interval 0.850 to 1.000) over 20 held-out seeds
@@ -125,6 +127,19 @@ seeds a whole episode used 1.06 to 2.15 s of the 50 s it is allowed. `submit` ra
 whose load average read between 30 and 74 at eight checks during the run; the 20 episodes took
 33 minutes. That points at the wall-clock limit meeting a stalled machine, not at the arm, but the
 number above is what `submit` printed and it stands as the first result.
+
+The second run was started when the first had ended, with nothing changed, and printed:
+
+```text
+t5_pour: mean score 1.000 (95% interval 1.000 to 1.000) over 20 held-out seeds
+success rate 1.00; reached 8 of 8 (solves); cost $1442.3 of $1500
+episodes ended: controller_done x20
+```
+
+The 19 seeds solved in the first run gave the same score and the same millilitres, seed for seed.
+Seed 10017 scored 1.000 with 19.66 mL in the dish and 0.0 mL spilled. Over all 20: 19.34 to
+20.66 mL in the dish, 0.0 mL spilled, flask down in each. The load average read 39 when this run
+started and 19 when it ended, 21 minutes later.
 
 How it was developed: 14 simulations were run before `submit`, all on practice seeds 0 to 4. Six
 uncounted development runs and one for a first film came first (the first version already scored
@@ -184,7 +199,8 @@ are rated 4 and 5 rad/s), straight moves at 0.06 m/s.
   a second `joint_m`. `verify` passes it, but 67 % of the give in the slowest sway (13.9 Hz) is the
   pan's drive, and the bearing stiffness `verify` uses for it is an assumed value.
 * **Exposed to the evaluator's clock.** The controller is given wall-clock time, not processor
-  time. One held-out episode of 20 was stopped for it on a loaded machine (see Scores). The
+  time. In the first of two `submit` runs, one held-out episode of 20 was stopped for it on a loaded
+  machine (see Scores). The
   controller solves its inverse kinematics numerically on every step of a straight move (1.8 ms
   of processor time a step, measured), which is more than a table of joint angles would cost.
 * **Budget.** $57.70 is left of $1,500: no room for a camera ($160), and a balance could not go
