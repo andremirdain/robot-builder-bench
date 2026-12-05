@@ -6,7 +6,7 @@
     check    run every variant on some seeds and say whether each broke the rule it was meant to
     demo     film every variant and write the clips, stills, a reel and a results table
     brief    print the task as it is handed to whoever writes a policy
-    eval     run a policy file and judge the plate it makes
+    eval     run a policy file and judge the plate it makes; with --json, write the result file and its time score
     lint     check that a policy file loads and returns a well-formed action (no physics)
     contest  set up a folder (brief, wrapper, prompt) for a model that is to write a policy
     harness  put a vision-language-action model in the loop, with code that checks it and takes over
@@ -177,6 +177,7 @@ def _eval(args) -> int:
     import os
 
     from wetlab_bench.policy import HELD_OUT_SEEDS, FilePolicy, run_policy
+    from wetlab_bench.score import in_words, result_record, time_score
 
     seeds = list(HELD_OUT_SEEDS) if args.held_out else (args.seeds or [args.seed])
     limit = os.environ.get("WETLAB_EVAL_LIMIT")
@@ -217,11 +218,11 @@ def _eval(args) -> int:
     if len(seeds) > 1:
         kept = sum(report["rules_kept"] for report in reports) / len(reports)
         print(f"{accepted} of {len(reports)} plates accepted; {kept:.1f} of {len(reports[0]['rules'])} rules kept on average")
+    print(in_words(time_score(reports)))
     if limit is not None and not args.held_out:
         print(f"development episodes used: {used + len(seeds)} of {limit}")
     if args.json:
-        keep = ("seed", "passed", "rules_kept", "broken", "ended", "error", "measured", "rules")
-        Path(args.json).write_text(json.dumps({"policy": args.policy, "accepted": accepted, "episodes": [{key: report[key] for key in keep} for report in reports]}, indent=1))
+        Path(args.json).write_text(json.dumps(result_record(args.policy, reports), indent=1))
     return 0 if accepted == len(reports) else 1
 
 
