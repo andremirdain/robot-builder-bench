@@ -117,7 +117,15 @@ reached: 8 of 8 (solves)
 | 7. Submit | `python -m robot_builder submit design.json controller.py --task TASK [--seeds N] [--out FILE] [--workdir DIR]` | mean score with a 95 % interval on 20 held-out seeds, written to `submission_TASK.json` |
 
 `run --no-ledger` does not count the run and accepts any seed (for maintainers).
-`python -m robot_builder docs` regenerates `docs/` (kit and task briefs) from the code.
+`python -m robot_builder docs` regenerates `docs/` (kit and task briefs) from the code; a test
+fails when the committed files differ. `docs/kit.md` opens with the conventions (units, the design
+file, how ports mate, what the simulation enforces), a side-by-side table of the servo and joint
+module ladders and a guide, "Building an arm", with a complete six-line arm.
+
+`result.json` and the `submit` summary record the kit version, the task, the seed, the design cost
+and SHA-256 hashes of the design and of the controller, so a result can be traced to what produced
+it. The same design, controller, task and seed give the same result. The kit is at version 0.5;
+`docs/kit.md` lists what each version changed.
 
 The controller is one Python file. It may import `math`, `numpy` and a few standard-library
 modules, and it is called every 20 ms of simulated time (physics runs at 500 Hz):
@@ -256,8 +264,15 @@ against t3_lid: budget $500, design $172.40 -> within budget
 start pose: inside the workspace, nothing overlapping.
 ```
 
-A wrong design gets every problem listed, for example
-`error (assembly): [boom] linear_stage "lift" has no port "slider"; its ports are: base, end_a, end_b, carriage`.
+A wrong design gets every problem listed once, each naming the part and the fix, for example
+
+```text
+error (assembly): [boom] linear_stage "lift" has no port "slider"; its ports are: base, end_a, end_b, carriage.
+note (assembly): [boom] not placed until this is fixed: cup (1 part attached to it, directly or through others)
+```
+
+A misspelt name gets a `Did you mean ...?`; a joint module wider than the seat or flange it bolts
+to gets a warning with the two ways to make them pair.
 
 ## The tasks
 
@@ -320,8 +335,8 @@ VERDICT: PASS
 ```
 
 A WARN or FAIL comes with a `fix:` line. The three-servo arm in `reference/t1_reach` with the same
-payload gets `VERDICT: FAIL (frame)`: its load point moves 16 mm at the hardest sampled pose and
-its first natural frequency is 4.12 Hz. Nearly all of that is the servos giving way under load,
+payload gets `VERDICT: FAIL (frame)`: its load point moves 16.7 mm at the hardest sampled pose and
+its first natural frequency is 3.99 Hz. Nearly all of that is the servos giving way under load,
 which the report says, with the joint to upsize.
 
 ## Detailed part models
@@ -344,13 +359,14 @@ the model sticks out of its collision shapes (the tests allow 2.5 mm) and its tr
 
 ## Reference robots
 
-Two shipped machines have working controllers. Numbers are from `run` (seed 0) and `submit`
+Three shipped machines have working controllers. Numbers are from `run` (seed 0) and `submit`
 (20 held-out seeds) with the current kit.
 
 | Folder | Machine | Cost of budget | Seed 0 | 20 held-out seeds |
 |---|---|---|---|---|
 | `reference/t5_pour` | two linear stages, servo wrist, gripper with V fingers, load cell; 9 parts, 2.818 kg | $533.00 of $1500 | 19.85 mL in the dish, 0 mL spilled, score 1.000 | mean score 1.000, 20 of 20 solved, 18.96 to 20.31 mL in the dish, 0 mL spilled |
 | `reference/t3_lid` | vertical stage, beam, vacuum cup; 4 parts, 1.635 kg | $172.40 of $500 | lid held 3.9 s, lifted 66 mm, reseated, score 1.000 | mean score 1.000, 20 of 20 solved |
+| `reference/t1_reach` | three servos (pan, shoulder, elbow) and two beams; 7 parts, 1.820 kg | $373.40 of $400 | 3 of 3 points reached, score 1.000 | mean score 1.000, 20 of 20 solved |
 
 The pourer meters by weight: its load cell carries the wrist, gripper and flask, and the controller
 tips back when 20 g have left the flask. The lid lifter uses only the stage encoder and the cup's
@@ -395,6 +411,16 @@ because the package is not installed. The tests cover:
 - the industrial arm parts: sizes, weights and prices, a link as a round-tube cantilever against the
   closed-form answer, a six-axis arm of joint modules that assembles, holds still for a simulated
   second and passes `verify`, and that it sags less than the same arm on a servo;
+- bench readiness (`tests/test_robot_builder_bench_ready.py`): `docs/` is what the code generates;
+  every part type is documented with ports, parameters, price and mass formulas, limits, what the
+  controller gets and a smallest design, and every design printed in the docs passes `check`;
+  every limit in the docs is the constant the simulation uses; each servo, joint module, the
+  turntable, the stage, both grippers, the vacuum cup and the drive wheel is driven in an episode
+  and reaches its command within its documented speed, force and travel; each of the 11 sensors
+  returns its documented fields, units and noise and nothing unless bought; the ten likeliest
+  design and controller mistakes each get a message naming the part and the fix; the same design,
+  controller, task and seed give the identical result twice; `verify` and the simulation use the
+  same masses and torque limits;
 - the six job sensors, each against a scene with a known answer: the lidar ranges a post and turns
   with its mount, the depth camera images a post, the bench and empty air, the IMU reads gravity
   in its own axes, the wrist sensor reads a known weight and moment, the level gauge reads 20 mL
@@ -402,7 +428,7 @@ because the package is not installed. The tests cover:
 
 ## What is and is not verified
 
-Verified by running the code: the two reference robots (numbers in the table above); part models
+Verified by running the code: the three reference robots (numbers in the table above); part models
 change looks only (the tests above); the showcase designs assemble with the current kit.
 
 Not verified, or known limits:
@@ -412,9 +438,13 @@ Not verified, or known limits:
 - **No model has been run through this track yet.** This branch has no model runner and no model
   results. The 30-run allowance is a counter in a local file, and the controller sandbox stops
   accidents and casual shortcuts; it is not a security boundary.
-- **Only t3_lid and t5_pour have a working reference.** `reference/t1_reach` costs $493.40 against
-  the $400 budget of `t1_reach`, so `run` rejects it before simulation. For t1, t2, t4, t6 and t7
-  nothing here shows that the task can be solved within its budget.
+- **Only t1_reach, t3_lid and t5_pour have a working reference.** For t2, t4, t6 and t7 nothing
+  here shows that the task can be solved within its budget.
+- **Joint modules do not fit the three cheapest tasks.** The cheapest joint module is $240 and the
+  budgets of t1 to t3 are $400 to $500, so an arm of joint modules is an option from t4 on
+  (`docs/kit.md`, "Building an arm", has the costs against every budget). A three-servo arm fits
+  the cheapest budget (the t1 reference, $373.40), and `verify` fails its frame (16.7 mm of give
+  under 0.35 kg); a `verify` result does not change a score.
 - **Rigid bodies.** Beam section and print material change mass, price and friction in simulation,
   not stiffness. `verify` is a separate calculation and does not feed the score.
 - **`verify` rests on assumptions.** Joint loads, reactions and tip-over are rigid-body statics;
@@ -428,9 +458,9 @@ Not verified, or known limits:
   left in the flask; there is no temperature model, so no thermometer. Sensor ranges and noise
   are typical figures for parts of that class, set by hand: not one maker's data sheet, not measured. Liquid is the reduced-order model above. A suction seal is a weld that
   forms within 1 mm and 10 degrees of a flat face and breaks above 6 N or 0.04 N m.
-- **Test coverage is narrow.** The tests cover part models, printed shapes, sensors and `verify`. The
-  design loader, the task scoring and the sandbox are exercised only through the two reference
-  robots.
+- **Test coverage has gaps.** The tests cover part models, printed shapes, sensors, drives, the
+  loader's error messages, `verify` and the generated docs. The task scoring is exercised only
+  through the three reference robots, and the sandbox only through them and two error cases.
 
 ## Credits
 
