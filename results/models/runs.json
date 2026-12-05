@@ -166,6 +166,14 @@
  {
   "track": "first_try",
   "wave": 2,
+  "name": "fable_5",
+  "model": "Claude Fable 5.2",
+  "self_estimate": 0.35,
+  "audit": "no tool call outside its folder"
+ },
+ {
+  "track": "first_try",
+  "wave": 2,
   "name": "fable_6",
   "model": "Claude Fable 5.2",
   "self_estimate": 0.3,

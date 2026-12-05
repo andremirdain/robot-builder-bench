@@ -25,7 +25,7 @@ rule breaks. Single clips and what the monitor saw in each are in [`media/RESULT
 <!-- headline:start -->
 **Result so far.** Given up to 25 practice episodes, **9 of 12 controllers** made
 10 of 10 acceptable plates on unseen seeds (Fable 5.2 3 of 3, Opus 5.5 2 of 3, Sonnet 5.5 3 of 3 and Haiku 5.5 1 of 3). Given no practice and one submission,
-**8 of 32 controllers** made every plate and 23 made none. With another flask or fill, 5 of the 8 first-try controllers that worked still work, and 0 of the 9 tuned by practice. [Details below.](#what-models-did-with-it)
+**9 of 33 controllers** made every plate and 23 made none. With another flask or fill, 6 of the 9 first-try controllers that worked still work, and 0 of the 9 tuned by practice. [Details below.](#what-models-did-with-it)
 <!-- headline:end -->
 
 ## Quick start
@@ -156,7 +156,7 @@ what they do not show are in [`submissions/`](submissions/README.md).
 
 | Model | First try, first brief | First try, corrected brief | With practice: up to 25 episodes |
 |---|---|---|---|
-| Fable 5.2 | **2 of 3** policies made every plate (plates of 10: 10, 0, 10) | **2 of 2** policies made every plate (plates of 10: 10, 10); 1 not finished | **3 of 3** policies made every plate (plates of 10: 10, 10, 10; episodes used: 11, 6, 5) |
+| Fable 5.2 | **2 of 3** policies made every plate (plates of 10: 10, 0, 10) | **3 of 3** policies made every plate (plates of 10: 10, 10, 10) | **3 of 3** policies made every plate (plates of 10: 10, 10, 10; episodes used: 11, 6, 5) |
 | Opus 5.5 | **1 of 3** policies made every plate (plates of 10: 0, 10, 0) | **2 of 6** policies made every plate (plates of 10: 10, 3, 0, 0, 0, 10) | **2 of 3** policies made every plate (plates of 10: 10, 9, 10; episodes used: 6, 7, 7) |
 | Sonnet 5.5 | **0 of 3** policies made every plate (plates of 10: 0, 0, 0) | **1 of 6** policies made every plate (plates of 10: 0, 10, 0, 0, 0, 0) | **3 of 3** policies made every plate (plates of 10: 10, 10, 10; episodes used: 17, 8, 14) |
 | Haiku 5.5 | **0 of 3** policies made every plate (plates of 10: 0, 0, 0) | **0 of 6** policies made every plate (plates of 10: 0, 0, 0, 0, 0, 0) | **1 of 3** policies made every plate (plates of 10: 0, 0, 10; episodes used: 24, 8, 17) |
@@ -173,16 +173,16 @@ The same policies on a bench that is not the one in the brief ([`media/models_sh
 ![Three policies that made ten of ten, on a changed flask](media/models_shifted.jpg)
 
 - **With feedback the task is within reach.** 12 practice runs: 9 then made 10 of 10 on unseen seeds (Fable 5.2 3 of 3, Opus 5.5 2 of 3, Sonnet 5.5 3 of 3 and Haiku 5.5 1 of 3), Opus 5.5 `opus_2` made 9, and 2 made none. Every run by Fable 5.2, Opus 5.5 and Sonnet 5.5 had a plate accepted within its first five practice episodes and used at most 17 of the 25. Haiku 5.5 got there in 1 of 3 runs: `haiku_3` had its first accepted plate at practice episode 13 of the 17 it used and then made 10 of 10. Its other 2 used 24 and 8 episodes and never had a plate accepted, in practice or on the unseen seeds.
-- **Without feedback most attempts make no plate.** 32 first-try policies, 320 plates: 8 policies made all ten,
-  1 made some, 23 made none. From the first brief 3 of 12 made all ten; from the corrected brief 5 of 20. (1 first-try run had not finished when this was written.)
+- **Without feedback most attempts make no plate.** 33 first-try policies, 330 plates: 9 policies made all ten,
+  1 made some, 23 made none. From the first brief 3 of 12 made all ten; from the corrected brief 6 of 21.
   A policy's plates go together: the seeds differ by millimetres.
 - **4 of the policies that made no plate were one rule short on every plate:** something squeezed or knocked too hard (Opus); the floor not covered (Sonnet); the dish open longer than 5 s (2 by Sonnet).
-- **What goes wrong unaided**, in plates out of 320: the dish open longer than 5 s (160), something squeezed or knocked too hard (155), the floor not covered (150), too little or too much agar (146), the lid not back on (127).
-- **They saw it coming, roughly.** First-try authors put their chance of an accepted plate at 0.03 to 0.40. Those whose policy made every plate had said 0.15, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30 and 0.40; those whose policy made none had said 0.03 to 0.30 (median 0.10). Opus 5.5 `opus_5` said 0.30 and made 3 of 10.
-- **Passing the test is not the same as carrying over.** The 17 policies that made ten of ten were run again on benches that break
+- **What goes wrong unaided**, in plates out of 330: the dish open longer than 5 s (160), something squeezed or knocked too hard (155), the floor not covered (150), too little or too much agar (146), the lid not back on (127).
+- **They saw it coming, roughly.** First-try authors put their chance of an accepted plate at 0.03 to 0.40. Those whose policy made every plate had said 0.15, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.35 and 0.40; those whose policy made none had said 0.03 to 0.30 (median 0.10). Opus 5.5 `opus_5` said 0.30 and made 3 of 10.
+- **Passing the test is not the same as carrying over.** The 18 policies that made ten of ten were run again on benches that break
   one promise of the brief at a time ([`results/models/SHIFTED.md`](results/models/SHIFTED.md), 3 seeds each). Moving the dish or the flask by 10 to 30 mm, or
-  swapping the Pandas for FR3 arms, cost 4 of them plates (`opus_4`, `fable_2` after practice, `fable_3` after practice, `haiku_3` after practice). Another fill (250 mL, not 150) or a smaller flask cost far more: 5 of the 8
-  first-try policies kept every plate on both (`fable_1`, `fable_3`, `opus_2`, `fable_4`, `fable_6`), and 0 of the 9 tuned by practice.
+  swapping the Pandas for FR3 arms, cost 4 of them plates (`opus_4`, `fable_2` after practice, `fable_3` after practice, `haiku_3` after practice). Another fill (250 mL, not 150) or a smaller flask cost far more: 6 of the 9
+  first-try policies kept every plate on both (`fable_1`, `fable_3`, `opus_2`, `fable_4`, `fable_5`, `fable_6`), and 0 of the 9 tuned by practice.
   The scripted reference failed both at first as well: its waiting tilt was a constant for 150 mL. It now follows the flask.
 
 So this separates things that usually come bundled: getting a physical procedure right from a
@@ -219,6 +219,9 @@ tool pose and returns tool steps for the pour arm, about 0.7 s per chunk on a la
 
 Clips: [`media/vla_subgoal_1000.mp4`](media/vla_subgoal_1000.mp4), [`media/vla_alone_1000.mp4`](media/vla_alone_1000.mp4).
 Scores: [`results/harness/`](results/harness).
+
+With the lab backdrop (`--backdrop lab`, seeds 1000 to 1002) both rows came out the same: sub-goal
+reached 0 of 3 and 3 of 3 plates accepted after the take-over; alone, 0 of 3.
 
 What this does and does not show. A VLA trained on another bench does nothing useful here
 unaided, which is what one would expect, and the 14 rules catch it. The harness makes that safe
