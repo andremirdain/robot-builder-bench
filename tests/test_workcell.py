@@ -327,3 +327,28 @@ def test_what_the_brief_says_about_the_hands_is_what_the_model_has():
         assert np.all(limits[:, 0] < obs["arms"][name]["q"]) and np.all(obs["arms"][name]["q"] < limits[:, 1])
     assert info["labware"]["dish"]["seated_lid_underside_above_bench_m"] == pytest.approx(obs["objects"]["dish_lid"]["pos"][2], abs=3e-4)
     cell.close()
+
+
+@needs_robot
+def test_a_contestant_folder_offers_only_what_its_track_allows(tmp_path):
+    import subprocess
+
+    from wetlab_bench import contest
+
+    first = contest.set_up("first_try", tmp_path / "first")
+    assert {path.name for path in first.iterdir()} == {"BRIEF.md", "PROMPT.md", "example_open_and_close.py", "wb"}
+    assert str(first) in (first / "PROMPT.md").read_text() and "no practice episodes" in (first / "PROMPT.md").read_text()
+    run = lambda folder, *words: subprocess.run(["./wb", *words], cwd=folder, capture_output=True, text=True)  # noqa: E731
+    assert "lint ok" in run(first, "lint", "--policy", "example_open_and_close.py").stdout
+    refused = run(first, "eval", "--policy", "example_open_and_close.py")
+    assert refused.returncode == 2 and "no practice episodes" in refused.stdout
+    assert "5 s" in run(first, "rules").stdout or "5 seconds" in run(first, "rules").stdout
+    practice = contest.set_up("practice", tmp_path / "practice", episodes=1)
+    assert "1 development episodes" in (practice / "PROMPT.md").read_text()
+    assert run(practice, "eval", "--policy", "example_open_and_close.py", "--held-out").returncode == 2
+    once = run(practice, "eval", "--policy", "example_open_and_close.py", "--seed", "0")
+    assert "development episodes used: 1 of 1" in once.stdout, once.stdout + once.stderr
+    assert "refused" in run(practice, "eval", "--policy", "example_open_and_close.py", "--seed", "1").stdout
+    (first / "policy.py").write_text("def act(obs):\n    return None\n")
+    with pytest.raises(FileExistsError):
+        contest.set_up("first_try", first)

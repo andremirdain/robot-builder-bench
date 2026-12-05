@@ -8,6 +8,7 @@
     brief    print the task as it is handed to whoever writes a policy
     eval     run a policy file and judge the plate it makes
     lint     check that a policy file loads and returns a well-formed action (no physics)
+    contest  set up a folder (brief, wrapper, prompt) for a model that is to write a policy
 """
 
 from __future__ import annotations
@@ -258,9 +259,16 @@ def main(argv=None) -> int:
     evaluate.add_argument("--trace", help="JSON file of what happened, five times a second")
     evaluate.add_argument("--json")
     evaluate.set_defaults(run=_eval)
+    from wetlab_bench import contest as contest_module
     from wetlab_bench.robots import BODIES
 
-    for command in (run, check, demo, brief, evaluate, lint):
+    contest = commands.add_parser("contest", description=contest_module.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    contest.add_argument("track", choices=contest_module.TRACKS)
+    contest.add_argument("folder")
+    contest.add_argument("--episodes", type=int, default=25, help="practice episodes the wrapper allows (practice track)")
+    contest.add_argument("--calc-python", help="interpreter the prompt offers for the contestant's own arithmetic; default: this one")
+    contest.set_defaults(run=contest_module.main)
+    for command in (run, check, demo, brief, evaluate, lint, contest):
         command.add_argument("--robot", default="panda", choices=sorted(BODIES), help="which arm body both arms are")
     args = parser.parse_args(argv)
     return args.run(args)

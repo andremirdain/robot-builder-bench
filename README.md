@@ -25,7 +25,7 @@ rule breaks. Single clips and what the monitor saw in each are in [`media/RESULT
 <!-- headline:start -->
 **Result so far.** Given up to 25 practice episodes, Fable 5.2, Opus 5.5 and Sonnet 5.5 each wrote a controller that
 makes 10 of 10 acceptable plates on unseen seeds; Haiku 5.5 did not make one. Given no practice and one submission,
-**1 of 9 controllers** made a plate, from 3 Claude models. [Details below.](#what-models-did-with-it)
+**3 of 18 controllers** made every plate and 14 made none. With another flask or fill, 2 of the 3 first-try controllers that worked still work, and 0 of the 3 tuned by practice. [Details below.](#what-models-did-with-it)
 <!-- headline:end -->
 
 ## Quick start
@@ -59,6 +59,7 @@ On a headless Linux machine set `MUJOCO_GL=egl` for anything that makes pictures
 | `python -m wetlab_bench brief [--first-try]` | the task as handed to whoever (or whatever) writes a policy |
 | `python -m wetlab_bench lint --policy FILE` | check that a policy loads and returns a well-formed action; runs no physics |
 | `python -m wetlab_bench eval --policy FILE [--seeds ...] [--held-out] [--trace FILE] [--stills DIR] [--video FILE]` | run a policy file and judge the plate |
+| `python -m wetlab_bench contest first_try\|practice FOLDER` | set up a folder for a model that is to write a policy: brief, example, a wrapper limited to what the track allows, and the prompt used for every run here |
 
 ## The rules
 
@@ -148,34 +149,42 @@ run on ten seeds its author never ran. Full tables are in
 [`results/models/RESULTS.md`](results/models/RESULTS.md); the policies, how the runs were made and
 what they do not show are in [`submissions/`](submissions/README.md).
 
-| Model | First try: no simulator, one submission | With practice: up to 25 episodes |
-|---|---|---|
-| Claude Fable 5.2 | not finished | **10 of 10 plates**; used 11 episodes, first accepted plate on the third |
-| Claude Opus 5.5 | 10 of 30 plates, from 3 policies; the best kept 14.0 of 14 rules | **10 of 10 plates**; used 6 episodes, first accepted plate on the third |
-| Claude Sonnet 5.5 | 0 of 30 plates, from 3 policies; the best kept 13.0 of 14 rules | **10 of 10 plates**; used 17 episodes, first accepted plate on the fifth |
-| Claude Haiku 5.5 | 0 of 30 plates, from 3 policies; the best kept 12.0 of 14 rules | **0 of 10 plates**; used 24 episodes, never had a plate accepted in practice |
+| Model | First try, first brief | First try, corrected brief | With practice: up to 25 episodes |
+|---|---|---|---|
+| Fable 5.2 | **1 of 1** policies made every plate (plates of 10: 10); 2 not finished | not finished | **10 of 10 plates**; 11 episodes used, first accepted plate on the third |
+| Opus 5.5 | **1 of 3** policies made every plate (plates of 10: 0, 10, 0) | **0 of 2** policies made every plate (plates of 10: 3, 0); 4 not finished | **10 of 10 plates**; 6 episodes used, first accepted plate on the third |
+| Sonnet 5.5 | **0 of 3** policies made every plate (plates of 10: 0, 0, 0) | **1 of 3** policies made every plate (plates of 10: 0, 10, 0); 3 not finished | **10 of 10 plates**; 17 episodes used, first accepted plate on the fifth |
+| Haiku 5.5 | **0 of 3** policies made every plate (plates of 10: 0, 0, 0) | **0 of 3** policies made every plate (plates of 10: 0, 0, 0); 3 not finished | **0 of 10 plates**; 24 episodes used, no plate accepted in practice either |
+
+"First try" means no simulator and one submission. The first brief had a wrong sentence about the
+arm and left out some measurements; the corrected one fixed that and says no more about how to do
+the task ([what differed](submissions/README.md)).
 
 ![One still per model-written policy on a held-out seed](media/models.jpg)
 
 **Video:** [`media/models_reel.mp4`](media/models_reel.mp4), the same checklist and banners as the scripted clips.
 
 - **With feedback the task is within reach of the larger models.** Fable 5.2, Opus 5.5 and Sonnet 5.5 each had a plate
-  accepted within their first five practice episodes and then made 10 of 10 on unseen seeds.
-  Haiku 5.5 used 24 episodes and never had a plate accepted, in practice or on the unseen seeds.
-- **Without feedback most controllers make no plate at all.** 9 first-try policies, 90 plates, 10 accepted:
-  1 made all ten (Opus 5.5), 8 made none. (First-try runs of Fable 5.2 had not finished when this was written.)
-- **2 more were one rule short on every plate.** One (Opus) poured 21.7 to 22.0 mL with the dish open 4.8 to 4.9 s, then, putting the lid back, brought the lid hand down on the rim of the dish with up to 97 N; the rule allows 15 N. One (Sonnet) kept every sterility rule and stopped at 18.9 to 19.1 mL, 92 to 93% of the floor, having been told that about 21 mL is needed.
-- **What goes wrong unaided:** the floor not covered (60 plates), something squeezed or knocked too hard (58 plates), the dish open longer than 5 s (49 plates), the lid not back on (48 plates), too little or too much agar (47 plates).
-- **They saw it coming.** First-try authors put their own chance of an accepted plate at
-  0.05 to 0.30; the one that worked said 0.30.
+  accepted within their first five practice episodes and then made 10 of 10 on unseen seeds. Haiku 5.5 used 24 episodes and never had a plate accepted, in practice or on the unseen seeds.
+- **Without feedback most attempts make no plate.** 18 first-try policies, 180 plates: 3 policies made all ten,
+  1 made some, 14 made none. From the first brief 2 of 10 made all ten; from the corrected brief 1 of 8. (15 first-try runs had not finished when this was written.)
+  A policy's plates go together: the seeds differ by millimetres.
+- **3 of the policies that made no plate were one rule short on every plate:** something squeezed or knocked too hard (Opus); the floor not covered (Sonnet); the dish open longer than 5 s (Sonnet).
+- **What goes wrong unaided**, in plates out of 180: something squeezed or knocked too hard (105), the dish open longer than 5 s (100), the floor not covered (100), the lid not back on (87), too little or too much agar (86).
+- **They saw it coming, roughly.** First-try authors put their chance of an accepted plate at 0.03 to 0.30. Those whose policy made every plate had said 0.15, 0.30 and 0.30; those whose policy made none had said 0.03 to 0.30 (median 0.15). Opus 5.5 `opus_5` said 0.30 and made 3 of 10.
+- **Practice fits the bench it had.** The 6 policies that made ten of ten were run again on benches that break one promise of
+  the brief at a time ([`results/models/SHIFTED.md`](results/models/SHIFTED.md), 3 seeds each). Moving the dish or the flask by 10 to 30 mm, or swapping the
+  Pandas for FR3 arms, cost none of them a plate. A different fill or a smaller flask did. Fable's first-try policy `fable_1` and Opus's first-try policy `opus_2` kept every plate; Sonnet's first-try policy `sonnet_5` lost 3 of 6, Fable's practice policy lost 3 of 6, Opus's practice policy lost 6 of 6 and Sonnet's practice policy lost 6 of 6.
+  The scripted reference failed both at first as well: its waiting tilt was a constant for 150 mL. It now follows the flask.
 
-So this separates two things that usually come bundled: getting a physical procedure right from a
-specification, and debugging towards it. A real bench sits between the two. People learn by
-practising as well, but a contaminated plate is found days later and every one costs something.
+So this separates things that usually come bundled: getting a physical procedure right from a
+specification, debugging towards it, and ending up with something that still works when the bench
+is not quite the one described. A real bench sits between them. People learn by practising as well,
+but a contaminated plate is found days later and every one costs something.
 
-Read this with its limits: three first-try runs and one practice run per model, one family of
-models, isolation by instruction and transcript audit, and no perception (poses and millilitres are
-given). The bench was corrected once after scoring began and everything was scored again; see
+Read this with its limits: a handful of first-try runs and one practice run per model, one family
+of models, isolation by instruction and transcript audit, and no perception (poses and millilitres
+are given). The bench was corrected once after scoring began and everything was scored again; see
 [`submissions/README.md`](submissions/README.md).
 <!-- results:end -->
 
@@ -209,6 +218,9 @@ What a sceptical reviewer would say, and where it stands:
 - *One task.* True.
 - *First-try failure is just a budget artefact.* It is a budget effect and that is the point of
   reporting both tracks; see the results.
+- *Ten seeds that differ by millimetres show one bench memorised.* Largely true of the policies
+  tuned by practice, less so of the first-try ones; that is what
+  [`results/models/SHIFTED.md`](results/models/SHIFTED.md) measures.
 - *Some thresholds are assumed.* They are marked in the rules table and each is one field to change.
 
 ## What is verified
@@ -221,7 +233,11 @@ Run on a laptop (MuJoCo 3.12, Python 3.12), reproducible with the commands above
 - Each of the 13 failure variants breaks the rule it was written to break on seeds 0 to 2; the rule
   monitor, not the script, makes the call. `media/RESULTS.md` lists what else falls with it.
 - On the FR3 the same holds: the reference keeps all 14 rules and each of the 13 variants breaks its
-  rule, on seeds 0 to 2. The FR3 has not been run on the held-out seeds or by a model.
+  rule, on seeds 0 to 2. On held-out seeds 1000 to 1002 the reference and the six model-written
+  policies that made ten of ten are all accepted on the FR3 as well, unchanged.
+- The reference also keeps every rule with 250 mL in the flask, and with the smaller 250 mL flask
+  the bench picks for 100 mL (seeds 1000 to 1002). It did not until its waiting tilt was made to
+  follow the flask; on the standard bench it is unchanged.
 - The model results above: every policy is in `submissions/`, every score in `results/models/`.
 - `pytest tests/test_rules.py tests/test_workcell.py`: the rule monitor on a stand-in bench, and
   the workcell in simulation.
@@ -249,7 +265,8 @@ Not verified, or known to be weak:
 | `media/` | clips, stills and the results table of the scripted runs |
 | `examples/` | a minimal policy to start from |
 | `submissions/`, `results/models/` | the policies models wrote and their scores on the held-out seeds |
-| `scripts/`, `results/`, `render/` | kit-less Isaac Lab (Newton) runs of the Arena task and their raw results; `scripts/isaac/` holds the Isaac Sim render scripts |
+| `scripts/` | `summarize_models.py`, `shift_models.py` and `film_models.py` make the tables and clips of the model runs; `scripts/isaac/` holds the Isaac Sim render scripts |
+| `results/`, `render/` | kit-less Isaac Lab (Newton) runs of the Arena task and their raw results |
 | `tests/` | rule monitor, workcell, liquid model, assets, offline Arena tests, and the tests that need Isaac Sim |
 
 ### The same protocol in Isaac Sim

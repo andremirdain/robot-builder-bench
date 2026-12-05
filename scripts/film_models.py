@@ -1,6 +1,7 @@
 """Film policies written by models on one held-out seed.
 
     python scripts/film_models.py first_try/opus_1 first_try/sonnet_3 practice/fable
+    python scripts/film_models.py practice/opus@agar_250ml      # on a bench from scripts/shift_models.py
 
 Writes ``media/model_<track>_<name>.mp4`` and ``.jpg`` for each, then ``media/models_reel.mp4`` (the
 clips end to end) and ``media/models.jpg`` (one still each). The title on screen comes from
@@ -32,15 +33,26 @@ def main() -> None:
     out = Path(args.out)
     clips, stills = [], []
     for item in args.runs:
+        item, _, shift = item.partition("@")
         track, name = item.split("/")
         model = known[(track, name)]["model"]
-        stem = out / f"model_{track}_{name}"
+        stem = out / (f"model_{track}_{name}" + (f"_{shift}" if shift else ""))
         if args.keep and stem.with_suffix(".mp4").is_file() and stem.with_suffix(".jpg").is_file():
             clips.append(stem.with_suffix(".mp4"))
             stills.append(stem.with_suffix(".jpg"))
             continue
-        film = Film(stem.with_suffix(".mp4"), f"{model.replace('Claude ', '')}: {TRACK_WORDS[track]}", f"controller written by {model}; held-out seed {args.seed}")
-        report = run_policy(FilePolicy(ROOT / "submissions" / track / name / "policy.py"), args.seed, recorder=film)
+        cell, where = None, ""
+        if shift:  # the same policy on a bench that is not the one it was written for
+            from dataclasses import replace
+
+            from shift_models import SHIFTS
+            from wetlab_bench.policy import CellLayout
+            from wetlab_bench.workcell import Workcell
+
+            words, layout, agar_ml, robot = SHIFTS[shift]
+            cell, where = Workcell(seed=args.seed, layout=replace(CellLayout(), **layout), agar_ml=agar_ml, robot=robot), f"; changed: {words}"
+        film = Film(stem.with_suffix(".mp4"), f"{model.replace('Claude ', '')}: {TRACK_WORDS[track]}", f"controller written by {model}; held-out seed {args.seed}{where}")
+        report = run_policy(FilePolicy(ROOT / "submissions" / track / name / "policy.py"), args.seed, cell=cell, recorder=film)
         film.verdict(report)
         stills.append(film.still(stem.with_suffix(".jpg"), width=960))
         film.close()
