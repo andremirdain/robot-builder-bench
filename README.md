@@ -237,7 +237,8 @@ Not verified, or known to be weak:
 - The 5 s limit is tight: the reference uses 4.6 s. Whether a careful human meets it is a question
   for the biologist.
 - No vision-language-action model has been run, and no model outside the Claude family.
-- Nothing here has been run in Isaac Sim yet; see below.
+- The 14-rule monitor runs only on the MuJoCo bench. The Isaac Lab-Arena task shares the protocol
+  numbers and the liquid model, and passes three of its five tests in Isaac Sim; see below.
 
 ## Also in this repository
 
@@ -248,12 +249,43 @@ Not verified, or known to be weak:
 | `media/` | clips, stills and the results table of the scripted runs |
 | `examples/` | a minimal policy to start from |
 | `submissions/`, `results/models/` | the policies models wrote and their scores on the held-out seeds |
-| `scripts/`, `results/`, `render/` | kit-less Isaac Lab (Newton) runs of the Arena task and their raw results |
-| `tests/` | rule monitor, workcell, liquid model, assets, offline Arena tests |
+| `scripts/`, `results/`, `render/` | kit-less Isaac Lab (Newton) runs of the Arena task and their raw results; `scripts/isaac/` holds the Isaac Sim render scripts |
+| `tests/` | rule monitor, workcell, liquid model, assets, offline Arena tests, and the tests that need Isaac Sim |
 
-The Isaac Lab-Arena task was run kit-less with the Newton solver on a laptop (six plates idle stay
-put; its scripted reference pours six valid plates). It has not been verified in Isaac Sim with
-PhysX or the RTX renderer.
+### The same protocol in Isaac Sim
+
+![The teaching lab, path-traced in Isaac Sim](media/isaac/lab_pathtraced_overview.jpg)
+
+![The task bench in that room: dish stacks, lamp, flasks](media/isaac/lab_pathtraced_plates.jpg)
+
+The room is a USD stage that `wetlab_arena` generates: 236 placements of NVIDIA SimReady and Isaac
+assets, referenced by URL, around the task bench and its labware. The pictures are path-traced
+stills (128 samples per pixel) from Isaac Sim 6.2.0, made with
+[`scripts/isaac/render_lab.py`](scripts/isaac/render_lab.py); all 236 references resolved. More
+views are in [`media/isaac/`](media/isaac), including the Arena environment itself after two
+seconds of PhysX (`arena_env_*.jpg`, six of six lids seated).
+
+The Isaac Lab-Arena task (six plates) was run on 5 December 2026 in Isaac Sim 6.2.0, PhysX on the
+GPU of an NVIDIA GB10, with [`tests/test_in_simulator.py`](tests/test_in_simulator.py), each test
+in its own process:
+
+| Test | Result |
+|---|---|
+| Six stacked plates stay put for 10 s | pass: 0.02 mm drift, 0.54 mm sink |
+| Agar mass and render meshes follow the liquid model | pass |
+| Scripted reference pours six valid plates | pass: 20.5 to 20.8 mL per plate, success at step 935 of 1035 |
+| Twelve-high stacks stay put for 10 s | **fail**: the stacks stay up and seated (1.5 mm drift, 3.2 mm sink), but one dish is still moving after 10 s |
+| Scene with the GR1 humanoid | **unreliable**: passed in two runs, died in four with a segmentation fault inside Isaac Lab's `enable_extension` while the robot's IK controller was created |
+
+Two settings had to change before anything passed. With Arena's preset of 32 velocity iterations
+the stacks of 8 g dishes flew apart within one control step, so the labware uses 1. And the dishes'
+contact offset went from 1 mm to 0.3 mm, below the thickness of a lid's top, which cut the slide of
+a twelve-high stack from 23 mm to 1.5 mm. The first run of the suite also showed a false pass: the
+scripted test accepted any termination, and the episode had ended at step 5 when the stacks blew
+up. It now requires the `success` term.
+
+Before that, the task had been run kit-less with the Newton solver on a laptop (six plates idle
+stay put; its scripted reference pours six valid plates).
 
 **Robot assembly track.** An earlier direction, where the model also designs its robot from a
 priced parts kit, lives on the branch
