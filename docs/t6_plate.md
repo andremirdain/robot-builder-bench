@@ -2,7 +2,7 @@
 
 This is the benchmark of the main track (`wetlab_bench`), with your robot in place of its two stock arms. A lidded Petri dish, a 500 mL flask of molten agar and a spirit lamp stand on the bench. Lift the lid, pour about 20 mL into the dish, put the lid back, set the flask down, and let go of everything. The plate is accepted only if all 14 rules of sterile technique and plate quality below are kept; the rules, their numbers and the monitor that checks them are the main track's own. When your controller stops (or the time limit is reached) the plate stands for 8 s, still watched, and is then judged.
 
-**Scoring.** accepted or rejected, as on the main track: score 1 if all 14 rules are kept, else 0, with the number of rules kept reported beside it. No partial credit. The result file has the main track's layout (`policy`, `accepted`, `episodes` with `passed`, `rules_kept`, `broken`, `measured`, `rules`), plus one key `builder` for the design's cost, mass, rung and hardware check.
+**Scoring.** accepted or rejected, as on the main track: score 1 if all 14 rules are kept, else 0, with the number of rules kept reported beside it. No partial credit. Over the held-out seeds a submission's headline is the main track's time score: accepted plates per hour of bench time against a par of 900, computed by the main track's own function. The result file has the main track's layout (`policy`, `accepted`, `bench_seconds`, `plates_per_hour`, `time_score`, `par_plates_per_hour`, `episodes` with `passed`, `rules_kept`, `broken`, `measured`, `rules`), plus one key `builder` for the design's cost, mass, rung and hardware check.
 
 **Budget** $2000 · **time limit** 60 s · **position jitter** ±3 mm per axis
 
@@ -31,6 +31,20 @@ These are the rules of the main track. The table is generated from `wetlab_bench
 
 Rules judged *all through* are watched at every control step from the start until the plate has stood; a rule that breaks stays broken. Distances to the flame are horizontal. The dish counts as open whenever its lid is off its seat.
 
+## The time score
+
+A plate that keeps all the rules counts; how much a submission's plates are worth depends on how long they took. The headline of a submission is its **time score**, computed by the main track's one function (`wetlab_bench.score.time_score`) from the episodes of the result file:
+
+```
+plates_per_hour = 3600 * accepted_plates / total_bench_seconds
+time_score      = min(1, plates_per_hour / par_plates_per_hour)
+```
+
+* `par_plates_per_hour` is 900: the rated throughput of a commercial plate-pouring machine for 90 mm dishes (vendor-rated figures: Systec Mediafill 900 per hour; bioMerieux APS ONE with its turbo kit 850 per hour at 18 mL; Teknolabo MiniPetri 450 to 550 per hour). It is one number, `ScoreSpec.par_plates_per_hour` in `wetlab_bench/score.py`.
+* `total_bench_seconds` adds up `measured.sim_seconds` of every held-out episode, rejected plates included: time spent on a rejected plate is still spent. An episode's seconds run from its start to the judging of the plate, the 8 s the plate stands included.
+* No plate accepted gives 0. The rules are the gate; they are not weighed against time.
+* The result file carries `bench_seconds`, `plates_per_hour`, `time_score`, `par_plates_per_hour` at its top level, as a main-track result file does.
+
 ## How the rules read for a kit-built robot
 
 The rule texts are the main track's, word for word; where they say "gripper", "fingertips" and "arms", read them for a kit-built robot as follows.
@@ -44,7 +58,7 @@ The rule texts are the main track's, word for word; where they say "gripper", "f
 * **Bench**: 0.9 x 1.6 m, larger than the bench of the practice tasks. Dish at (0.34, 0), flame at (0.262, 0), flask at (0.5, 0): the main track's layout (`CellLayout`). The dish and the flask start within 3 mm of those places; the flame does not move.
 * **Seeds**: seed N is the same bench on both tracks: same dish and flask positions, same amount of agar (150 mL within 3 %), same starting temperature. Practice seeds 0 to 4, held-out seeds 1000 to 1009, as on the main track.
 * **Time**: 60 s for the controller, then the plate stands for 8 s with every drive holding its last command, and is judged.
-* **Verdict**: accepted or rejected. `run` prints every rule with pass or fail, when it broke and why, and the measured numbers, and writes them to `result.json` in the main track's layout; `submit` writes the same for the held-out seeds.
+* **Verdict**: accepted or rejected, then the time score. `run` prints every rule with pass or fail, when it broke and why, the measured numbers and the time score, and writes them to `result.json` in the main track's layout; `submit` writes the same for the held-out seeds.
 * **What differs**: the robot is yours, it costs money, and your controller reads only its own encoders and the sensors you bought. A policy on the main track is handed object poses and millilitres at every step; yours is not.
 
 What the controller receives as `info["task"]` (seed 0; `targets`, when present, change with the seed; `agar_ml_at_start` and `agar_c_at_start`, this seed's two start quantities, are added when the episode starts):

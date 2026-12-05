@@ -336,8 +336,10 @@ class Plate(Task):
     )
     scoring = (
         f"accepted or rejected, as on the main track: score 1 if all {len(plate.RULES)} rules are kept, else 0, with the number of rules kept "
-        "reported beside it. No partial credit. The result file has the main track's layout (`policy`, `accepted`, `episodes` with "
-        "`passed`, `rules_kept`, `broken`, `measured`, `rules`), plus one key `builder` for the design's cost, mass, rung and hardware check."
+        "reported beside it. No partial credit. Over the held-out seeds a submission's headline is the main track's time score: accepted plates "
+        f"per hour of bench time against a par of {plate.SCORE.par_plates_per_hour:g}, computed by the main track's own function. The result file has "
+        f"the main track's layout (`policy`, `accepted`, `{'`, `'.join(plate.RESULT_KEYS)}`, `episodes` with "
+        f"`{'`, `'.join(key for key in plate.EPISODE_KEYS if key not in ('seed', 'ended', 'error'))}`), plus one key `builder` for the design's cost, mass, rung and hardware check."
     )
 
     def scene_for(self, seed: int, rng) -> TaskScene:

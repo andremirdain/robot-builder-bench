@@ -209,6 +209,7 @@ def cmd_run(args) -> int:
             _print("measured: " + json.dumps(episode["measured"]))
         if not episodes:
             _print("no plate was made (nothing was simulated), so nothing was judged.")
+        _print(plate.in_words(plate.time_score(episodes)))
         charged = 0 if args.no_ledger or rung < 4 else 1  # this run, which is counted below
         extras = builder_extras(submission, task, args.design, rung, reasons, None if args.no_ledger else ledger.used(task.id) + charged)
         extras["episodes"] = [{"seed": args.seed, "rung": rung, "ended": result.ended, "events": result.events, "sim_seconds": round(result.sim_seconds, 2), "controller_seconds": round(result.controller_seconds, 3), "issues": [str(i) for i in result.issues], "trace": result.trace}]
@@ -272,6 +273,7 @@ def _submit_plate(args, task, submission, summary: dict, out: Path) -> int:
     if episodes:
         kept = sum(episode["rules_kept"] for episode in episodes) / len(episodes)
         _print(f"{card['accepted']} of {len(episodes)} plates accepted; {kept:.1f} of {len(episodes[0]['rules'])} rules kept on average")
+    _print(plate.in_words(plate.time_score(episodes)))
     if len(episodes) < len(rows):
         _print(f"{len(rows) - len(episodes)} of {len(rows)} episodes were not simulated, so no plate was judged in them: " + "; ".join(extras["reasons"] or [summary["rung_name"]]))
     verdict = extras["verify"]["verdict"] or f"not available ({extras['verify'].get('error', '')})"

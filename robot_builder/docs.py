@@ -303,6 +303,10 @@ def plate_rules_markdown(heading: str = "##") -> str:
         "Rules judged *all through* are watched at every control step from the start until the plate has stood; a rule that breaks "
         "stays broken. Distances to the flame are horizontal. The dish counts as open whenever its lid is off its seat.",
         "",
+        f"{heading} The time score",
+        "",
+        plate.time_score_markdown(),
+        "",
         f"{heading} How the rules read for a kit-built robot",
         "",
         plate.KIT_READING[0],
@@ -318,8 +322,8 @@ def plate_rules_markdown(heading: str = "##") -> str:
         f"{plate.AGAR_TOLERANCE * 100:g} %), same starting temperature. Practice seeds {plate.DEV_SEEDS[0]} to {plate.DEV_SEEDS[-1]}, held-out seeds "
         f"{plate.HELD_OUT_SEEDS[0]} to {plate.HELD_OUT_SEEDS[-1]}, as on the main track.",
         f"* **Time**: {plate.TIME_LIMIT_S:g} s for the controller, then the plate stands for {plate.STAND_S:g} s with every drive holding its last command, and is judged.",
-        "* **Verdict**: accepted or rejected. `run` prints every rule with pass or fail, when it broke and why, and the measured numbers, and writes them "
-        "to `result.json` in the main track's layout; `submit` writes the same for the held-out seeds.",
+        "* **Verdict**: accepted or rejected, then the time score. `run` prints every rule with pass or fail, when it broke and why, the measured numbers "
+        "and the time score, and writes them to `result.json` in the main track's layout; `submit` writes the same for the held-out seeds.",
         "* **What differs**: the robot is yours, it costs money, and your controller reads only its own encoders and the sensors you bought. "
         "A policy on the main track is handed object poses and millilitres at every step; yours is not.",
     ]

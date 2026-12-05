@@ -11,6 +11,8 @@ Nothing here restates a rule or a number. They are imported:
 * ``CellLayout`` from ``wetlab_bench.workcell``: where the dish, the flask and the flame stand;
 * ``wetlab_bench.labware``: the scene itself (bench, dish, flask, lamp);
 * ``TIME_LIMIT_S``, ``STAND_S``, ``DEV_SEEDS`` and ``HELD_OUT_SEEDS`` from ``wetlab_bench.policy``;
+* ``time_score``, ``result_record``, ``ScoreSpec`` and the keys of a result file from ``wetlab_bench.score``:
+  what a submission's plates are worth once time is counted, and how a result file is laid out;
 * the measuring code (positions, tilt, speed, the pouring lip, millilitres, the contact scan) from
   ``Workcell`` itself, run on this track's model by ``KitCell``.
 
@@ -27,16 +29,18 @@ import numpy as np
 from robot_builder.kit import CATALOGUE
 from wetlab_bench import labware as bench_labware
 from wetlab_bench.policy import DEV_SEEDS, HELD_OUT_SEEDS, STAND_S, TIME_LIMIT_S
+from wetlab_bench import score as bench_score
 from wetlab_bench.rules import RULES, RuleMonitor, RuleSpec
+from wetlab_bench.score import EPISODE_KEYS, PAR_SOURCE, RESULT_KEYS, ScoreSpec, in_words, result_record, time_score
 from wetlab_bench.workcell import CONTROL_DT, CellLayout, Workcell
 
 SPEC = RuleSpec()  # the main track's numbers, as it runs them
+SCORE = ScoreSpec()  # the main track's par for the time score
 LAYOUT = CellLayout()  # the main track's bench
 AGAR_ML = 150.0  # ``Workcell``'s default amount of agar in the flask
 AGAR_TOLERANCE = 0.03  # the flask starts within this fraction of it, as in ``Workcell.__init__``
 
-# The keys of one episode in a main-track result file (``python -m wetlab_bench eval --json``), in its order.
-EPISODE_KEYS = ("seed", "passed", "rules_kept", "broken", "ended", "error", "measured", "rules")
+# ``EPISODE_KEYS`` (one episode of a result file) and ``RESULT_KEYS`` (the time score at its top level) are the main track's.
 # How this track's episode endings read in the main track's words. Endings the main track cannot
 # have (a design that fell off the bench, a controller over its time budget) keep their own name.
 ENDED = {"controller_done": "policy_finished", "controller_error": "policy_error", "time_limit": "time_limit", "physics_unstable": "physics_unstable"}
@@ -215,10 +219,39 @@ def episode_card(seed: int, report: dict, ended: str, error: str = "") -> dict:
     return {key: row[key] for key in EPISODE_KEYS}
 
 
-def score_card(policy: str, episodes: list, builder: dict) -> dict:
-    """A result file in the main track's schema (``policy``, ``accepted``, ``episodes``), with everything
-    that exists only on this track under the one key ``builder``."""
-    return {"policy": policy, "accepted": sum(bool(episode["passed"]) for episode in episodes), "episodes": episodes, "builder": builder}
+def score_card(policy: str, episodes: list, builder: dict, score: ScoreSpec | None = None) -> dict:
+    """A result file as the main track writes it: ``wetlab_bench.score.result_record`` (``policy``, ``accepted``, the
+    time score, ``episodes``), then everything that exists only on this track under the one key ``builder``.
+
+    The time score is computed there and nowhere else, from ``passed`` and ``measured["sim_seconds"]`` of each episode.
+    An episode's seconds are the monitor's (``RuleMonitor.report``), so they mean what they mean on the main track:
+    bench time from the start of the episode to the judging of the plate, the time it stands included."""
+    return {**result_record(policy, episodes, score), "builder": builder}
+
+
+def time_score_formula() -> list:
+    """The formula of the time score, as the main track states it: the indented lines of ``wetlab_bench.score``'s own description."""
+    return [line.strip() for line in (bench_score.__doc__ or "").splitlines() if line.startswith("    ") and " = " in line]
+
+
+def time_score_markdown(score: ScoreSpec = SCORE) -> str:
+    """The time score in a brief: the main track's formula, its par and where the par comes from, all read from ``wetlab_bench.score``."""
+    return "\n".join(
+        [
+            "A plate that keeps all the rules counts; how much a submission's plates are worth depends on how long they took. The headline of a "
+            "submission is its **time score**, computed by the main track's one function (`wetlab_bench.score.time_score`) from the episodes of the result file:",
+            "",
+            "```",
+            *time_score_formula(),
+            "```",
+            "",
+            f"* `par_plates_per_hour` is {score.par_plates_per_hour:g}: {PAR_SOURCE}. It is one number, `ScoreSpec.par_plates_per_hour` in `wetlab_bench/score.py`.",
+            f"* `total_bench_seconds` adds up `measured.sim_seconds` of every held-out episode, rejected plates included: time spent on a rejected plate is still spent. "
+            f"An episode's seconds run from its start to the judging of the plate, the {STAND_S:g} s the plate stands included.",
+            "* No plate accepted gives 0. The rules are the gate; they are not weighed against time.",
+            f"* The result file carries `{'`, `'.join(RESULT_KEYS)}` at its top level, as a main-track result file does.",
+        ]
+    )
 
 
 def checklist(card: dict) -> str:
@@ -245,4 +278,4 @@ def task_info(spec: RuleSpec = SPEC, layout: CellLayout = LAYOUT) -> dict:
     }
 
 
-__all__ = ["DEV_SEEDS", "HELD_OUT_SEEDS", "LAYOUT", "SPEC", "STAND_S", "TIME_LIMIT_S", "KitCell", "PlateJudge", "checklist", "episode_card", "rule_list", "rules_markdown", "score_card", "seed_scene", "scene_layout", "task_info"]
+__all__ = ["DEV_SEEDS", "EPISODE_KEYS", "HELD_OUT_SEEDS", "LAYOUT", "RESULT_KEYS", "SCORE", "SPEC", "STAND_S", "TIME_LIMIT_S", "KitCell", "PlateJudge", "checklist", "episode_card", "in_words", "rule_list", "rules_markdown", "score_card", "seed_scene", "scene_layout", "task_info", "time_score", "time_score_formula", "time_score_markdown"]
