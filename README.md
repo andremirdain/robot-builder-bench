@@ -266,7 +266,32 @@ both and requires identical measurements. It is a picture, not a room: things in
 as a camera moves, nothing in it can be touched, and the bench's own lighting does not change. The
 clutter on the bench has no mass and touches nothing, so an arm could pass through it; it stands
 where the reference's arms do not go.
-Running the whole two-arm task inside Isaac Sim is not built.
+
+**The same episode inside the room.** An episode from the bench can be replayed, picture by picture,
+inside the lab room itself in Isaac Sim, from the same camera places a policy is given:
+
+```bash
+python scripts/record_trajectory.py --seed 1000 --out reference_1000.json
+```
+
+```bash
+python scripts/isaac/replay_in_lab.py --trajectory reference_1000.json --out replay_out --spp 64 --every 2
+```
+
+The first runs on a laptop and records the pose of every arm link and piece of labware at 25 Hz
+(any policy file with `--policy`); the second needs Isaac Sim 6.x and an RTX GPU, and without
+`--spp` uses the real-time ray tracer.
+
+![The scripted reference on held-out seed 1000, replayed in the lab room and path-traced](media/isaac/replay_pathtraced.jpg)
+
+![The bench's own pictures above, the replay in the room below, at the same instants](media/isaac/replay_compare.jpg)
+
+The whole episode as a film: [`media/isaac_replay_1000.mp4`](media/isaac_replay_1000.mp4) (real-time ray tracing,
+0.3 s per picture). It is a replay for pictures: the bench (MuJoCo) still decides whether the plate
+is accepted, no physics runs and no rule is checked in Isaac Sim, there is no stream of agar, and
+clear plastic is a simple see-through material. It was run once, on one machine; what was and was
+not checked is in [`scripts/isaac/REPLAY.md`](scripts/isaac/REPLAY.md).
+Running the whole two-arm task with physics inside Isaac Sim is not built.
 
 **Demonstrations for training.** `python -m wetlab_bench demos --out demos --seeds 0 1 2 3 4` writes one
 file per seed with what a camera-driven policy would have lived through while the scripted reference
@@ -357,7 +382,7 @@ Not verified, or known to be weak:
 | `examples/` | a minimal policy to start from |
 | `submissions/`, `results/models/` | the policies models wrote and their scores on the held-out seeds |
 | `results/harness/` | scores of the VLA-in-the-loop runs |
-| `scripts/` | `summarize_models.py`, `shift_models.py` and `film_models.py` make the tables and clips of the model runs; `make_backdrop.py` lays the lab pictures out for the bench cameras; `film_cameras.py` films an episode through the cameras a policy gets; `serve_openvla.py` serves OpenVLA to the harness; `scripts/isaac/` holds the Isaac Sim render scripts |
+| `scripts/` | `summarize_models.py`, `shift_models.py` and `film_models.py` make the tables and clips of the model runs; `make_backdrop.py` lays the lab pictures out for the bench cameras; `film_cameras.py` films an episode through the cameras a policy gets; `serve_openvla.py` serves OpenVLA to the harness; `record_trajectory.py` records an episode for replay; `scripts/isaac/` holds the Isaac Sim render and replay scripts |
 | `results/`, `render/` | kit-less Isaac Lab (Newton) runs of the Arena task and their raw results |
 | `tests/` | rule monitor, workcell, liquid model, assets, offline Arena tests, and the tests that need Isaac Sim |
 
