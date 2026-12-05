@@ -220,6 +220,8 @@ class Episode:
 
         self._torch = torch
         self.liquid = LiquidSim(self.scene.spec, 1, seed=int(self.rng.integers(1 << 30)))
+        # Dish k of the scene is plate k of the liquid model; plates beyond the scene's dishes are parked (see _scene_state).
+        assert len(self.dish_ids) <= self.liquid.num_plates, f"{self.task.id} puts {len(self.dish_ids)} dishes on the bench but its protocol has {self.liquid.num_plates} plates"
         self.liquid.flask_volume *= self.scene.agar_scale
         self._previous_state = None
         self._flask_mass_written = None
@@ -738,6 +740,13 @@ class Episode:
         additive = pose(self.additive_body, [9.0, 8.0, 0.0])
         bases = [pose(self.base_body[k], None) for k in self.dish_ids]
         lids = [pose(self.lid_body[k], None) for k in self.dish_ids]
+        # The liquid model carries every plate of the protocol, and a protocol has at least one. A plate with no
+        # dish in this scene (t4_carry has none) stands closed and far off the bench, like the flask, the small
+        # vessel and the lamp of a scene without them. Left out, the dish tensors would have no pose axis at all.
+        for spare in range(self.liquid.num_plates - len(self.dish_ids)):
+            parked = [9.0 + 0.2 * spare, 6.0, 0.0]
+            bases.append(pose(-1, parked))
+            lids.append(pose(-1, [parked[0], parked[1], self.scene.spec.dish.lid_seat_offset_m]))
         lamp = self.scene.layout.lamp_xy or (9.0, 7.0)
         tensor = lambda value: torch.tensor(value, dtype=torch.float32)  # noqa: E731
         return SceneState(
@@ -895,7 +904,7 @@ class Episode:
         if self.liquid is not None:
             row["liquid"] = {
                 "flask_ml": round(float(self.liquid.flask_volume[0]) / ML, 1),
-                "dish_ml": [round(float(v) / ML, 1) for v in self.liquid.dish_volume[0]],
+                "dish_ml": [round(float(v) / ML, 1) for v in self.liquid.dish_volume[0, : len(self.dish_ids)]],
                 "spilled_ml": round(float(self.liquid.total_spill[0]) / ML, 1),
             }
         return row
