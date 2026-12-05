@@ -1,6 +1,6 @@
 # wetlab-bench: can a model run a robot through real lab work without breaking sterile technique?
 
-**[Watch the Isaac Sim aspiration videos](https://kadenpriebe.github.io/robot-builder-bench/)**. Start with the 41-second hackathon demo, then choose the front camera, the full passing run, or a failure by name. The [scoring records](results/aspiration) show which checks each run passed.
+**[Cell culture video gallery and 10 benchmark rules](media/ASPIRATION.md)** · Watch the 41-second Isaac Sim demo, compare the passing run with three failures, and inspect the recorded scores.
 
 A robotics benchmark built around one step of a real microbiology protocol: **pouring an agar
 plate**. Two stock robot arms stand at a lab bench with a Petri dish, a flask of molten agar and a
