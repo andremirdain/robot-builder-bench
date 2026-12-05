@@ -5,6 +5,7 @@
  "plates_per_hour": 0.0,
  "time_score": 0.0,
  "par_plates_per_hour": 900.0,
+ "standing_seconds": 8.0,
  "episodes": [
   {
    "seed": 1000,

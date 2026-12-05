@@ -67,6 +67,7 @@ def test_the_rules_and_the_monitor_are_the_main_tracks_own_objects():
     assert plate.bench_labware is bench_labware
     # the time score and the layout of a result file are the main track's too
     assert plate.time_score is score.time_score and plate.result_record is score.result_record and plate.in_words is score.in_words
+    assert plate.ceiling is score.ceiling and plate.STAND_S == score.STANDING_SECONDS  # the standing time that is in every episode's clock
     assert plate.ScoreSpec is score.ScoreSpec and plate.SCORE == score.ScoreSpec()
     assert plate.EPISODE_KEYS is score.EPISODE_KEYS and plate.RESULT_KEYS is score.RESULT_KEYS
     # the measuring code of the builder track's view is the Workcell's, function for function
@@ -75,7 +76,7 @@ def test_the_rules_and_the_monitor_are_the_main_tracks_own_objects():
 
 
 def test_every_number_of_the_plate_task_is_the_main_tracks():
-    assert PLATE.time_limit_s == policy.TIME_LIMIT_S and PLATE.stand_s == policy.STAND_S
+    assert PLATE.time_limit_s == policy.TIME_LIMIT_S and PLATE.stand_s == policy.STAND_S == score.STANDING_SECONDS
     assert PLATE.held_out == tuple(policy.HELD_OUT_SEEDS) and evaluate.held_out_seeds(None, PLATE) == list(policy.HELD_OUT_SEEDS)
     assert tuple(evaluate.DEV_SEEDS) == tuple(policy.DEV_SEEDS)
     assert PLATE.bench == workcell.CellLayout().bench_size and PLATE.jitter_m == workcell.CellLayout().jitter_m
@@ -120,11 +121,14 @@ def test_the_brief_states_the_rules_in_the_main_tracks_words(capsys):
     assert table in brief and table in ladder
     # the time score: the main track's formula, its par and the par's source, read from wetlab_bench.score
     formula = plate.time_score_formula()
-    assert len(formula) == 2 and formula[0].startswith("plates_per_hour = ") and formula[1].startswith("time_score ")
-    for text in (*formula, score.PAR_SOURCE, f"`par_plates_per_hour` is {score.ScoreSpec().par_plates_per_hour:g}:", "`wetlab_bench.score.time_score`"):
+    par, most = score.ScoreSpec().par_plates_per_hour, score.ceiling()
+    assert formula == ["plates_per_hour = 3600 * accepted_plates / total_bench_seconds", f"time_score      = min(1, plates_per_hour / {par:g})"]
+    assert all(line.replace(f"{par:g})", "par_plates_per_hour)") in score.__doc__ for line in formula)  # the main track's own lines
+    said = (*formula, f"Par is {par:g} plates per hour: {score.PAR_IN_SHORT}.", f"more than {most['plates_per_hour']:.0f} plates per hour", f"the fixed {score.STANDING_SECONDS:g} s", "`wetlab_bench.score.time_score`")
+    for text in (*said, *score.RESULT_KEYS):
         assert text in brief and text in ladder, text
-    assert all(line in score.__doc__ for line in formula)
-    assert "`par_plates_per_hour` is 1234:" in plate.time_score_markdown(score.ScoreSpec(par_plates_per_hour=1234.0))  # one number, one place
+    changed = plate.time_score_markdown(score.ScoreSpec(par_plates_per_hour=300.0))  # one number, one place
+    assert "plates_per_hour / 300)" in changed and "Par is 300 plates per hour" in changed and "a time score of" not in changed
     data = docs.task_data(PLATE)
     assert data["info_task"]["rules"] == plate.rule_list() and data["time_limit_s"] == policy.TIME_LIMIT_S
 
@@ -145,6 +149,12 @@ def test_both_briefs_state_the_same_rules():
     main_brief, builder_brief = brief(), docs.task_markdown(PLATE)
     for text in rules.RuleSpec().texts().values():
         assert text in main_brief and text in builder_brief
+    # and the same time score: the formula lines, the sentence about par, what no plate earns, the ceiling
+    most = score.ceiling()
+    for text in (*plate.time_score_formula(), f"Par is {score.ScoreSpec().par_plates_per_hour:g} plates per hour: {score.PAR_IN_SHORT}.", "With no plate accepted the score is 0."):
+        assert text in main_brief and text in builder_brief, text
+    assert f"more than {most['plates_per_hour']:.0f} plates" in main_brief and f"more than {most['plates_per_hour']:.0f} plates per hour" in builder_brief
+    assert f"a time score of {most['time_score']:.2f}" in main_brief and f"a time score of {most['time_score']:.2f}" in builder_brief
 
 
 # -- (b) the same outcome, the same verdict: on a stand-in bench -------------------------------------
@@ -438,6 +448,7 @@ def check_card(card, seeds):
         assert episode["measured"]["sim_seconds"] == pytest.approx(workcell.CONTROL_DT + policy.STAND_S)
     assert card["accepted"] == 0 and card["time_score"] == 0.0 and card["plates_per_hour"] == 0.0  # no plate accepted, however fast
     assert card["bench_seconds"] == pytest.approx(len(seeds) * (workcell.CONTROL_DT + policy.STAND_S)) and card["par_plates_per_hour"] == score.ScoreSpec().par_plates_per_hour
+    assert card["standing_seconds"] == score.STANDING_SECONDS == PLATE.stand_s  # the stand each of these episodes was run with
     extras = card["builder"]
     for key in ("kit_version", "task", "task_version", "cost", "budget", "mass_kg", "parts", "rung", "rung_name", "verify"):
         assert key in extras, key

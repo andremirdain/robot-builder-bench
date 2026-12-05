@@ -2,7 +2,7 @@
 
 This is the benchmark of the main track (`wetlab_bench`), with your robot in place of its two stock arms. A lidded Petri dish, a 500 mL flask of molten agar and a spirit lamp stand on the bench. Lift the lid, pour about 20 mL into the dish, put the lid back, set the flask down, and let go of everything. The plate is accepted only if all 14 rules of sterile technique and plate quality below are kept; the rules, their numbers and the monitor that checks them are the main track's own. When your controller stops (or the time limit is reached) the plate stands for 8 s, still watched, and is then judged.
 
-**Scoring.** accepted or rejected, as on the main track: score 1 if all 14 rules are kept, else 0, with the number of rules kept reported beside it. No partial credit. Over the held-out seeds a submission's headline is the main track's time score: accepted plates per hour of bench time against a par of 900, computed by the main track's own function. The result file has the main track's layout (`policy`, `accepted`, `bench_seconds`, `plates_per_hour`, `time_score`, `par_plates_per_hour`, `episodes` with `passed`, `rules_kept`, `broken`, `measured`, `rules`), plus one key `builder` for the design's cost, mass, rung and hardware check.
+**Scoring.** accepted or rejected, as on the main track: score 1 if all 14 rules are kept, else 0, with the number of rules kept reported beside it. No partial credit. Over the held-out seeds a submission's headline is the main track's time score: accepted plates per hour of bench time against a par of 900, computed by the main track's own function. The result file has the main track's layout (`policy`, `accepted`, `bench_seconds`, `plates_per_hour`, `time_score`, `par_plates_per_hour`, `standing_seconds`, `episodes` with `passed`, `rules_kept`, `broken`, `measured`, `rules`), plus one key `builder` for the design's cost, mass, rung and hardware check.
 
 **Budget** $2000 · **time limit** 60 s · **position jitter** ±3 mm per axis
 
@@ -33,17 +33,19 @@ Rules judged *all through* are watched at every control step from the start unti
 
 ## The time score
 
-A plate that keeps all the rules counts; how much a submission's plates are worth depends on how long they took. The headline of a submission is its **time score**, computed by the main track's one function (`wetlab_bench.score.time_score`) from the episodes of the result file:
+Your final design and controller are run on the main track's held-out seeds (10 of them), one plate per seed. The headline is the **time score**: accepted plates per hour of bench time, as a fraction of par. It is computed by the main track's one function (`wetlab_bench.score.time_score`) from the episodes of the result file.
 
 ```
 plates_per_hour = 3600 * accepted_plates / total_bench_seconds
-time_score      = min(1, plates_per_hour / par_plates_per_hour)
+time_score      = min(1, plates_per_hour / 900)
 ```
 
-* `par_plates_per_hour` is 900: the rated throughput of a commercial plate-pouring machine for 90 mm dishes (vendor-rated figures: Systec Mediafill 900 per hour; bioMerieux APS ONE with its turbo kit 850 per hour at 18 mL; Teknolabo MiniPetri 450 to 550 per hour). It is one number, `ScoreSpec.par_plates_per_hour` in `wetlab_bench/score.py`.
-* `total_bench_seconds` adds up `measured.sim_seconds` of every held-out episode, rejected plates included: time spent on a rejected plate is still spent. An episode's seconds run from its start to the judging of the plate, the 8 s the plate stands included.
-* No plate accepted gives 0. The rules are the gate; they are not weighed against time.
-* The result file carries `bench_seconds`, `plates_per_hour`, `time_score`, `par_plates_per_hour` at its top level, as a main-track result file does.
+* `accepted_plates` is how many of those plates were accepted, which takes all 14 rules. A rejected plate earns nothing, however fast it was made and however many rules it kept.
+* `total_bench_seconds` is the simulated time of all those episodes added up, accepted or not: time spent on a rejected plate is still spent. An episode's time runs from its start until it ends (your controller says `done`, the 60 s limit is reached, or your code fails), plus the 8 s the plate then stands. It is `measured.sim_seconds` in the result file, read from the same clock by the same monitor as on the main track.
+* With no plate accepted the score is 0. A design that is refused before the episode has no episodes at all: no plates, no bench time, 0.
+* Par is 900 plates per hour: the vendor rating of a commercial plate-pouring machine (Systec Mediafill, up to 900 Petri dishes per hour). It is a marketing rating of a dedicated machine, not a measurement.
+* The clock includes the fixed 8 s every poured plate must stand before it is judged, so no robot can make more than 450 plates per hour here, a time score of 0.50.
+* The result file carries `bench_seconds`, `plates_per_hour`, `time_score`, `par_plates_per_hour`, `standing_seconds` at its top level, as a main-track result file does.
 
 ## How the rules read for a kit-built robot
 

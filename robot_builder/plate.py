@@ -11,8 +11,9 @@ Nothing here restates a rule or a number. They are imported:
 * ``CellLayout`` from ``wetlab_bench.workcell``: where the dish, the flask and the flame stand;
 * ``wetlab_bench.labware``: the scene itself (bench, dish, flask, lamp);
 * ``TIME_LIMIT_S``, ``STAND_S``, ``DEV_SEEDS`` and ``HELD_OUT_SEEDS`` from ``wetlab_bench.policy``;
-* ``time_score``, ``result_record``, ``ScoreSpec`` and the keys of a result file from ``wetlab_bench.score``:
-  what a submission's plates are worth once time is counted, and how a result file is laid out;
+* ``time_score``, ``result_record``, ``ScoreSpec``, ``ceiling`` and the keys of a result file from
+  ``wetlab_bench.score``: what a submission's plates are worth once time is counted, the most
+  anything can score, and how a result file is laid out;
 * the measuring code (positions, tilt, speed, the pouring lip, millilitres, the contact scan) from
   ``Workcell`` itself, run on this track's model by ``KitCell``.
 
@@ -31,7 +32,7 @@ from wetlab_bench import labware as bench_labware
 from wetlab_bench.policy import DEV_SEEDS, HELD_OUT_SEEDS, STAND_S, TIME_LIMIT_S
 from wetlab_bench import score as bench_score
 from wetlab_bench.rules import RULES, RuleMonitor, RuleSpec
-from wetlab_bench.score import EPISODE_KEYS, PAR_SOURCE, RESULT_KEYS, ScoreSpec, in_words, result_record, time_score
+from wetlab_bench.score import EPISODE_KEYS, PAR_IN_SHORT, RESULT_KEYS, ScoreSpec, ceiling, in_words, result_record, time_score
 from wetlab_bench.workcell import CONTROL_DT, CellLayout, Workcell
 
 SPEC = RuleSpec()  # the main track's numbers, as it runs them
@@ -229,26 +230,37 @@ def score_card(policy: str, episodes: list, builder: dict, score: ScoreSpec | No
     return {**result_record(policy, episodes, score), "builder": builder}
 
 
-def time_score_formula() -> list:
-    """The formula of the time score, as the main track states it: the indented lines of ``wetlab_bench.score``'s own description."""
-    return [line.strip() for line in (bench_score.__doc__ or "").splitlines() if line.startswith("    ") and " = " in line]
+def time_score_formula(score: ScoreSpec = SCORE) -> list:
+    """The formula of the time score as the main track's brief prints it: the indented lines of ``wetlab_bench.score``'s
+    own description, with par as its number."""
+    lines = [line.strip() for line in (bench_score.__doc__ or "").splitlines() if line.startswith("    ") and " = " in line]
+    return [line.replace("par_plates_per_hour", f"{score.par_plates_per_hour:g}") for line in lines]
 
 
 def time_score_markdown(score: ScoreSpec = SCORE) -> str:
-    """The time score in a brief: the main track's formula, its par and where the par comes from, all read from ``wetlab_bench.score``."""
+    """The time score in a brief, said as the main track's brief says it (``wetlab_bench.brief``, version "timed"). Every
+    number and the sentence about par are read from ``wetlab_bench.score``; nothing is computed here."""
+    par, most = score.par_plates_per_hour, ceiling(score)  # the most: a plate that took no time at all but its stand
+    capped = f", a time score of {most['time_score']:.2f}" if most["time_score"] < 1 else ""
     return "\n".join(
         [
-            "A plate that keeps all the rules counts; how much a submission's plates are worth depends on how long they took. The headline of a "
-            "submission is its **time score**, computed by the main track's one function (`wetlab_bench.score.time_score`) from the episodes of the result file:",
+            f"Your final design and controller are run on the main track's held-out seeds ({len(HELD_OUT_SEEDS)} of them), one plate per seed. The headline "
+            "is the **time score**: accepted plates per hour of bench time, as a fraction of par. It is computed by the main track's one function "
+            "(`wetlab_bench.score.time_score`) from the episodes of the result file.",
             "",
             "```",
-            *time_score_formula(),
+            *time_score_formula(score),
             "```",
             "",
-            f"* `par_plates_per_hour` is {score.par_plates_per_hour:g}: {PAR_SOURCE}. It is one number, `ScoreSpec.par_plates_per_hour` in `wetlab_bench/score.py`.",
-            f"* `total_bench_seconds` adds up `measured.sim_seconds` of every held-out episode, rejected plates included: time spent on a rejected plate is still spent. "
-            f"An episode's seconds run from its start to the judging of the plate, the {STAND_S:g} s the plate stands included.",
-            "* No plate accepted gives 0. The rules are the gate; they are not weighed against time.",
+            f"* `accepted_plates` is how many of those plates were accepted, which takes all {len(RULES)} rules. A rejected plate earns nothing, however fast "
+            "it was made and however many rules it kept.",
+            "* `total_bench_seconds` is the simulated time of all those episodes added up, accepted or not: time spent on a rejected plate is still spent. "
+            f"An episode's time runs from its start until it ends (your controller says `done`, the {TIME_LIMIT_S:g} s limit is reached, or your code fails), "
+            f"plus the {STAND_S:g} s the plate then stands. It is `measured.sim_seconds` in the result file, read from the same clock by the same monitor as on the main track.",
+            "* With no plate accepted the score is 0. A design that is refused before the episode has no episodes at all: no plates, no bench time, 0.",
+            f"* Par is {par:g} plates per hour: {PAR_IN_SHORT}.",
+            f"* The clock includes the fixed {STAND_S:g} s every poured plate must stand before it is judged, so no robot can make more than "
+            f"{most['plates_per_hour']:.0f} plates per hour here{capped}.",
             f"* The result file carries `{'`, `'.join(RESULT_KEYS)}` at its top level, as a main-track result file does.",
         ]
     )
@@ -278,4 +290,4 @@ def task_info(spec: RuleSpec = SPEC, layout: CellLayout = LAYOUT) -> dict:
     }
 
 
-__all__ = ["DEV_SEEDS", "EPISODE_KEYS", "HELD_OUT_SEEDS", "LAYOUT", "RESULT_KEYS", "SCORE", "SPEC", "STAND_S", "TIME_LIMIT_S", "KitCell", "PlateJudge", "checklist", "episode_card", "in_words", "rule_list", "rules_markdown", "score_card", "seed_scene", "scene_layout", "task_info", "time_score", "time_score_formula", "time_score_markdown"]
+__all__ = ["DEV_SEEDS", "EPISODE_KEYS", "HELD_OUT_SEEDS", "LAYOUT", "RESULT_KEYS", "SCORE", "SPEC", "STAND_S", "TIME_LIMIT_S", "KitCell", "PlateJudge", "checklist", "episode_card", "in_words", "rule_list", "rules_markdown", "score_card", "seed_scene", "scene_layout", "task_info", "ceiling", "time_score", "time_score_formula", "time_score_markdown"]
