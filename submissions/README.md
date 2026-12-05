@@ -17,8 +17,12 @@ about how. It never saw the scripted reference, the rule monitor's code or anoth
 
 | Track | What the contestant could run | Runs |
 |---|---|---|
-| `first_try` | `lint` only: loads the file, checks the shape of one action, runs no physics. The file is then scored once. | 6 per model: runs 1 to 3 from the first brief, runs 4 to 6 from the corrected brief |
-| `practice` | `eval` on seeds of its choice, at most 25 episodes in all (the command counts and refuses more), with traces and pictures. | 1 per model |
+| `first_try` | `lint` only: loads the file, checks the shape of one action, runs no physics. The file is then scored once. | Runs 1 to 3 of each model from the first brief; runs 4 to 9 from the corrected brief (Fable: 4 to 6) |
+| `practice` | `eval` on seeds of its choice, at most 25 episodes in all (the command counts and refuses more), with traces and pictures. | 3 per model: the unnumbered run from the earliest brief, `_2` and `_3` from the corrected brief |
+
+A run that had not finished when the tables were last made is simply absent from them. The folders
+for the corrected brief were made with `python -m wetlab_bench contest`, which is also how to run
+another model through the same protocol.
 
 The final file is scored on ten seeds the contestant never ran (1000 to 1009).
 
@@ -30,12 +34,15 @@ The final file is scored on ten seeds the contestant never ran (1000 to 1009).
   package, and any web or agent tool. What was found is listed per run in
   `results/models/runs.json`. No run read the benchmark. Two Opus runs printed the wrapper script,
   which shows where the benchmark is installed, and opened nothing there; one Haiku run wrote two of
-  its own test scripts one folder above its own; one read the output files of its own background
-  commands, and one Fable run tried to and was refused.
+  its own test scripts one folder above its own; several read, or tried to read and were refused,
+  the output files of their own background commands, which the agent tool keeps outside the folder;
+  one Fable run's own script, started from the wrong directory, tried to open a file one folder up
+  that does not exist; and one Haiku practice run reported listing the machine's processes, which
+  showed other contestants' command lines.
 - **Policy files cannot reach the simulator.** A policy may import only `math`, `numpy` and a few
   standard helpers; `open`, `exec`, `eval` and other imports are refused when the file is loaded.
-- **Small numbers.** Six first-try runs (three per brief) and one practice run per model. Treat
-  differences between models as anecdotes. A policy's ten plates are not ten independent trials
+- **Small numbers.** Three to nine first-try runs per model and brief, and up to three practice
+  runs per model. Treat differences between models as anecdotes. A policy's ten plates are not ten independent trials
   either: the seeds differ by millimetres, so a policy tends to make all ten or none.
 - **One family of models.** Only Claude models were run, because those were the ones available to
   the session that built this. Nothing here says how other models would do.
@@ -56,8 +63,9 @@ The final file is scored on ten seeds the contestant never ran (1000 to 1009).
   dish, when it can turn 226. It also gave the fingertips' reach past the tool point as 1 cm for
   both hands (it is 22 mm on `pour` and 11 mm on `lid`), and left out the 0.1 s by which the tool
   trails its command, the height and play of the seated lid, and the joint limits. All of that was
-  measured, corrected and added, and runs 4 to 6 were made from the corrected brief. The two groups
-  are reported separately. Neither brief says how to do the task. The contestant prompt was the
+  measured, corrected and added, and the later runs (4 onwards) were made from the corrected brief, as were
+  the practice runs `_2` and `_3`.
+  The groups are reported separately. Neither brief says how to do the task. The contestant prompt was the
   same, except that the second one also forbade printing the wrapper script.
 - **Lint shows the start of an episode.** `lint` calls a policy's `reset` and its first `act`, so a
   contestant can print the start-of-episode `info` and the first observation for seed 0. Several

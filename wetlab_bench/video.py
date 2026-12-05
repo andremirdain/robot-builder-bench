@@ -29,11 +29,13 @@ def _font(size: int):
 
 
 class Film:
-    def __init__(self, path: str | Path | None = None, title: str = "", subtitle: str = "", every: int = 2, view: tuple = (0.40, 0.0, 0.06, 0.9, 15.0, -40.0), stills: str | Path | None = None, stills_every_s: float = 1.0):
+    def __init__(self, path: str | Path | None = None, title: str = "", subtitle: str = "", every: int = 2, view: tuple = (0.40, 0.0, 0.06, 0.9, 15.0, -40.0), stills: str | Path | None = None, stills_every_s: float = 1.0, note: str = ""):
         """Frames go straight to ``path`` (an .mp4) as they are drawn; only a few are kept in memory.
 
-        ``view`` is look-at x, y, z, distance, azimuth and elevation of the main camera.
+        ``view`` is look-at x, y, z, distance, azimuth and elevation of the main camera. ``note`` stays on
+        screen for the whole clip and on the verdict: for a bench that is not the standard one.
         """
+        self.note = note
         self.path = None if path is None else Path(path)
         self.stills_dir, self.stills_every_s, self._next_still = (None if stills is None else Path(stills)), stills_every_s, 0.0
         self.title, self.subtitle, self.every, self.view = title, subtitle, every, view
@@ -183,6 +185,10 @@ class Film:
         draw.rectangle((0, 0, 372, top + 46 + line * len(RULES) + 8), fill=(0, 0, 0, 150))
         draw.text((left, top), self.title or "Pouring an agar plate", font=self.fonts[22], fill=WHITE)
         draw.text((left, top + 26), f"t = {cell.time:5.1f} s", font=self.fonts[15], fill=GREY)
+        if self.note:  # between the checklist and the inset, where nothing else is drawn
+            width = draw.textlength(self.note, font=self.fonts[18])
+            draw.rectangle((384, 12, 384 + width + 20, 44), fill=(0, 0, 0, 190), outline=AMBER, width=2)
+            draw.text((394, 28), self.note, font=self.fonts[18], fill=AMBER, anchor="lm")
         for index, (rule, when, _) in enumerate(RULES):
             broken = rules.violations.get(rule)
             y = top + 50 + index * line
@@ -232,7 +238,7 @@ class Film:
         lines = [
             ("PLATE ACCEPTED" if passed else "PLATE REJECTED", 54, GREEN if passed else RED),
             (f"{measured['dish_ml']:.1f} mL in the dish, open {measured['open_s']:.1f} s, {measured['spilled_ml']:.1f} mL spilled", 22, WHITE),
-            ("", 22, WHITE),
+            (self.note, 22, AMBER),
         ]
         for rule in report["rules"]:
             if not rule["ok"]:

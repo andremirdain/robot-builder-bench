@@ -352,3 +352,41 @@ def test_a_contestant_folder_offers_only_what_its_track_allows(tmp_path):
     (first / "policy.py").write_text("def act(obs):\n    return None\n")
     with pytest.raises(FileExistsError):
         contest.set_up("first_try", first)
+
+
+@needs_robot
+def test_a_harness_takes_over_when_the_vla_does_not_reach_its_sub_goal():
+    """Code calls the VLA for one sub-goal, checks it, and does the job itself when the time is up."""
+    from wetlab_bench.harness import EndEffectorVLA, Harness, Stage, flask_lifted, hold_still
+    from wetlab_bench.policy import run_policy
+
+    policy = Harness(EndEffectorVLA(hold_still), [Stage("grasp", "pick up the flask", reached=flask_lifted(), limit_s=1.0)], then=scripted.Scripted())
+    report = run_policy(policy, seed=0)
+    assert policy.log == [{"stage": "grasp", "goal": "pick up the flask", "reached": False, "seconds": 1.0, "model_calls": 10}]
+    assert report["passed"], report["broken"]  # the stand-in broke nothing, so the code's plate still counts
+
+
+@needs_robot
+def test_a_vla_s_end_effector_steps_move_one_arm_and_nothing_else():
+    """Rows of (dx, dy, dz, rx, ry, rz, gripper) are steps in the arm's own frame, from pictures and its own state only."""
+    from wetlab_bench.harness import EndEffectorVLA, Harness, Stage
+    from wetlab_bench.policy import run_policy
+
+    seen = []
+
+    def up(images, state, instruction):
+        seen.append((images, state, instruction))
+        return np.array([[0, 0, 1.0, 0, 0, 0, -1.0]] * 5)  # a chunk: straight up, fingers open
+
+    cell = Workcell(seed=0)
+    policy = Harness(EndEffectorVLA(up), [Stage("lift", "raise the hand", limit_s=1.0)])
+    before = cell.start()["arms"]
+    report = run_policy(policy, seed=0, cell=cell)
+    images, state, instruction = seen[0]
+    assert list(images) == ["front", "wrist"] and all(image.shape == (256, 256, 3) for image in images.values())
+    assert state.shape == (8,) and instruction == "raise the hand"
+    assert len(seen) == 2 and policy.log[0]["reached"] is False  # ten steps a second, five per chunk, for one second
+    after = cell.observe()["arms"]
+    assert after["pour"]["tool_pos"][2] - before["pour"]["tool_pos"][2] > 0.05, "the pour hand should have risen"
+    assert np.linalg.norm(after["lid"]["tool_pos"] - before["lid"]["tool_pos"]) < 0.002, "the other arm was not asked to move"
+    assert report["ended"] == "policy_finished"

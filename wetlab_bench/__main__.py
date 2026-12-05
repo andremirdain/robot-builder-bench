@@ -268,6 +268,19 @@ def main(argv=None) -> int:
     contest.add_argument("--episodes", type=int, default=25, help="practice episodes the wrapper allows (practice track)")
     contest.add_argument("--calc-python", help="interpreter the prompt offers for the contestant's own arithmetic; default: this one")
     contest.set_defaults(run=contest_module.main)
+    from wetlab_bench import harness as harness_module
+
+    harness = commands.add_parser("harness", description=harness_module.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    harness.add_argument("--model", default="smolvla_libero", choices=["smolvla_libero", "openvla", "hold_still"])
+    harness.add_argument("--mode", default="subgoal", choices=sorted(harness_module.MODES), help="subgoal: the VLA is asked to pick up the flask, code checks and finishes; alone: the VLA gets the whole instruction")
+    harness.add_argument("--seeds", type=int, nargs="+", default=[0])
+    harness.add_argument("--limit", type=float, default=None, help="seconds the VLA gets (default: 8 for subgoal, 45 for alone)")
+    harness.add_argument("--url", default="http://127.0.0.1:8765", help="where scripts/serve_openvla.py listens (openvla only)")
+    harness.add_argument("--unnorm-key", default="bridge_orig", help="which dataset's action statistics OpenVLA un-normalises with")
+    harness.add_argument("--robot", default="panda")
+    harness.add_argument("--video", default=None)
+    harness.add_argument("--json", default=None)
+    harness.set_defaults(run=harness_module.main)
     for command in (run, check, demo, brief, evaluate, lint, contest):
         command.add_argument("--robot", default="panda", choices=sorted(BODIES), help="which arm body both arms are")
     args = parser.parse_args(argv)
