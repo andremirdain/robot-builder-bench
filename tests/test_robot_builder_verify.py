@@ -121,7 +121,8 @@ def test_first_natural_frequency_of_a_cantilever():
     frame, nodes = cantilever(length, side, 8, tip_mass=3.0)
     hertz, shape = frame.solve().frequency()
     assert hertz == pytest.approx(math.sqrt(stiffness / (3.0 + 0.2357 * beam_kg)) / (2 * math.pi), rel=2e-3)
-    assert abs(shape[6 * nodes[-1] + 2]) == pytest.approx(np.abs(shape).reshape(-1, 6)[:, :3].max())  # the tip swings most
+    sway = np.linalg.norm(np.asarray(shape).reshape(-1, 6)[:, :3], axis=1)  # a square section bends alike both ways: judge the size of the sway
+    assert sway[nodes[-1]] == pytest.approx(sway.max())  # the tip swings most
     # a beam of almost no mass with a tip mass: (1 / 2 pi) sqrt(3 E I / (m L^3))
     light = dict(section, kg_per_m=1e-6)
     frame, nodes = cantilever(length, side, 3, tip_mass=0.4, section=light)
@@ -274,6 +275,24 @@ def test_the_give_of_the_joints_is_what_mujoco_says_it_is(monkeypatch):
     assert hertz == pytest.approx(math.sqrt(robot.joints[0]["gain"] / inertia[0]) / (2 * math.pi), rel=1e-5)
 
 
+def test_drive_give_is_the_sag_of_a_settled_simulation():
+    """The share of the drop put down to the drives is what the simulator shows when the same
+    compiled model is left to settle with its commands at the start pose. The simulator's beams and
+    bearings are rigid; its joints have a little friction, hence the tolerance."""
+    design = servo_arm(0.4, "servo_m", 40)
+    point = V.verify(design, at="arm.end", poses=0)["checks"]["frame"]["poses"][0]["points"][0]
+    assert 3.0 < point["droop_drives_mm"] < point["droop_mm"]
+    robot = V.Robot(design)
+    model, data = robot.model, robot.data
+    tip = ("arm", "body")
+    end = robot.design.parts["arm"].port_world(robot.design.parts["arm"].build.port("end"))[1]
+    before = robot.carry(tip, end).copy()
+    data.ctrl[0] = robot.q_start[robot.joints[0]["qadr"]]
+    for _ in range(2000):
+        mujoco.mj_step(model, data)
+    assert 1000 * (before - robot.carry(tip, end))[2] == pytest.approx(point["droop_drives_mm"], rel=0.02)
+
+
 def test_masses_centres_and_inertias_are_those_of_the_compiled_model():
     cup = [[0.0, 0.0], [0.025, 0.0], [0.03, 0.03], [0.028, 0.03], [0.0235, 0.002], [0.0, 0.002]]
     wedge = [[-0.012, -0.012, 0], [0.012, -0.012, 0], [0.012, 0.012, 0], [-0.012, 0.012, 0], [-0.004, -0.004, 0.03], [0.004, -0.004, 0.03], [0.004, 0.004, 0.03], [-0.004, 0.004, 0.03]]
@@ -306,14 +325,14 @@ def test_masses_centres_and_inertias_are_those_of_the_compiled_model():
 # -- tip-over -------------------------------------------------------------------------------------------
 
 
-def cart(reach):
-    """A deck on four ball casters at (+-0.06, +-0.04) with a heavy servo out on a level beam."""
+def cart(reach, weight="servo_xl"):
+    """A deck on four ball casters at (+-0.06, +-0.04) with a servo out on a level beam."""
     parts = [{"id": "deck", "type": "chassis", "size": [0.16, 0.12], "mount": {"xy": [0.3, 0.0], "yaw": 0}}]
     parts += [{"id": f"c{i}", "type": "caster", "attach": {"to": "deck.under", "offset": [x, y]}} for i, (x, y) in enumerate(((0.06, 0.04), (0.06, -0.04), (-0.06, 0.04), (-0.06, -0.04)))]
     if reach:
         parts += [
             {"id": "boom", "type": "beam", "length": reach, "attach": {"to": "deck.top", "with": "-x", "with_offset": [-reach / 2, 0]}},
-            {"id": "weight", "type": "servo_xl", "attach": {"to": "boom.end"}},
+            {"id": "weight", "type": weight, "attach": {"to": "boom.end"}},
         ]
     return {"name": "cart", "parts": parts}
 
@@ -339,6 +358,19 @@ def test_tip_over_of_a_free_root():
     loaded = V.verify(cart(0.2), payload_kg=0.5, at="weight", poses=0)["checks"]["tip"]["rows"][0]
     bare = V.verify(cart(0.2), payload_kg=0.0, at="weight", poses=0)["checks"]["tip"]["rows"][0]
     assert loaded["margin_start_mm"] < bare["margin_start_mm"]
+
+
+@pytest.mark.parametrize("reach,stands", [(0.16, True), (0.19, True), (0.23, False), (0.27, False)])
+def test_tip_over_agrees_with_a_settled_simulation_on_both_sides_of_the_edge(reach, stands):
+    design = cart(reach, "servo_m")
+    margin = V.verify(design, poses=0)["checks"]["tip"]["rows"][0]["margin_start_mm"]
+    assert (margin > 0) == stands and abs(margin) < 40  # near the edge, on the side expected
+    robot = V.Robot(design)
+    model, data = robot.model, robot.data
+    for _ in range(1500):  # 3 s of the same compiled model resting on the bench
+        mujoco.mj_step(model, data)
+    tilt = math.degrees(math.acos(min(1.0, data.xmat[robot.root_body["deck"]].reshape(3, 3)[2, 2])))
+    assert (tilt < 1.0) == stands
 
 
 def test_support_margin_of_simple_shapes():
@@ -400,7 +432,7 @@ def test_reference_designs_verify(name, capsys):
     text = V.report(result)
     for check in ("1 joint holding loads", "2 frame stiffness and strength", "3 first natural frequency", "4 tip-over", "5 printed parts", "6 end effector hold", "VERDICT:"):
         assert check in text
-    assert "—" not in text
+    assert chr(0x2014) not in text  # no em dashes in user-facing text
     assert cli.main(["verify", str(path), "--payload", "0.1"]) == 0
     printed = capsys.readouterr().out
     assert "VERDICT:" in printed and "[PASS]" in printed
@@ -421,6 +453,12 @@ def test_load_point_choice_and_errors(tmp_path, capsys):
     assert [p["at"] for p in picked["load_points"]] == ["hand"] and "end effector" in picked["load_points_picked"]
     given = V.verify(design, at="boom.end", poses=0)
     assert [p["at"] for p in given["load_points"]] == ["boom.end"]
+    # a bare arm has no end effector: the far end of its last beam is taken
+    bare = V.verify(servo_arm(0.3), poses=0)
+    assert [(p["at"], p["what"]) for p in bare["load_points"]] == [("arm", "far end of the beam")]
+    assert bare["load_points"][0]["position_m"] == V.verify(servo_arm(0.3), at="arm.end", poses=0)["load_points"][0]["position_m"]
+    two = {"name": "two", "parts": [BASE, {"id": "m", "type": "beam", "length": 0.2, "attach": {"to": "base.top"}}, {"id": "c1", "type": "vacuum_cup", "attach": {"to": "m.+x"}}, {"id": "c2", "type": "vacuum_cup", "attach": {"to": "m.end"}}]}
+    assert sorted(p["at"] for p in V.verify(two, poses=0)["load_points"]) == ["c1", "c2"]
     with pytest.raises(V.VerifyError, match="not a part"):
         V.verify(design, at="nothing")
     with pytest.raises(V.VerifyError, match="has no port"):

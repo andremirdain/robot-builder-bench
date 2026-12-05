@@ -667,6 +667,13 @@ def _tool_point(robot: Robot, part, port_name: str | None) -> dict:
         fingers = [parts[c] for c in part.children if parts[c].attach.port in ("jaw_l", "jaw_r")]
         reach = max([_reach_along(f, axis, middle) for f in fingers], default=0.0)
         return {"at": part.id, "part": part.id, "group": "palm", "zero": middle + axis * max(0.0, reach - GRASP_BACK_M), "what": "grasp centre, carried by the palm"}
+    if part.type == "beam":  # the end it is not held by
+        length = float(part.params.get("length", 0.2))
+        held = robot.along(part, robot.mate[part.id]) if part.attach is not None else 0.0
+        far = 0.0 if held > length / 2 else length
+        return {"at": part.id, "part": part.id, "group": "body", "zero": tf.apply(part.pose, (0.0, 0.0, far)), "what": "far end of the beam"}
+    if part.build.port("tip") is not None and part.type.startswith("finger"):
+        return {"at": part.id, "part": part.id, "group": part.build.port("tip").group, "zero": part.port_world(part.build.port("tip"))[1], "what": "finger tip"}
     group = part.build.ports[0].group if part.build.ports else next(iter(part.build.groups))
     return {"at": part.id, "part": part.id, "group": group, "zero": tf.apply(part.pose, robot.lumps[(part.id, group)][1]), "what": "centre of the part"}
 
@@ -805,7 +812,8 @@ def _check_joints(robot: Robot, points: list, statics: dict) -> dict:
         else:
             row["note"] = "free joint: nothing holds it; it settles where this load is zero"
         rows.append(row)
-    return {"status": status, "rows": rows, "fixes": fixes, "worst_pose": worst_pose, "worst_use": _sig(max(worst_use, 0.0))}
+    hardest = {joint["name"]: _sig(statics["poses"][worst_pose][joint["qadr"]]) for joint in robot.joints}
+    return {"status": status, "rows": rows, "fixes": fixes, "worst_pose": worst_pose, "worst_use": _sig(max(worst_use, 0.0)), "worst_pose_joints": hardest}
 
 
 # -- checks 2 and 3: the frame ---------------------------------------------------------------------
@@ -924,8 +932,10 @@ def _analyse_pose(robot: Robot, points: list, payload: float, label: str) -> dic
                     beams[beam] = {"stress": stress, "axial": axial, "bending": bending, "torque": torque, "with_payload_at": point["at"]}
         unit, unit_hard = -float(moved["total_unit"][2]), -float(moved["structure_unit"][2])
         shares = soft.shares(soft.combine({"gravity": 1.0, case: weight}), soft.combine({case: 1.0}))  # of the drop: the unit load points down
+        shares = {(_spring_kind(robot, kind, name), name): value for (kind, name), value in shares.items()}
         drop = -float(moved["total"][2])
         top = sorted(((value / drop, kind, name) for (kind, name), value in shares.items() if abs(drop) > 1e-9 and value / drop >= 0.05), reverse=True)[:4]
+        drives = sum(value for (kind, _), value in shares.items() if kind == "drive")
         out["points"].append(
             {
                 "at": point["at"],
@@ -934,6 +944,7 @@ def _analyse_pose(robot: Robot, points: list, payload: float, label: str) -> dic
                 "droop_mm": _sig(-1000 * moved["total"][2]),
                 "deflection_structure_mm": _sig(1000 * np.linalg.norm(moved["structure"])),
                 "droop_structure_mm": _sig(-1000 * moved["structure"][2]),
+                "droop_drives_mm": _sig(1000 * drives),  # the part the simulator also shows: its beams and bearings are rigid
                 "droop_per_newton_mm": _sig(1000 * unit),
                 "droop_per_newton_structure_mm": _sig(1000 * unit_hard),
                 "payload_droop_mm": _sig(1000 * unit * weight),
@@ -990,9 +1001,16 @@ def _analyse_pose(robot: Robot, points: list, payload: float, label: str) -> dic
             stored = solution.energies(shape)
             if stored:
                 kind, where = max(stored, key=stored.get)
-                gives = {"kind": kind, "part": where, "share": _sig(stored[(kind, where)] / (sum(stored.values()) or 1.0), 3)}
+                gives = {"kind": _spring_kind(robot, kind, where), "part": where, "share": _sig(stored[(kind, where)] / (sum(stored.values()) or 1.0), 3)}
         out["frequency"][name] = {"hz": None if hertz is None else _sig(hertz), "moves_most": mover, "gives_most": gives}
     return out
+
+
+def _spring_kind(robot: Robot, kind: str, name: str) -> str:
+    """A "drive" that is really the return spring of a free hinge is called a spring."""
+    if kind == "drive" and next(j for j in robot.joints if j["name"] == name)["kind"] not in ("position", "gripper"):
+        return "spring"
+    return kind
 
 
 def _next_section(section: int, factor: float) -> int | None:
@@ -1022,6 +1040,9 @@ def _check_frame(robot: Robot, analyses: list, payload: float) -> dict:
                 side = int(parts[top["part"]].params.get("section", 20))
                 bigger = [s for s in sorted(kit.BEAM_SECTIONS) if s > side]
                 fixes.append(said + f"; {top['share'] * 100:.0f} % of the give is bending of beam `{top['part']}`: " + (f"use a {bigger[0]} mm section for it, or shorten it" if bigger else "shorten it or brace it"))
+            elif top["kind"] == "spring":
+                joint = next(j for j in robot.joints if j["name"] == top["part"])
+                fixes.append(said + f"; {top['share'] * 100:.0f} % of the give is the return spring of `{joint['part']}` ({joint['stiffness']:.3g} N m/rad): use a stiffer spring there, or a driven joint")
             elif top["kind"] == "drive":
                 joint = next(j for j in robot.joints if j["name"] == top["part"])
                 unit = "N m/rad" if joint["turns"] else "N/m"
@@ -1049,8 +1070,8 @@ def _check_frequency(analyses: list) -> dict:
         status = _grade_low(hertz, "frequency_hz")
         if status != "PASS":
             gives = start["total"]["gives_most"]
-            what = {"beam": "the bending of beam `%s`: use a larger section or shorten it", "drive": "the drive of `%s` giving way: use a stiffer (larger) actuator there", "bearing": "the bearing of `%s` (assumed stiffness): bring the mass closer to its axis"}[gives["kind"]] % gives["part"]
-            fixes.append(f"the slowest sway is {hertz:.3g} Hz, `{start['total']['moves_most']}` swings most and {gives['share'] * 100:.0f} % of the spring in it is {what}, or take weight off the far end")
+            what = {"beam": "the bending of beam `%s`: use a larger section or shorten it", "drive": "the drive of `%s` giving way: use a stiffer (larger) actuator there", "spring": "the return spring of `%s`: use a stiffer spring there, or a driven joint", "bearing": "the bearing of `%s` (assumed stiffness): bring the mass closer to its axis"}[gives["kind"]] % gives["part"]
+            fixes.append(f"the slowest sway is {hertz:.3g} Hz, `{start['total']['moves_most']}` swings most and {gives['share'] * 100:.0f} % of the give in it is {what}, or take weight off the far end")
     return {"status": status, "hz": hertz, "structure_hz": structure, "moves_most": start["total"]["moves_most"], "gives_most": start["total"]["gives_most"], "structure_moves_most": start["structure"]["moves_most"], "fixes": fixes}
 
 
@@ -1501,7 +1522,7 @@ def report(result: dict) -> str:
             extra = f"; the payload alone lowers it {_num(point['payload_droop_mm'], 'mm')}" if payload else ""
             lines.append(f"        stiffness at the tool, vertical: {stiff} (beams alone: {stiff_hard}){extra}")
             if point["from"]:
-                names = {"beam": "bending of beam", "drive": "drive give of", "bearing": "bearing of"}
+                names = {"beam": "bending of beam", "drive": "drive give of", "spring": "spring of", "bearing": "bearing of"}
                 lines.append("        where the drop comes from: " + ", ".join(f"{part['share'] * 100:.0f} % {names[part['kind']]} `{part['part']}`" + (" (assumed stiffness)" if part["kind"] == "bearing" else "") for part in point["from"]))
         first = analysis is frame["poses"][0]
         for beam in analysis["beams"]:
@@ -1523,10 +1544,10 @@ def report(result: dict) -> str:
         head("frequency", "3 first natural frequency", "nothing in the model can flex (no beams, no sprung joints)")
     else:
         structure = f"{_num(frequency['structure_hz'], 'Hz')}" if frequency["structure_hz"] else "rigid"
-        names = {"beam": "bending of beam", "drive": "drive give of", "bearing": "bearing of"}
-        gives = frequency["gives_most"]
+        names = {"beam": "bending of beam", "drive": "drive give of", "spring": "spring of", "bearing": "bearing of"}
+        gives = frequency["gives_most"] or {"kind": "beam", "part": "", "share": 0.0}
         head("frequency", "3 first natural frequency", f"{_num(frequency['hz'], 'Hz')} with joint give, {structure} with joints locked" + (", payload on board" if payload else ""))
-        lines.append(f"    in the slowest sway `{frequency['moves_most']}` swings most; {gives['share'] * 100:.0f} % of the spring in it is the {names[gives['kind']]} `{gives['part']}`" + (" (assumed stiffness)" if gives["kind"] == "bearing" else ""))
+        lines.append(f"    in the slowest sway `{frequency['moves_most']}` swings most; {gives['share'] * 100:.0f} % of the give in it is the {names[gives['kind']]} `{gives['part']}`" + (" (assumed stiffness)" if gives["kind"] == "bearing" else ""))
     fixes("frequency")
 
     # 4
@@ -1577,4 +1598,5 @@ def report(result: dict) -> str:
     lines.append("")
     lines.append("exact: joint loads, reactions and tip-over (rigid-body statics); beam deflection and stress (linear beam theory).")
     lines.append("assumed: bearing stiffness of every joint off its driven axis; plates, brackets and printed parts rigid in the frame; printed-part stress is a rough estimate.")
+    lines.append("in the simulator only the drives give: beam flex and bearing give are what real hardware adds to its sag.")
     return "\n".join(lines)

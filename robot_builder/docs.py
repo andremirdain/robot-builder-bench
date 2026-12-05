@@ -212,9 +212,9 @@ How far to trust it:
   same compiled model the simulator runs. Beam deflection and stress are linear beam theory
   (Euler-Bernoulli elements, the section values in the catalogue, 6063-T5 aluminium).
 * **As the simulator does it**: a driven joint gives like a spring of its position gain (its force
-  limit over its error band), so "with the joints giving" is the sag you will see in an episode.
-  Beams, however, are rigid in the simulator: beam flex and stress are what the real machine
-  would add.
+  limit over its error band). That share of the drop ("drive give") is the sag you will see in an
+  episode, less a little joint friction. Beams and bearings are rigid in the simulator: beam flex
+  and bearing give are what the real machine would add.
 * **Assumed**: the stiffness of each joint's bearing in the five directions its drive does not
   control ({low:g} to {high:g} N m/rad against tilting, by actuator size). Plates, brackets and
   printed parts are rigid in the frame. Free hinges and wheels are locked, and a chassis is held

@@ -240,10 +240,13 @@ def build_chassis(size=(0.16, 0.12)) -> PartBuild:
 BEAM_SECTIONS = {
     # side of the square section [mm]: mass per metre [kg], price of a cut and per metre [$], and what
     # the section resists with: metal area [m^2], second moment of area about either face axis
-    # [m^4], torsion constant [m^4]. Typical of catalogue T-slot profiles of this size and weight.
-    20: {"kg_per_m": 0.50, "cut": 3.0, "per_m": 20.0, "area": 1.85e-4, "inertia": 0.70e-8, "torsion": 0.35e-8},
-    30: {"kg_per_m": 0.90, "cut": 4.0, "per_m": 32.0, "area": 3.33e-4, "inertia": 2.80e-8, "torsion": 1.40e-8},
-    40: {"kg_per_m": 1.60, "cut": 5.0, "per_m": 48.0, "area": 5.93e-4, "inertia": 10.0e-8, "torsion": 5.0e-8},
+    # [m^4], torsion constant [m^4]. Bending values are typical of catalogue T-slot profiles of this
+    # size and weight. The 40 mm torsion constant lies between a catalogue's light and standard 40 mm
+    # profile; the 20 and 30 mm ones are estimated with the same ratio to the bending value (open
+    # slotted sections are weak in torsion).
+    20: {"kg_per_m": 0.50, "cut": 3.0, "per_m": 20.0, "area": 1.85e-4, "inertia": 0.70e-8, "torsion": 0.10e-8},
+    30: {"kg_per_m": 0.90, "cut": 4.0, "per_m": 32.0, "area": 3.33e-4, "inertia": 2.80e-8, "torsion": 0.42e-8},
+    40: {"kg_per_m": 1.60, "cut": 5.0, "per_m": 48.0, "area": 5.93e-4, "inertia": 10.0e-8, "torsion": 1.5e-8},
 }
 # What the structural check in verify.py takes the materials to be.
 STRUCTURAL = {
