@@ -84,7 +84,8 @@ Agar leaves the flask when it is tipped far enough, from the lowest point of its
 a stream. What lands inside the dish's inner radius is in the dish; the rest is spilled. Agar in
 the dish spreads over the floor by itself over a few seconds; nobody swirls the dish, and in this
 liquid model about 21 mL or more is needed for the agar to reach the whole floor (20 mL covers
-about 96%). The gap between the rim of the seated lid and the lamp is about {lamp_gap * 1000:.0f} mm.
+about 96%). The gap between the rim of the seated lid and the lamp is {(lamp_gap - layout.jitter_m) * 1000:.0f} to {(lamp_gap + layout.jitter_m) * 1000:.0f} mm, depending on
+where the dish stands.
 
 ## The robots
 

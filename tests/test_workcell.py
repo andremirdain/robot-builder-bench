@@ -24,6 +24,29 @@ def test_fingertips_reach_what_they_must_hold():
     assert 0.004 < neck < robots.FINGER_MAX_Q
 
 
+def test_the_lid_never_starts_against_the_lamp():
+    """Wherever the jitter puts the dish, the seated lid is clear of the lamp glass: the bench sets no trap of its own."""
+    import math
+
+    from wetlab_arena.spec import WetlabSpec
+    from wetlab_bench import labware
+    from wetlab_bench.workcell import CellLayout
+
+    layout = CellLayout()
+    closest = math.hypot(layout.dish_xy[0] - layout.flame_xy[0], layout.dish_xy[1] - layout.flame_xy[1]) - math.sqrt(2) * layout.jitter_m
+    assert closest - labware.LAMP_RADIUS_M - WetlabSpec().dish.lid_outer_radius_m >= 0.001
+
+
+@needs_robot
+@pytest.mark.parametrize("seed", [3, 1004, 1009])  # the seeds where a 60 mm lamp pushed the lid off centre
+def test_the_lid_starts_centred_on_its_base(seed):
+    cell = Workcell(seed=seed)
+    obs = cell.start()
+    offset = obs["objects"]["dish_lid"]["pos"][:2] - obs["objects"]["dish_base"]["pos"][:2]
+    assert np.linalg.norm(offset) < 1e-4 and not any("lamp" in pair for pair in cell.pressing())
+    cell.close()
+
+
 @needs_robot
 def test_the_arm_is_the_published_franka():
     """Links, joints and limits come from Menagerie untouched; only the fingers are changed."""
@@ -233,3 +256,25 @@ def test_time_limit_ends_an_episode_and_pictures_can_be_asked_for():
     assert report["ended"] == "time_limit" and report["measured"]["sim_seconds"] == pytest.approx(1.0 + 8.0, abs=0.05)
     assert Idle.seen["images"]["wrist_lid"].shape == (64, 64, 3) and Idle.seen["images"]["top"].shape == (48, 64, 3)
     assert Idle.seen["images"]["wrist_lid"].std() > 1.0, "the wrist camera should see something"
+
+
+@needs_robot
+def test_a_vision_language_action_model_gets_pictures_and_joints_only():
+    from wetlab_bench.policy import run_policy
+    from wetlab_bench.vla import INSTRUCTION, VLAPolicy
+
+    seen = []
+
+    def hold_still(images, state, instruction):
+        seen.append((images, state, instruction))
+        return np.tile(state, (4, 1))  # a chunk of four steps
+
+    policy = VLAPolicy(hold_still, hold=5)
+    report = run_policy(policy, seed=0, time_limit_s=1.0)
+    assert report["ended"] == "time_limit" and report["broken"] == ["fill", "coverage"]
+    images, state, instruction = seen[0]
+    assert set(images) == {"front", "wrist_pour", "wrist_lid"} and all(image.shape == (224, 224, 3) and image.dtype == np.uint8 for image in images.values())
+    assert state.shape == (16,) and instruction == INSTRUCTION
+    assert policy.calls == len(seen) == 3  # 50 steps, 5 per row, 4 rows per call
+    report = run_policy(VLAPolicy(lambda images, state, instruction: np.zeros(7)), seed=0, time_limit_s=1.0)
+    assert report["ended"] == "policy_error" and "must return (16,)" in report["error"]

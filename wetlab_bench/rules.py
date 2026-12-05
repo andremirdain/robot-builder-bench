@@ -21,7 +21,7 @@ RULES = (
     ("lid_never_down", "during", "The lid is never put down: off the dish, it touches nothing but the gripper."),
     ("lid_faces_down", "during", "The inside of the lid keeps facing down (tilt under {lid_max_tilt_deg:g} degrees)."),
     ("no_touch", "during", "The flask never touches the dish or its lid."),
-    ("intact", "during", "Nothing is broken: no knock over {break_force_n:g} N on the flask, no grip over {crush_force_n:g} N on the dish or lid."),
+    ("intact", "during", "Nothing is broken: no knock over {break_force_n:g} N on the flask, no more than {crush_force_n:g} N from a gripper on the dish or its lid, squeezing or pressing."),
     ("no_collision", "during", "The arms hit nothing: not the bench, the lamp or each other, and they touch labware with their fingertips only (contact over {collision_force_n:g} N)."),
     ("fill", "end", "The dish holds {fill_low_ml:g} to {fill_high_ml:g} mL (target {target_ml:g} mL)."),
     ("coverage", "end", "Agar covers at least {min_coverage_pct:g}% of the dish floor."),
@@ -143,11 +143,11 @@ class RuleMonitor:
                 self.max_force["flask"] = max(self.max_force["flask"], hardest)
                 if hardest > spec.break_force_n:
                     self._fail("intact", f"the flask took a {hardest:.0f} N knock and broke")
-        for part, name in (("lid", "lid"), ("base", "dish")):  # thin plastic cracks when squeezed: the total grip counts
+        for part, name in (("lid", "lid"), ("base", "dish")):  # thin plastic cracks when squeezed or pressed on: everything the gripper puts on it counts
             squeeze = cell.touching("robot", part)
             self.max_force["dish"] = max(self.max_force["dish"], squeeze)
             if squeeze > spec.crush_force_n:
-                self._fail("intact", f"the gripper squeezed the {name} with {squeeze:.0f} N and cracked it")
+                self._fail("intact", f"the gripper put {squeeze:.0f} N on the {name} and cracked it")
 
         for (a, b), (_, total) in cell.contacts.items():
             if a[0] != "robot" and b[0] != "robot":

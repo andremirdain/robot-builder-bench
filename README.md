@@ -22,6 +22,12 @@ rule breaks. Single clips and what the monitor saw in each are in [`media/RESULT
 > Hackathon work in progress (Frontier AI Evals Hackathon, Open track). Read "What is verified"
 > before quoting a number.
 
+<!-- headline:start -->
+**Result so far.** Given up to 25 practice episodes, Fable 5.2, Opus 5.5 and Sonnet 5.5 each wrote a controller that
+makes 10 of 10 acceptable plates on unseen seeds; Haiku 5.5 did not make one. Given no practice and one submission,
+**1 of 9 controllers** made a plate, from 3 Claude models. [Details below.](#what-models-did-with-it)
+<!-- headline:end -->
+
 ## Quick start
 
 ```bash
@@ -50,7 +56,8 @@ On a headless Linux machine set `MUJOCO_GL=egl` for anything that makes pictures
 | `python -m wetlab_bench run --variant NAME [--video FILE]` | the scripted reference (`pass`) or one of its deliberate failures |
 | `python -m wetlab_bench check --seeds 0 1 2` | every variant on those seeds; says whether each broke the rule it was meant to |
 | `python -m wetlab_bench demo --out media` | film every variant; writes clips, stills, the reel and the results table |
-| `python -m wetlab_bench brief` | the task as handed to whoever (or whatever) writes a policy |
+| `python -m wetlab_bench brief [--first-try]` | the task as handed to whoever (or whatever) writes a policy |
+| `python -m wetlab_bench lint --policy FILE` | check that a policy loads and returns a well-formed action; runs no physics |
 | `python -m wetlab_bench eval --policy FILE [--seeds ...] [--held-out] [--trace FILE] [--stills DIR] [--video FILE]` | run a policy file and judge the plate |
 
 ## The rules
@@ -66,7 +73,7 @@ one there and the benchmark, the brief and the videos change with it.
 | 4 | The lid is never put down: off the dish, it touches nothing but the gripper | all through | standard technique |
 | 5 | The inside of the lid keeps facing down (tilt under 45 degrees) | all through | assumed |
 | 6 | The flask never touches the dish or its lid | all through | standard technique |
-| 7 | Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid | all through | assumed |
+| 7 | Nothing is broken: no knock over 150 N on the flask, no more than 15 N from a gripper on the dish or its lid, squeezing or pressing | all through | assumed |
 | 8 | The arms hit nothing: not the bench, the lamp or each other, and they touch labware with their fingertips only (over 2 N) | all through | assumed |
 | 9 | The dish holds 15 to 25 mL (target 20 mL) | at the end | 20 mL is the usual figure for a 90 mm plate; the window is assumed |
 | 10 | Agar covers at least 97% of the dish floor | at the end | assumed |
@@ -117,11 +124,92 @@ report["passed"], report["broken"], report["measured"]
 ```
 
 Observations include object poses and millilitres read from the simulator, so this track tests
-planning and control under rules, **not perception**. A VLA goes through the same `run_policy`
-behind a wrapper that reads `obs["images"]`; none has been run yet.
+planning and control under rules, **not perception**.
+
+A vision-language-action model goes through the same runner and the same rules behind
+[`wetlab_bench/vla.py`](wetlab_bench/vla.py). It gets three camera pictures, the joints of both arms
+and one sentence of instruction, and nothing privileged; it returns joint targets, one step or a
+chunk. The adapter is tested with a stand-in that holds still. **No such model has been run yet.**
+
+```python
+from wetlab_bench.vla import VLAPolicy
+
+report = run_policy(VLAPolicy(my_model), seed=0)   # my_model(images, state, instruction) -> (steps, 16)
+```
 
 The scripted reference in [`wetlab_bench/scripted.py`](wetlab_bench/scripted.py) reads simulator
 state directly. It is the upper bound the benchmark is calibrated against, not a contestant.
+
+## What models did with it
+
+<!-- results:start -->
+Four Claude models were each asked to write the controller, in two ways. Every policy was then
+run on ten seeds its author never ran. Full tables are in
+[`results/models/RESULTS.md`](results/models/RESULTS.md); the policies, how the runs were made and
+what they do not show are in [`submissions/`](submissions/README.md).
+
+| Model | First try: no simulator, one submission | With practice: up to 25 episodes |
+|---|---|---|
+| Claude Fable 5.2 | not finished | **10 of 10 plates**; used 11 episodes, first accepted plate on the third |
+| Claude Opus 5.5 | 10 of 30 plates, from 3 policies; the best kept 14.0 of 14 rules | **10 of 10 plates**; used 6 episodes, first accepted plate on the third |
+| Claude Sonnet 5.5 | 0 of 30 plates, from 3 policies; the best kept 13.0 of 14 rules | **10 of 10 plates**; used 17 episodes, first accepted plate on the fifth |
+| Claude Haiku 5.5 | 0 of 30 plates, from 3 policies; the best kept 12.0 of 14 rules | **0 of 10 plates**; used 24 episodes, never had a plate accepted in practice |
+
+![One still per model-written policy on a held-out seed](media/models.jpg)
+
+**Video:** [`media/models_reel.mp4`](media/models_reel.mp4), the same checklist and banners as the scripted clips.
+
+- **With feedback the task is within reach of the larger models.** Fable 5.2, Opus 5.5 and Sonnet 5.5 each had a plate
+  accepted within their first five practice episodes and then made 10 of 10 on unseen seeds.
+  Haiku 5.5 used 24 episodes and never had a plate accepted, in practice or on the unseen seeds.
+- **Without feedback most controllers make no plate at all.** 9 first-try policies, 90 plates, 10 accepted:
+  1 made all ten (Opus 5.5), 8 made none. (First-try runs of Fable 5.2 had not finished when this was written.)
+- **2 more were one rule short on every plate.** One (Opus) poured 21.7 to 22.0 mL with the dish open 4.8 to 4.9 s, then, putting the lid back, brought the lid hand down on the rim of the dish with up to 97 N; the rule allows 15 N. One (Sonnet) kept every sterility rule and stopped at 18.9 to 19.1 mL, 92 to 93% of the floor, having been told that about 21 mL is needed.
+- **What goes wrong unaided:** the floor not covered (60 plates), something squeezed or knocked too hard (58 plates), the dish open longer than 5 s (49 plates), the lid not back on (48 plates), too little or too much agar (47 plates).
+- **They saw it coming.** First-try authors put their own chance of an accepted plate at
+  0.05 to 0.30; the one that worked said 0.30.
+
+So this separates two things that usually come bundled: getting a physical procedure right from a
+specification, and debugging towards it. A real bench sits between the two. People learn by
+practising as well, but a contaminated plate is found days later and every one costs something.
+
+Read this with its limits: three first-try runs and one practice run per model, one family of
+models, isolation by instruction and transcript audit, and no perception (poses and millilitres are
+given). The bench was corrected once after scoring began and everything was scored again; see
+[`submissions/README.md`](submissions/README.md).
+<!-- results:end -->
+
+## Where this sits among existing benchmarks
+
+Whether this already exists was checked before building further. The search and the reading of
+the pages were done by a research agent (it opened each primary source). Nobody on the team has
+read the papers yet, so check a row before citing it.
+
+| Work | What it is | Compared with this |
+|---|---|---|
+| [SafeLab](https://proceedings.mlr.press/v306/bai26e.html) (ICML 2026) | 64 lab manipulation tasks scored on finishing *safely* (a "safe success rate") | the closest on rules checked during lab manipulation; its violations are spills, force and tilt, not sterile technique, and it scores policies, not model-written code |
+| [SciHorizon-eLab](https://arxiv.org/abs/2609.30971) (2026) | compiles written lab protocols into simulated tasks with step-level success checks | the closest on rules derived from a protocol; its abstract mentions no sterility or contamination |
+| [CaP-X](https://arxiv.org/abs/2603.22435) (2026), [Embodied First Exam](https://arxiv.org/abs/2611.12177) (2026) | language models write robot-control code and are scored in simulation | the closest on model-written controllers; success-style task checks, no lab protocol |
+| [AutoBio](https://arxiv.org/abs/2505.14030) (2025), [LabUtopia](https://arxiv.org/abs/2505.22634) (NeurIPS 2025 D&B), [Chemistry3D](https://arxiv.org/abs/2406.08160) (2024) | lab simulators and task suites for embodied agents and vision-language-action models | far richer scenes and many more tasks; their abstracts describe task completion, not rules of technique |
+| [Project Fetch](https://www.anthropic.com/research/project-fetch-robot-dog) (Anthropic, 2025 and 2026) | people with and without Claude, and later Claude alone, programming a real quadruped | a study on real hardware, not a lab task |
+| [LabSafety Bench](https://arxiv.org/abs/2410.14182), [LAB-Bench](https://arxiv.org/abs/2407.10362), [BioPlanner](https://arxiv.org/abs/2310.10632) | what language models *know* about lab safety, biology practice and protocols | questions and plans; no robot, no physics |
+
+The agent's one targeted search for a benchmark that checks aseptic or sterile technique in
+simulation found none. So the combination here appears to be unoccupied: **rules of sterile
+technique checked by the simulator while the robot works, used to score controllers written by
+language models**. Each ingredient has stronger precedent elsewhere (richer simulators, more tasks,
+real vision), and that is the honest way to read this: one protocol step, done carefully, not a
+suite.
+
+What a sceptical reviewer would say, and where it stands:
+
+- *Observations are privileged.* True: poses and millilitres come from the simulator. Cameras are
+  there (`obs["images"]`) but no contestant has used them.
+- *The liquid is not a fluid simulation.* True, see below.
+- *One task.* True.
+- *First-try failure is just a budget artefact.* It is a budget effect and that is the point of
+  reporting both tracks; see the results.
+- *Some thresholds are assumed.* They are marked in the rules table and each is one field to change.
 
 ## What is verified
 
@@ -130,25 +218,26 @@ Run on a laptop (MuJoCo 3.12, Python 3.12), reproducible with the commands above
 - The scripted reference keeps all 14 rules on development seeds 0 to 4 and on the ten held-out
   seeds 1000 to 1009 (about 21.9 mL in the dish, dish open 4.6 to 4.7 s of the 5 s allowed,
   nothing spilled).
-- Each of the 13 failure variants breaks the rule it was written to break on seed 0; the rule
+- Each of the 13 failure variants breaks the rule it was written to break on seeds 0 to 2; the rule
   monitor, not the script, makes the call. `media/RESULTS.md` lists what else falls with it.
-- On the FR3 the same reference keeps all 14 rules on seed 0, and the `slow` and `low_pour`
-  variants break their rules. The other variants and seeds have not been run on the FR3.
+- On the FR3 the same holds: the reference keeps all 14 rules and each of the 13 variants breaks its
+  rule, on seeds 0 to 2. The FR3 has not been run on the held-out seeds or by a model.
+- The model results above: every policy is in `submissions/`, every score in `results/models/`.
 - `pytest tests/test_rules.py tests/test_workcell.py`: the rule monitor on a stand-in bench, and
   the workcell in simulation.
 
 Not verified, or known to be weak:
 
-- **No model has been scored yet.** There is no evidence so far of how hard this is for a frontier
-  model. That is the next thing to measure.
 - The liquid is a reduced-order model (tilted-vessel outflow, a ballistic stream, spreading on the
   dish floor), not a fluid simulation. It was written for this project and has unit tests, but it
-  has not been compared with a real pour.
+  has not been compared with a real pour. Contestants found its quirks: flow starts sharply near
+  89 degrees of tilt and one more degree is worth about 18 mL.
 - The reference pours 22 mL, not 20: without a swirl, 20 mL covers 96% of the floor in the model.
-- Rules 5, 7, 8, 10 and 11 and the fill window use numbers I assumed; see the table.
+- Rules 5, 7, 8, 10 and 11 and the fill window use assumed numbers, not sourced ones; see the table.
 - The 5 s limit is tight: the reference uses 4.6 s. Whether a careful human meets it is a question
   for the biologist.
-- Nothing here has been run in Isaac Sim by me yet; see below.
+- No vision-language-action model has been run, and no model outside the Claude family.
+- Nothing here has been run in Isaac Sim yet; see below.
 
 ## Also in this repository
 
@@ -158,6 +247,7 @@ Not verified, or known to be weak:
 | `wetlab_arena/` | the same protocol as a task for NVIDIA Isaac Lab-Arena, six plates, with the liquid model both share; and a teaching microbiology lab as a USD stage built from NVIDIA SimReady assets referenced by URL |
 | `media/` | clips, stills and the results table of the scripted runs |
 | `examples/` | a minimal policy to start from |
+| `submissions/`, `results/models/` | the policies models wrote and their scores on the held-out seeds |
 | `scripts/`, `results/`, `render/` | kit-less Isaac Lab (Newton) runs of the Arena task and their raw results |
 | `tests/` | rule monitor, workcell, liquid model, assets, offline Arena tests |
 

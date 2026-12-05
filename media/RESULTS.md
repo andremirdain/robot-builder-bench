@@ -1,6 +1,6 @@
 # Scripted runs: the reference and one deliberate failure per rule
 
-Made by `python -m wetlab_bench demo --out media` (seed 0). Each clip shows the checklist live; a red banner marks the moment a rule breaks.
+Made by `python -m wetlab_bench demo --out media` (seed 0, robot `panda`). Each clip shows the checklist live; a red banner marks the moment a rule breaks.
 The rule monitor decides what failed, not the script: a variant only changes what the robot does.
 
 | Clip | What the robot does | Rules broken (when, what the monitor saw) | In the dish | Open |
@@ -17,5 +17,5 @@ The rule monitor decides what failed, not the script: a variant only changes wha
 | [bump](bump.mp4) | Flask set down against the dish | **flask never touches dish** at 14.6 s: the flask touched the dish lid<br>**flask back on the bench** at 24.6 s: the flask is not standing on the bench | 21.9 mL | 4.6 s |
 | [hold_flask](hold_flask.mp4) | Flask never put down | **flask back on the bench** at 23.1 s: the flask is not standing on the bench | 21.9 mL | 4.6 s |
 | [cold](cold.mp4) | Agar poured too cold | **poured at 45 to 60 C** at 24.7 s: the agar was poured at 41 C | 21.9 mL | 4.7 s |
-| [crush](crush.mp4) | Lid gripped too hard | **nothing broken** at 1.6 s: the gripper squeezed the lid with 19 N and cracked it | 21.9 mL | 4.6 s |
+| [crush](crush.mp4) | Lid gripped too hard | **nothing broken** at 1.6 s: the gripper put 19 N on the lid and cracked it | 21.9 mL | 4.6 s |
 | [low_pour](low_pour.mp4) | Pouring too low: the hand hits the bench | **arms hit nothing** at 5.5 s: the pour arm hit the bench (80 N) | 21.9 mL | 4.6 s |

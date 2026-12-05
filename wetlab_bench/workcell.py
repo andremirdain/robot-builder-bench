@@ -22,6 +22,13 @@ from wetlab_bench.robots import BODIES, VEE, WIDE, Arm, attach_arm
 from wetlab_bench.rules import RuleMonitor, RuleSpec
 
 CONTROL_DT, TIMESTEP = 0.02, 0.002
+# The physics version every published number was made with. Contact and actuator behaviour differ
+# between MuJoCo releases: on 4.1.0 the scripted reference keeps the dish open 8 s instead of 4.6 s.
+VERIFIED_MUJOCO = "3.12.0"
+if mujoco.__version__ != VERIFIED_MUJOCO:
+    import warnings
+
+    warnings.warn(f"wetlab_bench is verified with mujoco=={VERIFIED_MUJOCO}; this is {mujoco.__version__}, and results will not match the published ones.", stacklevel=2)
 SETTLE_S = 0.5
 JOINT_SPEED_RAD_S = np.array(BODIES["panda"].speed_rad_s)  # the Panda's published limits; each arm carries its own in ``Arm.speed``
 

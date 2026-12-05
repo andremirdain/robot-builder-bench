@@ -33,3 +33,15 @@ Rules and their numbers live in `wetlab_bench/rules.py`. After a change, run
 `python -m wetlab_bench check` (every scripted variant must still break the rule it was written
 for, and the reference must still pass), then `python -m wetlab_bench demo --out media` to
 regenerate the clips and the results table, and commit both.
+
+## Adding a model run
+
+1. Give the model the brief (`python -m wetlab_bench brief`, or `brief --first-try`), the example
+   policy and nothing else from this repository. In the first-try track it may run `lint` only.
+2. Put the file it wrote in `submissions/<track>/<name>/policy.py`, unedited.
+3. Score it: `python -m wetlab_bench eval --policy submissions/<track>/<name>/policy.py --held-out --json results/models/<track>/<name>.json`.
+4. Add an entry to `results/models/runs.json` (model, track, practice episodes used or its own
+   estimate, what an audit of its tool calls found) and run `python scripts/summarize_models.py --write`.
+
+A change to the bench (layout, labware, rules, liquid model) means every submission is scored
+again; say so in `submissions/README.md`.

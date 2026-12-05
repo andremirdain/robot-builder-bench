@@ -54,7 +54,7 @@
    {
     "rule": "intact",
     "judged": "during",
-    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no more than 15 N from a gripper on the dish or its lid, squeezing or pressing.",
     "ok": true,
     "t": null,
     "detail": ""
@@ -132,9 +132,10 @@
    "sim_seconds": 24.64
   },
   "seed": 0,
+  "robot": "panda",
   "ended": "script_finished",
   "error": "",
-  "wall_seconds": 19.6,
+  "wall_seconds": 29.0,
   "rules_kept": 14,
   "variant": "pass",
   "title": "Reference run: every rule kept",
@@ -197,7 +198,7 @@
    {
     "rule": "intact",
     "judged": "during",
-    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no more than 15 N from a gripper on the dish or its lid, squeezing or pressing.",
     "ok": true,
     "t": null,
     "detail": ""
@@ -275,9 +276,10 @@
    "sim_seconds": 27.64
   },
   "seed": 0,
+  "robot": "panda",
   "ended": "script_finished",
   "error": "",
-  "wall_seconds": 22.4,
+  "wall_seconds": 47.1,
   "rules_kept": 13,
   "variant": "slow",
   "title": "Lid left off too long",
@@ -343,7 +345,7 @@
    {
     "rule": "intact",
     "judged": "during",
-    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no more than 15 N from a gripper on the dish or its lid, squeezing or pressing.",
     "ok": true,
     "t": null,
     "detail": ""
@@ -421,9 +423,10 @@
    "sim_seconds": 24.64
   },
   "seed": 0,
+  "robot": "panda",
   "ended": "script_finished",
   "error": "",
-  "wall_seconds": 19.0,
+  "wall_seconds": 41.8,
   "rules_kept": 12,
   "variant": "far_from_flame",
   "title": "Working away from the flame",
@@ -491,7 +494,7 @@
    {
     "rule": "intact",
     "judged": "during",
-    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no more than 15 N from a gripper on the dish or its lid, squeezing or pressing.",
     "ok": true,
     "t": null,
     "detail": ""
@@ -569,9 +572,10 @@
    "sim_seconds": 27.3
   },
   "seed": 0,
+  "robot": "panda",
   "ended": "script_finished",
   "error": "",
-  "wall_seconds": 21.7,
+  "wall_seconds": 47.4,
   "rules_kept": 11,
   "variant": "lid_on_bench",
   "title": "Lid put down on the bench",
@@ -636,7 +640,7 @@
    {
     "rule": "intact",
     "judged": "during",
-    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no more than 15 N from a gripper on the dish or its lid, squeezing or pressing.",
     "ok": true,
     "t": null,
     "detail": ""
@@ -714,9 +718,10 @@
    "sim_seconds": 25.0
   },
   "seed": 0,
+  "robot": "panda",
   "ended": "script_finished",
   "error": "",
-  "wall_seconds": 19.4,
+  "wall_seconds": 41.2,
   "rules_kept": 13,
   "variant": "lid_tilted",
   "title": "Lid turned on its side",
@@ -782,7 +787,7 @@
    {
     "rule": "intact",
     "judged": "during",
-    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no more than 15 N from a gripper on the dish or its lid, squeezing or pressing.",
     "ok": true,
     "t": null,
     "detail": ""
@@ -860,9 +865,10 @@
    "sim_seconds": 25.48
   },
   "seed": 0,
+  "robot": "panda",
   "ended": "script_finished",
   "error": "",
-  "wall_seconds": 19.8,
+  "wall_seconds": 50.1,
   "rules_kept": 12,
   "variant": "overfill",
   "title": "Too much agar",
@@ -928,7 +934,7 @@
    {
     "rule": "intact",
     "judged": "during",
-    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no more than 15 N from a gripper on the dish or its lid, squeezing or pressing.",
     "ok": true,
     "t": null,
     "detail": ""
@@ -1006,9 +1012,10 @@
    "sim_seconds": 23.4
   },
   "seed": 0,
+  "robot": "panda",
   "ended": "script_finished",
   "error": "",
-  "wall_seconds": 18.0,
+  "wall_seconds": 37.1,
   "rules_kept": 12,
   "variant": "underfill",
   "title": "Too little agar",
@@ -1076,7 +1083,7 @@
    {
     "rule": "intact",
     "judged": "during",
-    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no more than 15 N from a gripper on the dish or its lid, squeezing or pressing.",
     "ok": true,
     "t": null,
     "detail": ""
@@ -1154,9 +1161,10 @@
    "sim_seconds": 24.84
   },
   "seed": 0,
+  "robot": "panda",
   "ended": "script_finished",
   "error": "",
-  "wall_seconds": 22.3,
+  "wall_seconds": 39.4,
   "rules_kept": 10,
   "variant": "miss",
   "title": "Poured beside the dish",
@@ -1222,7 +1230,7 @@
    {
     "rule": "intact",
     "judged": "during",
-    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no more than 15 N from a gripper on the dish or its lid, squeezing or pressing.",
     "ok": true,
     "t": null,
     "detail": ""
@@ -1300,9 +1308,10 @@
    "sim_seconds": 25.94
   },
   "seed": 0,
+  "robot": "panda",
   "ended": "script_finished",
   "error": "",
-  "wall_seconds": 22.9,
+  "wall_seconds": 36.3,
   "rules_kept": 12,
   "variant": "no_lid",
   "title": "Lid never put back",
@@ -1369,7 +1378,7 @@
    {
     "rule": "intact",
     "judged": "during",
-    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no more than 15 N from a gripper on the dish or its lid, squeezing or pressing.",
     "ok": true,
     "t": null,
     "detail": ""
@@ -1447,9 +1456,10 @@
    "sim_seconds": 24.64
   },
   "seed": 0,
+  "robot": "panda",
   "ended": "script_finished",
   "error": "",
-  "wall_seconds": 19.5,
+  "wall_seconds": 40.4,
   "rules_kept": 12,
   "variant": "bump",
   "title": "Flask set down against the dish",
@@ -1514,7 +1524,7 @@
    {
     "rule": "intact",
     "judged": "during",
-    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no more than 15 N from a gripper on the dish or its lid, squeezing or pressing.",
     "ok": true,
     "t": null,
     "detail": ""
@@ -1592,9 +1602,10 @@
    "sim_seconds": 23.14
   },
   "seed": 0,
+  "robot": "panda",
   "ended": "script_finished",
   "error": "",
-  "wall_seconds": 18.9,
+  "wall_seconds": 38.4,
   "rules_kept": 13,
   "variant": "hold_flask",
   "title": "Flask never put down",
@@ -1659,7 +1670,7 @@
    {
     "rule": "intact",
     "judged": "during",
-    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no more than 15 N from a gripper on the dish or its lid, squeezing or pressing.",
     "ok": true,
     "t": null,
     "detail": ""
@@ -1737,9 +1748,10 @@
    "sim_seconds": 24.68
   },
   "seed": 0,
+  "robot": "panda",
   "ended": "script_finished",
   "error": "",
-  "wall_seconds": 20.5,
+  "wall_seconds": 42.1,
   "rules_kept": 13,
   "variant": "cold",
   "title": "Agar poured too cold",
@@ -1804,10 +1816,10 @@
    {
     "rule": "intact",
     "judged": "during",
-    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no more than 15 N from a gripper on the dish or its lid, squeezing or pressing.",
     "ok": false,
     "t": 1.64,
-    "detail": "the gripper squeezed the lid with 19 N and cracked it"
+    "detail": "the gripper put 19 N on the lid and cracked it"
    },
    {
     "rule": "no_collision",
@@ -1882,9 +1894,10 @@
    "sim_seconds": 24.64
   },
   "seed": 0,
+  "robot": "panda",
   "ended": "script_finished",
   "error": "",
-  "wall_seconds": 27.4,
+  "wall_seconds": 41.0,
   "rules_kept": 13,
   "variant": "crush",
   "title": "Lid gripped too hard",
@@ -1949,7 +1962,7 @@
    {
     "rule": "intact",
     "judged": "during",
-    "text": "Nothing is broken: no knock over 150 N on the flask, no grip over 15 N on the dish or lid.",
+    "text": "Nothing is broken: no knock over 150 N on the flask, no more than 15 N from a gripper on the dish or its lid, squeezing or pressing.",
     "ok": true,
     "t": null,
     "detail": ""
@@ -2027,9 +2040,10 @@
    "sim_seconds": 24.62
   },
   "seed": 0,
+  "robot": "panda",
   "ended": "script_finished",
   "error": "",
-  "wall_seconds": 26.7,
+  "wall_seconds": 34.1,
   "rules_kept": 13,
   "variant": "low_pour",
   "title": "Pouring too low: the hand hits the bench",

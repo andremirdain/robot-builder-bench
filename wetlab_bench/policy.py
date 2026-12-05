@@ -20,6 +20,7 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
+import mujoco
 import numpy as np
 
 from wetlab_bench.rules import RULES, RuleSpec
@@ -196,7 +197,7 @@ def run_policy(policy, seed: int = 0, cell: Workcell | None = None, recorder=Non
     if ended != "physics_unstable":
         cell.finish(STAND_S, recorder, _Standing())
     report = cell.rules.report()
-    report.update({"seed": seed, "robot": cell.robot.key, "ended": ended, "error": error, "wall_seconds": round(time.time() - started, 1)})
+    report.update({"seed": seed, "robot": cell.robot.key, "ended": ended, "error": error, "wall_seconds": round(time.time() - started, 1), "mujoco": mujoco.__version__})
     report["rules_kept"] = sum(rule["ok"] for rule in report["rules"])
     cell.close()
     return report
