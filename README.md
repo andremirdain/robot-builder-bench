@@ -28,6 +28,10 @@ makes 10 of 10 acceptable plates on unseen seeds; Haiku 5.5 did not make one. Gi
 **1 of 9 controllers** made a plate, from 3 Claude models. [Details below.](#what-models-did-with-it)
 <!-- headline:end -->
 
+## Glass pipette aspiration
+
+A second scripted task tests whether two arms can aspirate media from a tilted culture dish without scraping the floor. The right arm parks the lid and picks up a glass pipette; the left arm lifts, tilts and returns the dish. This task uses a kinematic workcell and the shared policy episode loop. Watch the [side-by-side comparison](media/aspiration/comparison.mp4), the [complete reel](media/aspiration/reel.mp4), or read the [task and controller instructions](media/aspiration/README.md).
+
 ## Quick start
 
 ```bash

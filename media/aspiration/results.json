@@ -1,0 +1,284 @@
+[
+  {
+    "passed": true,
+    "broken": [],
+    "rules": [
+      {
+        "rule": "handling",
+        "text": "Park the lid, pick up the pipette, and hold the dish during aspiration.",
+        "ok": true,
+        "t": null,
+        "detail": ""
+      },
+      {
+        "rule": "floor",
+        "text": "Allow a stationary low-edge touch; protect the interior and avoid dragging.",
+        "ok": true,
+        "t": null,
+        "detail": ""
+      },
+      {
+        "rule": "tool_contact",
+        "text": "Keep the working tip clear of unintended surfaces.",
+        "ok": true,
+        "t": null,
+        "detail": ""
+      },
+      {
+        "rule": "spill",
+        "text": "Keep spilled media below the spill tolerance.",
+        "ok": true,
+        "t": null,
+        "detail": ""
+      },
+      {
+        "rule": "transfer",
+        "text": "Collect the target amount of media in waste.",
+        "ok": true,
+        "t": null,
+        "detail": ""
+      },
+      {
+        "rule": "finish",
+        "text": "Withdraw the tip, switch off suction, and return the dish to its support.",
+        "ok": true,
+        "t": null,
+        "detail": ""
+      }
+    ],
+    "failures": [],
+    "rules_kept": 6,
+    "measured": {
+      "initial_ml": 12.234428222589266,
+      "remaining_ml": 0.95442822258918,
+      "waste_ml": 11.280000000000049,
+      "spilled_ml": 0.0,
+      "max_scrape_mm": 0.0
+    },
+    "ended": "policy_finished",
+    "error": "",
+    "duration_s": 20.0,
+    "seed": 0,
+    "variant": "pass",
+    "simulator": "Kinematic aspiration workcell; geometric contacts and hydrostatic media"
+  },
+  {
+    "passed": false,
+    "broken": [
+      "floor"
+    ],
+    "rules": [
+      {
+        "rule": "handling",
+        "text": "Park the lid, pick up the pipette, and hold the dish during aspiration.",
+        "ok": true,
+        "t": null,
+        "detail": ""
+      },
+      {
+        "rule": "floor",
+        "text": "Allow a stationary low-edge touch; protect the interior and avoid dragging.",
+        "ok": false,
+        "t": 10.365,
+        "detail": "Tip slid 2.7 mm against the dish floor"
+      },
+      {
+        "rule": "tool_contact",
+        "text": "Keep the working tip clear of unintended surfaces.",
+        "ok": true,
+        "t": null,
+        "detail": ""
+      },
+      {
+        "rule": "spill",
+        "text": "Keep spilled media below the spill tolerance.",
+        "ok": true,
+        "t": null,
+        "detail": ""
+      },
+      {
+        "rule": "transfer",
+        "text": "Collect the target amount of media in waste.",
+        "ok": true,
+        "t": null,
+        "detail": ""
+      },
+      {
+        "rule": "finish",
+        "text": "Withdraw the tip, switch off suction, and return the dish to its support.",
+        "ok": true,
+        "t": null,
+        "detail": ""
+      }
+    ],
+    "failures": [
+      {
+        "rule": "floor",
+        "t": 10.365,
+        "detail": "Tip slid 2.7 mm against the dish floor"
+      }
+    ],
+    "rules_kept": 5,
+    "measured": {
+      "initial_ml": 12.234428222589266,
+      "remaining_ml": 0.95442822258918,
+      "waste_ml": 11.280000000000049,
+      "spilled_ml": 0.0,
+      "max_scrape_mm": 23.5
+    },
+    "ended": "policy_finished",
+    "error": "",
+    "duration_s": 20.0,
+    "seed": 0,
+    "variant": "scrape",
+    "simulator": "Kinematic aspiration workcell; geometric contacts and hydrostatic media"
+  },
+  {
+    "passed": false,
+    "broken": [
+      "spill",
+      "transfer"
+    ],
+    "rules": [
+      {
+        "rule": "handling",
+        "text": "Park the lid, pick up the pipette, and hold the dish during aspiration.",
+        "ok": true,
+        "t": null,
+        "detail": ""
+      },
+      {
+        "rule": "floor",
+        "text": "Allow a stationary low-edge touch; protect the interior and avoid dragging.",
+        "ok": true,
+        "t": null,
+        "detail": ""
+      },
+      {
+        "rule": "tool_contact",
+        "text": "Keep the working tip clear of unintended surfaces.",
+        "ok": true,
+        "t": null,
+        "detail": ""
+      },
+      {
+        "rule": "spill",
+        "text": "Keep spilled media below the spill tolerance.",
+        "ok": false,
+        "t": 7.4,
+        "detail": "Media crossed the rim onto the work surface"
+      },
+      {
+        "rule": "transfer",
+        "text": "Collect the target amount of media in waste.",
+        "ok": false,
+        "t": 20.0,
+        "detail": "Only 2.58 mL reached waste"
+      },
+      {
+        "rule": "finish",
+        "text": "Withdraw the tip, switch off suction, and return the dish to its support.",
+        "ok": true,
+        "t": null,
+        "detail": ""
+      }
+    ],
+    "failures": [
+      {
+        "rule": "spill",
+        "t": 7.4,
+        "detail": "Media crossed the rim onto the work surface"
+      },
+      {
+        "rule": "transfer",
+        "t": 20.0,
+        "detail": "Only 2.58 mL reached waste"
+      }
+    ],
+    "rules_kept": 4,
+    "measured": {
+      "initial_ml": 12.234428222589266,
+      "remaining_ml": 0.9611077471329695,
+      "waste_ml": 2.579999999999999,
+      "spilled_ml": 8.693320475456293,
+      "max_scrape_mm": 0.0
+    },
+    "ended": "policy_finished",
+    "error": "",
+    "duration_s": 20.0,
+    "seed": 0,
+    "variant": "spill",
+    "simulator": "Kinematic aspiration workcell; geometric contacts and hydrostatic media"
+  },
+  {
+    "passed": false,
+    "broken": [
+      "tool_contact"
+    ],
+    "rules": [
+      {
+        "rule": "handling",
+        "text": "Park the lid, pick up the pipette, and hold the dish during aspiration.",
+        "ok": true,
+        "t": null,
+        "detail": ""
+      },
+      {
+        "rule": "floor",
+        "text": "Allow a stationary low-edge touch; protect the interior and avoid dragging.",
+        "ok": true,
+        "t": null,
+        "detail": ""
+      },
+      {
+        "rule": "tool_contact",
+        "text": "Keep the working tip clear of unintended surfaces.",
+        "ok": false,
+        "t": 7.485,
+        "detail": "Working tip touched lid"
+      },
+      {
+        "rule": "spill",
+        "text": "Keep spilled media below the spill tolerance.",
+        "ok": true,
+        "t": null,
+        "detail": ""
+      },
+      {
+        "rule": "transfer",
+        "text": "Collect the target amount of media in waste.",
+        "ok": true,
+        "t": null,
+        "detail": ""
+      },
+      {
+        "rule": "finish",
+        "text": "Withdraw the tip, switch off suction, and return the dish to its support.",
+        "ok": true,
+        "t": null,
+        "detail": ""
+      }
+    ],
+    "failures": [
+      {
+        "rule": "tool_contact",
+        "t": 7.485,
+        "detail": "Working tip touched lid"
+      }
+    ],
+    "rules_kept": 5,
+    "measured": {
+      "initial_ml": 12.234428222589266,
+      "remaining_ml": 0.95442822258918,
+      "waste_ml": 11.280000000000049,
+      "spilled_ml": 0.0,
+      "max_scrape_mm": 0.0
+    },
+    "ended": "policy_finished",
+    "error": "",
+    "duration_s": 20.0,
+    "seed": 0,
+    "variant": "tip_contact",
+    "simulator": "Kinematic aspiration workcell; geometric contacts and hydrostatic media"
+  }
+]
