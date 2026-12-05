@@ -197,7 +197,8 @@ def step(obs):        # every 20 ms of simulated time
 | `wheel_drive` | wheel speed [rad/s] | the wheel's speed now [rad/s] |
 
 Ranges, steps, speeds and what each sensor reads (type, unit, noise, refresh) are listed part by
-part in `docs/kit.md` and as data in `docs/kit.json` (`rbb kit <part>`, `rbb kit --json`).
+part in `docs/kit.md` and as data in `docs/kit.json` (`python -m robot_builder kit <part>`,
+`python -m robot_builder kit --json`).
 
 ## The bench frame
 

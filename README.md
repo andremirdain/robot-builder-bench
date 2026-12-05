@@ -90,10 +90,11 @@ git checkout robot-assembly
 pip install "mujoco==3.12.0" numpy torch pillow imageio imageio-ffmpeg pytest
 ```
 
-Run everything from the repository root as `python -m robot_builder`. There is no installed `rbb`
-script (`pyproject.toml` packages only `wetlab_arena`); where the tool's own messages say `rbb`,
-read `python -m robot_builder`. Tested with Python 3.12, MuJoCo 3.12.0 and torch 2.15 on a laptop
-CPU. `torch` is needed only by the tasks with liquid (t4 to t7), `imageio` only by `--video`.
+Run everything from the repository root as `python -m robot_builder`. No script is installed
+(`pyproject.toml` packages only `wetlab_arena`); the tool's own messages and `docs/` name every
+command as `python -m robot_builder ...`. Tested with Python 3.12, MuJoCo 3.12.0 and torch 2.15 on
+a laptop CPU. `torch` is needed only by the tasks with liquid (t4 to t7), `imageio` only by
+`--video`.
 
 ```bash
 python -m robot_builder kit                                            # the parts catalogue
@@ -121,7 +122,7 @@ reached: 8 of 8 (solves)
 | 4. Check it | `python -m robot_builder check design.json [--task TASK] [--seed N] [--render PNG]` | every error at once, bill of materials, where each part, port and joint axis ended up; with `--task`: budget and start-pose overlaps; `--render`: a four-view picture |
 | 5. Verify the hardware | `python -m robot_builder verify design.json [--payload KG] [--at PART[.PORT]] [--poses N] [--seed N] [--json]` | PASS, WARN or FAIL for joint loads, flex, stress, natural frequency, tip-over; no simulation, not counted. See [Hardware verification](#hardware-verification) |
 | 6. Write `controller.py`, practise | `python -m robot_builder run design.json controller.py --task TASK [--seed N] [--video] [--out DIR] [--no-pictures] [--workdir DIR]` | one episode on a practice seed (0 to 4): score, rung, events, a ground-truth trace once per simulated second, pictures. At most 30 simulated runs per task |
-| 7. Submit | `python -m robot_builder submit design.json controller.py --task TASK [--seeds N] [--out FILE] [--workdir DIR]` | mean score with a 95 % interval on 20 held-out seeds, written to `submission_TASK.json` |
+| 7. Submit | `python -m robot_builder submit design.json controller.py --task TASK [--seeds N] [--out FILE] [--workdir DIR]` | mean score with a 95 % interval on 20 held-out seeds, how many episodes solved and the lowest rung over them, written to `submission_TASK.json` with every episode's score, ending, rung and simulated seconds |
 
 `run --no-ledger` does not count the run and accepts any seed (for maintainers).
 `python -m robot_builder docs` regenerates `docs/` (kit and task briefs) from the code; a test
@@ -146,7 +147,9 @@ def step(obs):        # obs["t"], obs["joints"][part_id], obs["sensors"][part_id
 
 Rungs, reported with every result: 0 unreadable, 1 parses, 2 assembles, 3 within budget, 4 stands
 on the bench, 5 controller loads, 6 runs to the end, 7 scores above zero, 8 solves the task. A
-design over budget stops at rung 2 and is not simulated.
+design over budget stops at rung 2 and is not simulated. The rung of a `submit` is the lowest over
+its episodes, so one failed episode sets it; `submit` prints the number of episodes solved beside
+it.
 
 ## The kit
 
@@ -434,6 +437,11 @@ because the package is not installed. The tests cover:
   design and controller mistakes each get a message naming the part and the fix; the same design,
   controller, task and seed give the identical result twice; `verify` and the simulation use the
   same masses and torque limits;
+- the command line (`tests/test_robot_builder_cli.py`): `run` and `submit` leave a result file that
+  loads when a score holds numpy values (a camera and a depth camera design on `t2_push`); every
+  message and every page of `docs/` names the command as `python -m robot_builder`; `submit`
+  prints how many episodes solved beside the lowest rung and records each episode's simulated
+  seconds;
 - the six job sensors, each against a scene with a known answer: the lidar ranges a post and turns
   with its mount, the depth camera images a post, the bench and empty air, the IMU reads gravity
   in its own axes, the wrist sensor reads a known weight and moment, the level gauge reads 20 mL

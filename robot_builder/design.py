@@ -181,7 +181,7 @@ def load_design(source) -> tuple[Design | None, list[Issue]]:
             continue
         type_name = raw.get("type")
         if not isinstance(type_name, str):
-            issues.append(Issue("schema", part_id, '"type" is missing; it names a part of the kit, such as "beam" (the list: rbb kit)'))
+            issues.append(Issue("schema", part_id, '"type" is missing; it names a part of the kit, such as "beam" (the list: python -m robot_builder kit)'))
             continue
         try:
             build = build_part(type_name, {k: v for k, v in raw.items() if k not in RESERVED_KEYS})
@@ -191,7 +191,7 @@ def load_design(source) -> tuple[Design | None, list[Issue]]:
                 message = f'unknown part type "{type_name}".{_meant(type_name, CATALOGUE)} The kit has: {", ".join(CATALOGUE)}'
             elif "unknown parameter" in message:
                 message += "".join(f'.{_meant(key, CATALOGUE[type_name].params)}' for key in raw if key not in RESERVED_KEYS and key not in CATALOGUE[type_name].params and _meant(key, CATALOGUE[type_name].params))
-                message += f" (parameters and their ranges: rbb kit {type_name})"
+                message += f" (parameters and their ranges: python -m robot_builder kit {type_name})"
             issues.append(Issue("kit", part_id, message))
             continue
         instance = PartInstance(part_id, type_name, {k: v for k, v in raw.items() if k not in RESERVED_KEYS}, build)

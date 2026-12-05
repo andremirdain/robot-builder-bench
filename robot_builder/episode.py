@@ -660,7 +660,7 @@ class Episode:
         return {
             "t": round(self.time, 4),
             "joints": Readings({drive["info"].part: self._encoder(drive) for drive in self.drives}, "joints", "Only actuated parts have an encoder reading; a sensor is read from obs[\"sensors\"]."),
-            "sensors": Readings(self._read_sensors(), "sensors", "A sensor is read only if it is a part of the design: add one (rbb kit lists them with what each reads) and use its part id."),
+            "sensors": Readings(self._read_sensors(), "sensors", "A sensor is read only if it is a part of the design: add one (python -m robot_builder kit lists them with what each reads) and use its part id."),
         }
 
     # -- contacts and rules ------------------------------------------------------------------------

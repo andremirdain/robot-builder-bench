@@ -69,8 +69,8 @@ always the same operation:
   says which side). Whatever is attached to the moving side moves. The command keeps its meaning
   whichever side is mounted.
 * A positive command turns the moving side counter-clockwise about the joint's axis, seen from
-  the tip of the axis arrow (right-hand rule), or slides it along the axis. `rbb check` prints
-  every axis in the bench frame.
+  the tip of the axis arrow (right-hand rule), or slides it along the axis.
+  `python -m robot_builder check` prints every axis in the bench frame.
 * `"init"` on an actuated part sets its position at the start of the episode.
 
 **Port names.** `base` is the face a part is normally mounted by, at its origin; `end` or `top`
@@ -81,8 +81,8 @@ direction of their normal: `+x`, `-x`, `+y`, `-y`. The four seat faces of an arm
 by the seat and the side: `a` is the near seat, `b` the far seat, `+` the link's +X side, `-`
 its -X side (`a+`, `a-`, `b+`, `b-`).
 
-`rbb check design.json` prints where every part, port and joint axis ended up in the bench frame,
-which is the quickest way to find a wrong roll.
+`python -m robot_builder check design.json` prints where every part, port and joint axis ended up
+in the bench frame, which is the quickest way to find a wrong roll.
 
 ## What the simulation enforces
 
@@ -108,7 +108,9 @@ which is the quickest way to find a wrong roll.
 ## Building an arm
 
 An arm of joint modules is a chain: column, joint, joint, link, joint, link, joint, hand. Six lines
-give three driven axes (it passes `rbb check` and `rbb verify` as it stands):
+give three driven axes (it passes `python -m robot_builder check` and `python -m robot_builder
+verify` as it stands; in the rest of this guide `check`, `verify` and `run` are short for
+`python -m robot_builder check` and so on):
 
 ```json
 {"name": "three-axis arm of joint modules", "parts": [
@@ -153,7 +155,7 @@ with `"init"` on the joints (radians).
 **Signs.** With `a-` and `b-` each bending axis points opposite to the one before, so equal
 positive commands bend the arm in a zigzag; opposite signs curl it. Put the next joint on `b+`
 instead and its axis points the same way as the one before, with the next link stepping to the
-other side. `rbb check` prints every axis; trust that table over a picture in your head.
+other side. `check` prints every axis; trust that table over a picture in your head.
 
 **Sizes.** `joint_s` 50 mm, `joint_m` 64 mm, `joint_l` 80 mm, `joint_xl` 100 mm. An `arm_link` has a near seat of diameter `size` (faces `a+`, `a-`) and a far
 seat of diameter `far` (faces `b+`, `b-`; `far` 0 means the same as `size`), so a link can step
@@ -169,7 +171,7 @@ freely: a servo wrist on a link's `end`, or an arm standing on a linear stage's 
 wrist and hand it costs $1618.50: within the budget of `t6_plate`, `t7_protocol`; over that of `t1_reach` ($400), `t2_push` ($400), `t3_lid` ($500), `t4_carry` ($1200), `t5_pour` ($1500). The cheapest joint module is $240;
 a servo of similar torque costs a fraction of that (see "Rotary drives side by side").
 
-**Reading `rbb check`.** Lines that start `error` stop the design from being used; fix them
+**Reading `check`.** Lines that start `error` stop the design from being used; fix them
 first. A `note` under an error lists the parts that could not be placed because of it; they are
 not errors of their own. A `warning` does not stop anything. Then come the bill of materials
 (price and mass of every part as cut), a table with each part's origin and the directions of its
@@ -178,7 +180,7 @@ a point on it and its limits, and every sensor's position and sensing axis. With
 the budget line and the start-pose test: every part inside the workspace and no part overlapping
 another part, the bench or the labware.
 
-**Reading `rbb verify`.** Six checks, each `PASS`, `WARN` or `FAIL`, and one `VERDICT` line. For an
+**Reading `verify`.** Six checks, each `PASS`, `WARN` or `FAIL`, and one `VERDICT` line. For an
 arm the two that matter first are check 1 (each joint's holding torque against its limit: `at
 start` is the start pose, `worst pose` the hardest sampled one) and check 2 (how far the load
 point sags; "drive give" is the part of the sag you will also see in the simulation). Every
@@ -196,13 +198,13 @@ flask with its agar.
   each part hangs from the one it is attached to, and a second support is not modelled, so such
   a machine is reported as more flexible than it would be.
 * Nothing dynamic: no loads from acceleration, braking or impact.
-* It never moves anything: whether the arm reaches the task is for `rbb check` (poses) and
-  `rbb run` (an episode) to show.
+* It never moves anything: whether the arm reaches the task is for `check` (poses) and `run` (an
+  episode) to show.
 
 ## Check the hardware before you simulate
 
-`rbb verify design.json [--payload KG] [--at PART[.PORT]] [--poses N] [--seed S] [--json]` answers
-"would this machine hold up as hardware?" by calculation. It needs no controller, runs no episode,
+`python -m robot_builder verify design.json [--payload KG] [--at PART[.PORT]] [--poses N] [--seed S] [--json]`
+answers "would this machine hold up as hardware?" by calculation. It needs no controller, runs no episode,
 takes a fraction of a second and is free: it never counts against the simulation allowance.
 `--payload` is the mass carried and `--at` where it hangs (default: the design's gripper or vacuum
 cup; without one, the part at the end of the chain). The report says which point it used.
@@ -278,7 +280,7 @@ How far to trust it:
 | `level` | sensor | $320 | Laser displacement sensor along its +Z, 30 to 300 mm, 0.1 mm noise. It sees the surface of the liquid in a dish. |
 | `finger_tactile` | end effector | $38 | Flat finger whose rubber pad measures how hard it presses: 0 to 50 N, 0.05 N noise. Counts as a sensor. |
 
-A formula gives the price in dollars from the part's parameters (metres; `section`, `size` and `far` in millimetres); the lookup tables it names are printed in the part's own section. `rbb check` prints the price and mass of every part as cut.
+A formula gives the price in dollars from the part's parameters (metres; `section`, `size` and `far` in millimetres); the lookup tables it names are printed in the part's own section. `python -m robot_builder check` prints the price and mass of every part as cut.
 
 ## Rotary drives side by side
 

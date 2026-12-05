@@ -89,7 +89,7 @@ def test_committed_docs_are_what_the_code_generates_now():
     expected.update({f"{task.id}.md": docs.task_markdown(task) + "\n" for task in TASKS.values()})
     for name, text in expected.items():
         assert (DOCS / name).read_text() == text, f"docs/{name} is stale: run `python -m robot_builder docs`"
-    assert sorted(p.name for p in DOCS.iterdir()) == sorted(expected), "a file in docs/ that `rbb docs` does not write"
+    assert sorted(p.name for p in DOCS.iterdir()) == sorted(expected), "a file in docs/ that `python -m robot_builder docs` does not write"
 
 
 def test_every_part_type_is_documented_in_full():
@@ -628,7 +628,7 @@ def test_mistake_unknown_sensor_name_in_controller():
     source = "def step(obs):\n    gap = obs['joints']['hand']\n    return {'hand': 0.02 if obs['sensors']['eye'] else 0.03}\n"
     result, rung, reasons = run_episode(Submission(design, [], source), get_task("t6_plate"), 0)
     assert rung == 5 and result.ended == "controller_error"
-    assert reasons == ['MissingReading: obs["sensors"] has no "eye": the sensors of this design are none. A sensor is read only if it is a part of the design: add one (rbb kit lists them with what each reads) and use its part id. (controller.py line 3 in step)']
+    assert reasons == ['MissingReading: obs["sensors"] has no "eye": the sensors of this design are none. A sensor is read only if it is a part of the design: add one (python -m robot_builder kit lists them with what each reads) and use its part id. (controller.py line 3 in step)']
     source = "def step(obs):\n    return {'hand': obs['joints']['gripper']}\n"
     result, rung, reasons = run_episode(Submission(design, [], source), get_task("t6_plate"), 0)
     assert reasons[0].startswith('MissingReading: obs["joints"] has no "gripper": the joints of this design are "pan", "shoulder", "elbow", "wrist", "hand".')
