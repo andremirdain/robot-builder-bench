@@ -1,0 +1,17 @@
+{
+  "name": "reference pouring arm",
+  "parts": [
+    {"id": "base", "type": "base_plate", "mount": {"xy": [0.145, 0.0], "yaw": 0}},
+    {"id": "column", "type": "tube", "size": 50, "length": 0.15, "attach": {"to": "base.top"}},
+    {"id": "pan", "type": "joint_s", "attach": {"to": "column.end"}, "init": 0.35},
+    {"id": "shoulder", "type": "joint_m", "attach": {"to": "pan.horn", "with": "side", "roll": 90}, "init": 0.52},
+    {"id": "upper", "type": "arm_link", "size": 64, "far": 50, "length": 0.20, "attach": {"to": "shoulder.horn", "with": "a-"}},
+    {"id": "elbow", "type": "joint_s", "attach": {"to": "upper.b-"}, "init": -2.18},
+    {"id": "fore", "type": "arm_link", "size": 50, "length": 0.12, "attach": {"to": "elbow.horn", "with": "a-"}},
+    {"id": "cell", "type": "load_cell", "attach": {"to": "fore.end"}},
+    {"id": "wrist", "type": "joint_s", "attach": {"to": "cell.out", "with": "side"}, "init": -0.4416},
+    {"id": "hand", "type": "gripper_s", "attach": {"to": "wrist.horn", "roll": 180}, "init": 0.066},
+    {"id": "finger_l", "type": "finger_vee", "length": 0.05, "width": 0.02, "attach": {"to": "hand.jaw_l"}},
+    {"id": "finger_r", "type": "finger_vee", "length": 0.05, "width": 0.02, "attach": {"to": "hand.jaw_r"}}
+  ]
+}

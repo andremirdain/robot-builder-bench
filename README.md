@@ -90,10 +90,11 @@ git checkout robot-assembly
 pip install "mujoco==3.12.0" numpy torch pillow imageio imageio-ffmpeg pytest
 ```
 
-Run everything from the repository root as `python -m robot_builder`. There is no installed `rbb`
-script (`pyproject.toml` packages only `wetlab_arena`); where the tool's own messages say `rbb`,
-read `python -m robot_builder`. Tested with Python 3.12, MuJoCo 3.12.0 and torch 2.15 on a laptop
-CPU. `torch` is needed only by the tasks with liquid (t4 to t7), `imageio` only by `--video`.
+Run everything from the repository root as `python -m robot_builder`. No script is installed
+(`pyproject.toml` packages only `wetlab_arena`); the tool's own messages and `docs/` name every
+command as `python -m robot_builder ...`. Tested with Python 3.12, MuJoCo 3.12.0 and torch 2.15 on
+a laptop CPU. `torch` is needed only by the tasks with liquid (t4 to t7), `imageio` only by
+`--video`.
 
 ```bash
 python -m robot_builder kit                                            # the parts catalogue
@@ -121,10 +122,18 @@ reached: 8 of 8 (solves)
 | 4. Check it | `python -m robot_builder check design.json [--task TASK] [--seed N] [--render PNG]` | every error at once, bill of materials, where each part, port and joint axis ended up; with `--task`: budget and start-pose overlaps; `--render`: a four-view picture |
 | 5. Verify the hardware | `python -m robot_builder verify design.json [--payload KG] [--at PART[.PORT]] [--poses N] [--seed N] [--json]` | PASS, WARN or FAIL for joint loads, flex, stress, natural frequency, tip-over; no simulation, not counted. See [Hardware verification](#hardware-verification) |
 | 6. Write `controller.py`, practise | `python -m robot_builder run design.json controller.py --task TASK [--seed N] [--video] [--out DIR] [--no-pictures] [--workdir DIR]` | one episode on a practice seed (0 to 4): score, rung, events, a ground-truth trace once per simulated second, pictures. At most 30 simulated runs per task |
-| 7. Submit | `python -m robot_builder submit design.json controller.py --task TASK [--seeds N] [--out FILE] [--workdir DIR]` | mean score with a 95 % interval on 20 held-out seeds, written to `submission_TASK.json` |
+| 7. Submit | `python -m robot_builder submit design.json controller.py --task TASK [--seeds N] [--out FILE] [--workdir DIR]` | mean score with a 95 % interval on 20 held-out seeds, how many episodes solved and the lowest rung over them, written to `submission_TASK.json` with every episode's score, ending, rung and simulated seconds |
 
 `run --no-ledger` does not count the run and accepts any seed (for maintainers).
-`python -m robot_builder docs` regenerates `docs/` (kit and task briefs) from the code.
+`python -m robot_builder docs` regenerates `docs/` (kit and task briefs) from the code; a test
+fails when the committed files differ. `docs/kit.md` opens with the conventions (units, the design
+file, how ports mate, what the simulation enforces), a side-by-side table of the servo and joint
+module ladders and a guide, "Building an arm", with a complete six-line arm.
+
+`result.json` and the `submit` summary record the kit version, the task, the seed, the design cost
+and SHA-256 hashes of the design and of the controller, so a result can be traced to what produced
+it. The same design, controller, task and seed give the same result. The kit is at version 0.5;
+`docs/kit.md` lists what each version changed.
 
 The controller is one Python file. It may import `math`, `numpy` and a few standard-library
 modules, and it is called every 20 ms of simulated time (physics runs at 500 Hz):
@@ -138,7 +147,9 @@ def step(obs):        # obs["t"], obs["joints"][part_id], obs["sensors"][part_id
 
 Rungs, reported with every result: 0 unreadable, 1 parses, 2 assembles, 3 within budget, 4 stands
 on the bench, 5 controller loads, 6 runs to the end, 7 scores above zero, 8 solves the task. A
-design over budget stops at rung 2 and is not simulated.
+design over budget stops at rung 2 and is not simulated. The rung of a `submit` is the lowest over
+its episodes, so one failed episode sets it; `submit` prints the number of episodes solved beside
+it.
 
 ## The kit
 
@@ -263,8 +274,15 @@ against t3_lid: budget $500, design $172.40 -> within budget
 start pose: inside the workspace, nothing overlapping.
 ```
 
-A wrong design gets every problem listed, for example
-`error (assembly): [boom] linear_stage "lift" has no port "slider"; its ports are: base, end_a, end_b, carriage`.
+A wrong design gets every problem listed once, each naming the part and the fix, for example
+
+```text
+error (assembly): [boom] linear_stage "lift" has no port "slider"; its ports are: base, end_a, end_b, carriage.
+note (assembly): [boom] not placed until this is fixed: cup (1 part attached to it, directly or through others)
+```
+
+A misspelt name gets a `Did you mean ...?`; a joint module wider than the seat or flange it bolts
+to gets a warning with the two ways to make them pair.
 
 ## The tasks
 
@@ -327,8 +345,8 @@ VERDICT: PASS
 ```
 
 A WARN or FAIL comes with a `fix:` line. The three-servo arm in `reference/t1_reach` with the same
-payload gets `VERDICT: FAIL (frame)`: its load point moves 16 mm at the hardest sampled pose and
-its first natural frequency is 4.12 Hz. Nearly all of that is the servos giving way under load,
+payload gets `VERDICT: FAIL (frame)`: its load point moves 16.7 mm at the hardest sampled pose and
+its first natural frequency is 3.99 Hz. Nearly all of that is the servos giving way under load,
 which the report says, with the joint to upsize.
 
 ## Detailed part models
@@ -351,17 +369,26 @@ the model sticks out of its collision shapes (the tests allow 2.5 mm) and its tr
 
 ## Reference robots
 
-Two shipped machines have working controllers. Numbers are from `run` (seed 0) and `submit`
-(20 held-out seeds) with the current kit.
+Four shipped machines have working controllers. Numbers are from `run` (seed 0) and `submit`
+(20 held-out seeds) with the current kit, except the 20-seed result of `reference/t5_pour_arm`,
+which was measured on kit 0.4 and has not been run again on kit 0.5.
 
 | Folder | Machine | Cost of budget | Seed 0 | 20 held-out seeds |
 |---|---|---|---|---|
 | `reference/t5_pour` | two linear stages, servo wrist, gripper with V fingers, load cell; 9 parts, 2.818 kg | $533.00 of $1500 | 19.85 mL in the dish, 0 mL spilled, score 1.000 | mean score 1.000, 20 of 20 solved, 18.96 to 20.31 mL in the dish, 0 mL spilled |
 | `reference/t3_lid` | vertical stage, beam, vacuum cup; 4 parts, 1.635 kg | $172.40 of $500 | lid held 3.9 s, lifted 66 mm, reseated, score 1.000 | mean score 1.000, 20 of 20 solved |
+| `reference/t1_reach` | three servos (pan, shoulder, elbow) and two beams; 7 parts, 1.820 kg | $373.40 of $400 | 3 of 3 points reached, score 1.000 | mean score 1.000, 20 of 20 solved |
+| `reference/t5_pour_arm` | arm of four joint modules (`joint_s` pan, `joint_m` shoulder, `joint_s` elbow and wrist) on a column, two arm links, gripper with V fingers, load cell; 12 parts, 3.500 kg | $1442.30 of $1500 | 19.83 mL in the dish, 0 mL spilled, score 1.000 | measured on kit 0.4, run twice on the same files. First: mean score 0.950, 19 of 20 solved, the other episode stopped 1 simulated second in by the wall-clock limit on the controller, on a loaded machine. Second: mean score 1.000, 20 of 20 solved, 19.34 to 20.66 mL in the dish, 0 mL spilled |
 
 The pourer meters by weight: its load cell carries the wrist, gripper and flask, and the controller
 tips back when 20 g have left the flask. The lid lifter uses only the stage encoder and the cup's
-vacuum switch. One `t5_pour` episode (38 simulated seconds) took about 10 s on a laptop CPU, the
+vacuum switch. The arm doses the same way as the pourer, with its load cell between forearm and
+wrist; it is the first machine of joint modules that has been scored, and
+`reference/t5_pour_arm/README.md` has its parts, `verify` numbers, scores and weaknesses. The arm
+was built and scored on kit 0.4. On kit 0.5 `check` and `verify` print the same lines for it
+($1,442.30, 3.500 kg, `VERDICT: PASS`), its tests pass, and practice seeds 0 and 1 give the same
+results as before (score 1.000 with 19.83 and 19.75 mL in the dish, 0 mL spilled); its 20-seed
+`submit` was not repeated. One `t5_pour` episode (38 simulated seconds) took about 10 s on a laptop CPU, the
 20-seed `submit` about 2 minutes. To reproduce, use the Quick start commands with `t5_pour`, then
 `submit` with the same arguments (without `--seed`).
 
@@ -390,8 +417,8 @@ because the package is not installed. The tests cover:
 
 - every part type has a detailed model that stays within 2.5 mm of its collision shapes;
 - models on or off: same bodies, joints, masses, inertias, colliders and joint positions after 200
-  physics steps for the three designs in `reference/`, and the same score and metrics for the two
-  reference robots, which both solve their task on seed 0;
+  physics steps for three designs in `reference/` (`t1_reach`, `t3_lid`, `t5_pour`), and the same
+  score and metrics for the `t3_lid` and `t5_pour` robots, which both solve their task on seed 0;
 - beam sections weigh and cost more as they get bigger; an unused beam end is capped inside its
   envelope;
 - printed parts: mass and price by volume, concave outlines cut into convex pieces that add up,
@@ -402,6 +429,24 @@ because the package is not installed. The tests cover:
 - the industrial arm parts: sizes, weights and prices, a link as a round-tube cantilever against the
   closed-form answer, a six-axis arm of joint modules that assembles, holds still for a simulated
   second and passes `verify`, and that it sags less than the same arm on a servo;
+- the reference arm (`reference/t5_pour_arm`): built of joint modules only, within the budget of
+  `t5_pour`, no FAIL in `verify` with a full flask, its controller's own kinematics within 0.2 mm
+  of the simulator's, and one episode on seed 0 that pours the plate;
+- bench readiness (`tests/test_robot_builder_bench_ready.py`): `docs/` is what the code generates;
+  every part type is documented with ports, parameters, price and mass formulas, limits, what the
+  controller gets and a smallest design, and every design printed in the docs passes `check`;
+  every limit in the docs is the constant the simulation uses; each servo, joint module, the
+  turntable, the stage, both grippers, the vacuum cup and the drive wheel is driven in an episode
+  and reaches its command within its documented speed, force and travel; each of the 11 sensors
+  returns its documented fields, units and noise and nothing unless bought; the ten likeliest
+  design and controller mistakes each get a message naming the part and the fix; the same design,
+  controller, task and seed give the identical result twice; `verify` and the simulation use the
+  same masses and torque limits;
+- the command line (`tests/test_robot_builder_cli.py`): `run` and `submit` leave a result file that
+  loads when a score holds numpy values (a camera and a depth camera design on `t2_push`); every
+  message and every page of `docs/` names the command as `python -m robot_builder`; `submit`
+  prints how many episodes solved beside the lowest rung and records each episode's simulated
+  seconds;
 - the six job sensors, each against a scene with a known answer: the lidar ranges a post and turns
   with its mount, the depth camera images a post, the bench and empty air, the IMU reads gravity
   in its own axes, the wrist sensor reads a known weight and moment, the level gauge reads 20 mL
@@ -409,7 +454,8 @@ because the package is not installed. The tests cover:
 
 ## What is and is not verified
 
-Verified by running the code: the two reference robots (numbers in the table above); part models
+Verified by running the code: the four reference robots (numbers in the table above; the arm's
+20 held-out seeds on kit 0.4 only); part models
 change looks only (the tests above); the showcase designs assemble with the current kit.
 
 Not verified, or known limits:
@@ -419,9 +465,13 @@ Not verified, or known limits:
 - **No model has been run through this track yet.** This branch has no model runner and no model
   results. The 30-run allowance is a counter in a local file, and the controller sandbox stops
   accidents and casual shortcuts; it is not a security boundary.
-- **Only t3_lid and t5_pour have a working reference.** `reference/t1_reach` costs $493.40 against
-  the $400 budget of `t1_reach`, so `run` rejects it before simulation. For t1, t2, t4, t6 and t7
-  nothing here shows that the task can be solved within its budget.
+- **Only t1_reach, t3_lid and t5_pour have a working reference.** For t2, t4, t6 and t7 nothing
+  here shows that the task can be solved within its budget.
+- **Joint modules do not fit the three cheapest tasks.** The cheapest joint module is $240 and the
+  budgets of t1 to t3 are $400 to $500, so an arm of joint modules is an option from t4 on
+  (`docs/kit.md`, "Building an arm", has the costs against every budget). A three-servo arm fits
+  the cheapest budget (the t1 reference, $373.40), and `verify` fails its frame (16.7 mm of give
+  under 0.35 kg); a `verify` result does not change a score.
 - **Rigid bodies.** Beam section and print material change mass, price and friction in simulation,
   not stiffness. `verify` is a separate calculation and does not feed the score.
 - **`verify` rests on assumptions.** Joint loads, reactions and tip-over are rigid-body statics;
@@ -435,9 +485,9 @@ Not verified, or known limits:
   left in the flask; there is no temperature model, so no thermometer. Sensor ranges and noise
   are typical figures for parts of that class, set by hand: not one maker's data sheet, not measured. Liquid is the reduced-order model above. A suction seal is a weld that
   forms within 1 mm and 10 degrees of a flat face and breaks above 6 N or 0.04 N m.
-- **Test coverage is narrow.** The tests cover part models, printed shapes, sensors and `verify`. The
-  design loader, the task scoring and the sandbox are exercised only through the two reference
-  robots.
+- **Test coverage has gaps.** The tests cover part models, printed shapes, sensors, drives, the
+  loader's error messages, `verify` and the generated docs. The task scoring is exercised only
+  through the four reference robots, and the sandbox only through them and two error cases.
 
 ## Credits
 

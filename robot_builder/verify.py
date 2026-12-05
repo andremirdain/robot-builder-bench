@@ -1,4 +1,4 @@
-"""``rbb verify``: will this hardware hold up? Hand calculations and a small frame analysis of a
+"""``python -m robot_builder verify``: will this hardware hold up? Hand calculations and a small frame analysis of a
 design, before any simulation time is spent on it.
 
     result = verify(design, payload_kg=0.2)     # a plain dict
@@ -1501,7 +1501,7 @@ def report(result: dict) -> str:
     else:
         lines.append("poses: the start pose only")
     if poses["start_pose_overlap_mm"] and poses["start_pose_overlap_mm"] > 1.5:
-        lines.append(f"note: parts overlap by {poses['start_pose_overlap_mm']:.3g} mm at the start pose (see rbb check)")
+        lines.append(f"note: parts overlap by {poses['start_pose_overlap_mm']:.3g} mm at the start pose (see python -m robot_builder check)")
     lines.append("")
 
     def head(key: str, title: str, text: str) -> None:

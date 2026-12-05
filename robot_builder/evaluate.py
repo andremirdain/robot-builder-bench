@@ -119,7 +119,7 @@ def evaluate(submission: Submission, task: Task, seeds) -> dict:
     rows = []
     for seed in seeds:
         result, rung, reasons = run_episode(submission, task, seed)
-        rows.append({"seed": int(seed), "score": round(float(result.score), 4), "success": bool(result.success), "ended": result.ended, "rung": rung, "reasons": reasons[:3], "components": result.components, "metrics": result.metrics, "events": result.events[:8]})
+        rows.append({"seed": int(seed), "score": round(float(result.score), 4), "success": bool(result.success), "ended": result.ended, "sim_seconds": round(float(result.sim_seconds), 2), "rung": rung, "reasons": reasons[:3], "components": result.components, "metrics": result.metrics, "events": result.events[:8]})
         if rung < 3:
             # A design that fails before simulation fails every seed the same way.
             rows = [{**rows[0], "seed": int(s)} for s in seeds]

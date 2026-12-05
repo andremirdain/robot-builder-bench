@@ -1,23 +1,26 @@
-"""``rbb``: the designer's bench.
+"""``python -m robot_builder``: the designer's bench. There is no installed script; every command is
+run from the repository root as ``python -m robot_builder <command>``:
 
-    rbb kit [part]                       the catalogue, or one part in full
-    rbb tasks                            the ladder
-    rbb task t3                          one brief, with what the controller is told
-    rbb check design.json [--task t3]    assemble a design; bill of materials; where everything is
-    rbb verify design.json [--payload 0.2] [--at hand] [--poses 64] [--seed 0] [--json]
-                                         will the hardware hold up: joint loads, frame flex and
-                                         stress, natural frequency, tip-over. Free: no simulation
-    rbb run design.json controller.py --task t3 [--seed 0]
-                                         one simulated episode with score, events, trace, pictures
-    rbb submit design.json controller.py --task t3
-                                         the record: scored on held-out seeds
-    rbb docs                             regenerate docs/kit.md and docs/tasks.md
+    kit [part]                       the catalogue, or one part in full
+    tasks                            the ladder
+    task t3                          one brief, with what the controller is told
+    check design.json [--task t3]    assemble a design; bill of materials; where everything is
+    verify design.json [--payload 0.2] [--at hand] [--poses 64] [--seed 0] [--json]
+                                     will the hardware hold up: joint loads, frame flex and
+                                     stress, natural frequency, tip-over. Free: no simulation
+    run design.json controller.py --task t3 [--seed 0]
+                                     one simulated episode with score, events, trace, pictures
+    submit design.json controller.py --task t3
+                                     the record: scored on held-out seeds
+    docs                             regenerate docs/kit.md and docs/tasks.md
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import platform
 import sys
 from pathlib import Path
 
@@ -27,9 +30,30 @@ from robot_builder.evaluate import DEV_SEEDS, HELD_OUT_COUNT, RUNGS, SIMULATION_
 from robot_builder.kit import CATALOGUE, KIT_VERSION
 from robot_builder.tasks import TASKS, get_task
 
+COMMAND = "python -m robot_builder"  # how the tool is run and how its messages name it: no script is installed
+
 
 def _print(text: str = "") -> None:
     sys.stdout.write(text + "\n")
+
+
+def provenance(submission, task) -> dict:
+    """What a result was made from, so that it can be reproduced and told apart from another:
+    kit version, task, cost, and hashes of the design (as data: key order and white space do not
+    matter) and of the controller file (its bytes)."""
+    import mujoco
+    import numpy
+
+    design, source = submission.design, submission.controller_source
+    return {
+        "kit_version": KIT_VERSION,
+        "task": task.id,
+        "budget": task.budget,
+        "design_cost": None if design is None else round(design.cost, 2),
+        "design_sha256": None if design is None else hashlib.sha256(json.dumps(design.source, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
+        "controller_sha256": None if source is None else hashlib.sha256(source.encode()).hexdigest(),
+        "versions": {"python": platform.python_version(), "mujoco": mujoco.__version__, "numpy": numpy.__version__},
+    }
 
 
 def cmd_kit(args) -> int:
@@ -80,13 +104,18 @@ def _pose_table(design) -> str:
     return "\n".join(lines)
 
 
+def _over_budget(design, task) -> str:
+    dear = sorted(bill_of_materials(design), key=lambda row: -row["cost"])[:3]
+    return f"over budget by ${design.cost - task.budget:.2f}; the dearest parts are " + ", ".join(f"`{row['id']}` ({row['type']}, ${row['cost']:.2f})" for row in dear) + f": use smaller or fewer of them (the price list: {COMMAND} kit)"
+
+
 def cmd_check(args) -> int:
     submission = load_submission(args.design, None)
     for issue in submission.design_issues:
         _print(str(issue))
     design = submission.design
     if design is None:
-        _print("\nThe design could not be read; nothing was assembled.")
+        _print("\nThe design has errors (above) and was not assembled. Fix the lines that start with 'error'; a 'note' lists what an error leaves unplaced.")
         return 1
     _print(f"\n{design.name or 'design'}: {len(design.parts)} parts, {design.mass:.3f} kg, ${design.cost:.2f}")
     _print("\nbill of materials")
@@ -100,6 +129,8 @@ def cmd_check(args) -> int:
         task = get_task(args.task)
         rung, reasons = static_rung(submission, task)
         _print(f"\nagainst {task.id}: budget ${task.budget:g}, design ${design.cost:.2f} -> " + ("within budget" if design.cost <= task.budget else "OVER BUDGET"))
+        if design.cost > task.budget:
+            _print(_over_budget(design, task))
         if rung >= 3:
             from robot_builder.episode import Episode
 
@@ -143,6 +174,11 @@ def cmd_verify(args) -> int:
     return 0
 
 
+def _plain(value):
+    """A numpy scalar or array as plain Python, so that json can write what a component reports."""
+    return value.tolist() if hasattr(value, "tolist") else str(value)
+
+
 def _feedback(result, rung: int, reasons: list, task, design) -> str:
     out = result.to_dict(with_trace=False)
     lines = [f"task {task.id} seed {result.seed}: score {out['score']:.3f}  success {out['success']}  ended {out['ended']}  ({out['sim_seconds']} s simulated)"]
@@ -150,9 +186,9 @@ def _feedback(result, rung: int, reasons: list, task, design) -> str:
     if out["issues"]:
         lines += ["issues:"] + [f"  {i}" for i in out["issues"]]
     if out["components"]:
-        lines.append("components: " + json.dumps(out["components"]))
+        lines.append("components: " + json.dumps(out["components"], default=_plain))
     if out["metrics"]:
-        lines.append("metrics: " + json.dumps(out["metrics"]))
+        lines.append("metrics: " + json.dumps(out["metrics"], default=_plain))
     if out["events"]:
         lines.append("events:")
         lines += [f"  t={e['t']:<6} {e['event']}: {e['detail']}" for e in out["events"][:25]]
@@ -179,7 +215,7 @@ def cmd_run(args) -> int:
     submission = load_submission(args.design, args.controller)
     ledger = Ledger(args.workdir)
     if not args.no_ledger and ledger.used(task.id) >= SIMULATION_LIMIT:
-        _print(f"The simulation allowance for {task.id} is used up ({SIMULATION_LIMIT} of {SIMULATION_LIMIT}). Submit with: rbb submit {args.design} {args.controller} --task {task.id}")
+        _print(f"The simulation allowance for {task.id} is used up ({SIMULATION_LIMIT} of {SIMULATION_LIMIT}). Submit with: {COMMAND} submit {args.design} {args.controller} --task {task.id}")
         return 3
     if args.seed not in DEV_SEEDS and not args.no_ledger:
         _print(f"Practice seeds are {DEV_SEEDS[0]} to {DEV_SEEDS[-1]}.")
@@ -194,9 +230,12 @@ def cmd_run(args) -> int:
     for issue in submission.design_issues:
         _print(str(issue))
     _print(_feedback(result, rung, reasons, task, submission.design))
+    if rung == 2 and submission.design is not None and submission.design.cost > task.budget:
+        _print(_over_budget(submission.design, task))
     _print(_trace_text(result.trace))
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "result.json").write_text(json.dumps({**result.to_dict(), "rung": rung, "rung_name": RUNGS[rung], "reasons": reasons, "cost": None if submission.design is None else round(submission.design.cost, 2)}, indent=1))
+    record = {**result.to_dict(), "rung": rung, "rung_name": RUNGS[rung], "reasons": reasons, "cost": None if submission.design is None else round(submission.design.cost, 2), **provenance(submission, task)}
+    (out_dir / "result.json").write_text(json.dumps(record, indent=1, default=_plain))
     if recorder is not None and recorder.frames:
         episode = getattr(result, "episode", None)
         moments = [e["t"] for e in result.events[:4]]
@@ -223,13 +262,15 @@ def cmd_submit(args) -> int:
     submission = load_submission(args.design, args.controller)
     seeds = held_out_seeds(args.seeds)
     summary = evaluate(submission, task, seeds)
-    summary["kit_version"] = KIT_VERSION
+    summary.update({key: value for key, value in provenance(submission, task).items() if key not in ("task", "budget")})
     summary["simulations_used"] = Ledger(args.workdir).used(task.id)
     out = Path(args.out or Path(args.workdir) / f"submission_{task.id}.json")
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(summary, indent=1))
+    out.write_text(json.dumps(summary, indent=1, default=_plain))
     _print(f"{task.id}: mean score {summary['mean_score']:.3f} (95% interval {summary['ci95'][0]:.3f} to {summary['ci95'][1]:.3f}) over {len(seeds)} held-out seeds")
-    _print(f"success rate {summary['success_rate']:.2f}; reached {summary['rung']} of 8 ({summary['rung_name']}); cost ${summary['cost']} of ${task.budget:g}")
+    solved = sum(1 for row in summary["episodes"] if row["success"])
+    # The rung of a submission is the lowest over its episodes: one bad episode sets it, so the count goes beside it.
+    _print(f"success rate {summary['success_rate']:.2f}: {solved} of {len(summary['episodes'])} episodes solved; lowest rung over the episodes {summary['rung']} of 8 ({summary['rung_name']}); cost ${summary['cost']} of ${task.budget:g}")
     endings = {}
     for row in summary["episodes"]:
         endings[row["ended"]] = endings.get(row["ended"], 0) + 1
@@ -251,7 +292,7 @@ def cmd_docs(args) -> int:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="rbb", description="Robot Builder Bench: design a robot from a parts kit, program it, and have it scored at a simulated lab bench.")
+    parser = argparse.ArgumentParser(prog=COMMAND, description="Robot Builder Bench: design a robot from a parts kit, program it, and have it scored at a simulated lab bench.")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("kit", help="the parts catalogue")

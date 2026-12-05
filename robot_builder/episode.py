@@ -9,7 +9,6 @@ sees only what the design's sensors measure.
 from __future__ import annotations
 
 import math
-import traceback
 from dataclasses import dataclass, field
 
 import mujoco
@@ -18,11 +17,11 @@ import numpy as np
 from robot_builder import labware
 from robot_builder.compiler import PREFIX, CompiledRobot, compile_robot
 from robot_builder.design import Design, Issue, describe
-from robot_builder.kit import SUCTION_ALIGN_DEG, SUCTION_CAPTURE_M, SUCTION_PEEL_NM, SUCTION_RADIUS_M
-from robot_builder.sandbox import ControllerError, LoadedController
+from robot_builder.kit import CONTROL_PERIOD_S, SUCTION_ALIGN_DEG, SUCTION_CAPTURE_M, SUCTION_PEEL_NM, SUCTION_RADIUS_M
+from robot_builder.sandbox import ControllerError, LoadedController, Readings, describe_error
 from wetlab_arena.spec import GRAVITY_M_S2, ML
 
-CONTROL_DT = 0.02
+CONTROL_DT = CONTROL_PERIOD_S  # one source: the kit's sensor and actuator descriptions quote it
 TIMESTEP = 0.002
 SETTLE_S = 0.5
 CRUSH_FORCE_N = 15.0  # a polystyrene dish or lid squeezed or struck harder than this cracks
@@ -201,6 +200,7 @@ class Episode:
         self.crushed: set = set()
         self.broken: set = set()
         self.robot_touch: set = set()
+        self._clipped: set = set()  # actuators whose out-of-range command has been reported
 
     def _reset_state(self) -> None:
         m, d = self.model, self.data
@@ -234,15 +234,28 @@ class Episode:
         m, d = self.model, self.data
         issues = []
         depth, width, _ = self.scene.layout.bench_size
-        for g in self.robot_geoms:
-            pos, bound = d.geom_xpos[g], m.geom_rbound[g]
-            part = self.geom_owner[g][1]
-            if pos[0] - bound < -WORKSPACE_MARGIN_M or pos[0] + bound > depth + WORKSPACE_MARGIN_M or abs(pos[1]) + bound > width / 2 + WORKSPACE_MARGIN_M or pos[2] + bound > WORKSPACE_HEIGHT_M:
-                issues.append(Issue("geometry", part, f"starts outside the workspace (x {-WORKSPACE_MARGIN_M:g} to {depth + WORKSPACE_MARGIN_M:g}, |y| up to {width / 2 + WORKSPACE_MARGIN_M:g}, z up to {WORKSPACE_HEIGHT_M:g} m)"))
+        off_bench = set()
         for root in self.design.roots:
             x, y = root.mount.xy
             if not (0.0 <= x <= depth and abs(y) <= width / 2):
-                issues.append(Issue("geometry", root.id, f"is mounted at ({x:g}, {y:g}), which is not on the bench top (x 0 to {depth:g}, |y| up to {width / 2:g})"))
+                off_bench.add(root.id)
+                issues.append(Issue("geometry", root.id, f'is mounted at ({x:g}, {y:g}), which is not on the bench top: give "mount": {{"xy": [x, y]}} with x from 0 to {depth:g} and y from {-width / 2:g} to {width / 2:g}'))
+        outside = {}
+        for g in self.robot_geoms:
+            # The box around the shape, turned with it: a 1 m mast is 1 m tall and as wide as its section.
+            turned = d.geom_xmat[g].reshape(3, 3)
+            pos = d.geom_xpos[g] + turned @ m.geom_aabb[g, :3]
+            reach = np.abs(turned) @ m.geom_aabb[g, 3:]
+            part = self.geom_owner[g][1]
+            beyond = max(-WORKSPACE_MARGIN_M - (pos[0] - reach[0]), pos[0] + reach[0] - depth - WORKSPACE_MARGIN_M, abs(pos[1]) + reach[1] - width / 2 - WORKSPACE_MARGIN_M, pos[2] + reach[2] - WORKSPACE_HEIGHT_M)
+            if beyond > 0:
+                outside[part] = max(outside.get(part, 0.0), float(beyond))
+        for part, beyond in outside.items():
+            if self.design.root_of(self.design.parts[part]).id in off_bench:
+                continue  # said once, at the root
+            issues.append(
+                Issue("geometry", part, f"starts up to {beyond * 1000:.0f} mm outside the workspace (x {-WORKSPACE_MARGIN_M:g} to {depth + WORKSPACE_MARGIN_M:g}, y {-width / 2 - WORKSPACE_MARGIN_M:g} to {width / 2 + WORKSPACE_MARGIN_M:g}, z up to {WORKSPACE_HEIGHT_M:g} m): move the root, shorten the machine, or fold it with \"init\"")
+            )
         seen = set()
         for i in range(d.ncon):
             contact = d.contact[i]
@@ -255,14 +268,14 @@ class Episode:
                 a, b = b, a
             if b[0] == "robot":
                 key = tuple(sorted((a[1], b[1])))
-                message = f'overlaps part "{key[1] if key[0] == a[1] else key[0]}" by {-contact.dist * 1000:.1f} mm at the start pose'
+                message = f'overlaps part "{key[1] if key[0] == a[1] else key[0]}" by {-contact.dist * 1000:.1f} mm at the start pose: change a "roll", an "offset", a length or an "init" so the two clear each other (parts joined at a port may touch; these two are not)'
             elif b[0] == "world":
                 key = (a[1], b[1])
-                message = f"is {-contact.dist * 1000:.1f} mm inside the {b[1]} at the start pose"
+                message = f'is {-contact.dist * 1000:.1f} mm inside the {b[1]} at the start pose: raise it (a longer column, another "init"), or move the root clear'
             else:
                 key = (a[1], str(b))
                 name = b[1] if b[0] == "flask" else (labware.base_name(b[1]) if b[0] == "base" else labware.lid_name(b[1]))
-                message = f"overlaps {name} by {-contact.dist * 1000:.1f} mm at the start pose"
+                message = f'overlaps {name} by {-contact.dist * 1000:.1f} mm at the start pose: the labware stands at the positions in the task brief; move the root or change an "init" to start clear of it'
             if key not in seen:
                 seen.add(key)
                 issues.append(Issue("geometry", a[1], message))
@@ -291,6 +304,9 @@ class Episode:
             if info.kind == "suction":
                 value = 1.0 if value >= 0.5 else 0.0
             else:
+                if not low - 1e-9 <= value <= high + 1e-9 and info.part not in self._clipped:
+                    self._clipped.add(info.part)
+                    self.events.append({"t": round(self.time, 2), "event": "command_clipped", "detail": f"command {value:g} for `{info.part}` is outside its range {low:g} to {high:g}; it was held at {min(max(value, low), high):g} (reported once per part)"})
                 value = min(max(value, low), high)
                 if info.spec.resolution > 0:
                     value = round(value / info.spec.resolution) * info.spec.resolution
@@ -645,8 +661,8 @@ class Episode:
     def _observe(self) -> dict:
         return {
             "t": round(self.time, 4),
-            "joints": {drive["info"].part: self._encoder(drive) for drive in self.drives},
-            "sensors": self._read_sensors(),
+            "joints": Readings({drive["info"].part: self._encoder(drive) for drive in self.drives}, "joints", "Only actuated parts have an encoder reading; a sensor is read from obs[\"sensors\"]."),
+            "sensors": Readings(self._read_sensors(), "sensors", "A sensor is read only if it is a part of the design: add one (python -m robot_builder kit lists them with what each reads) and use its part id."),
         }
 
     # -- contacts and rules ------------------------------------------------------------------------
@@ -874,10 +890,9 @@ class Episode:
         except ControllerError as error:
             ended = "controller_error"
             self.events.append({"t": round(self.time, 2), "event": "controller_error", "detail": str(error)})
-        except Exception:  # noqa: BLE001 - a contestant's controller may raise anything
+        except Exception as error:  # noqa: BLE001 - a contestant's controller may raise anything
             ended = "controller_error"
-            tail = traceback.format_exc().strip().splitlines()[-6:]
-            self.events.append({"t": round(self.time, 2), "event": "controller_error", "detail": " | ".join(line.strip() for line in tail)})
+            self.events.append({"t": round(self.time, 2), "event": "controller_error", "detail": describe_error(error)})
         score = task.finish(self)
         result.score, result.success = float(score["score"]), bool(score["success"])
         result.components, result.metrics = score.get("components", {}), score.get("metrics", {})

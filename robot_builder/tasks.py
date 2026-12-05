@@ -13,7 +13,7 @@ import mujoco
 import numpy as np
 
 from robot_builder import labware
-from robot_builder.episode import TaskScene
+from robot_builder.episode import BREAK_FORCE_N, CRUSH_FORCE_N, TaskScene
 from robot_builder.labware import DishStart, SceneLayout
 from robot_builder.transforms import fmt
 from wetlab_arena.spec import ML, ProtocolSpec, WetlabSpec
@@ -53,8 +53,8 @@ def labware_constants(spec: WetlabSpec) -> dict:
         "stack_pitch": round(dish.stack_pitch_m, 4),
         "flask": flask_dims(flask),
         "additive_vessel": flask_dims(small),
-        "crush_limit_n": 15.0,
-        "break_limit_n": 150.0,
+        "crush_limit_n": CRUSH_FORCE_N,
+        "break_limit_n": BREAK_FORCE_N,
     }
 
 

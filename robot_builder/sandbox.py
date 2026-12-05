@@ -30,6 +30,38 @@ class ControllerError(Exception):
     """The controller file is unusable or misbehaved."""
 
 
+class MissingReading(KeyError):
+    """The controller asked ``obs`` for an actuator or a sensor the design does not have."""
+
+    def __str__(self) -> str:  # a KeyError prints the repr of its argument; this one is a sentence
+        return str(self.args[0])
+
+
+class Readings(dict):
+    """``obs["joints"]`` and ``obs["sensors"]``: plain dicts that say what they hold when asked for something else."""
+
+    def __init__(self, values: dict, what: str, fix: str):
+        super().__init__(values)
+        self._what, self._fix = what, fix
+
+    def __missing__(self, key):
+        have = ", ".join(f'"{name}"' for name in self) or "none"
+        raise MissingReading(f'obs["{self._what}"] has no "{key}": the {self._what} of this design are {have}. {self._fix}')
+
+
+def describe_error(error: BaseException, name: str = "controller.py") -> str:
+    """One line for a contestant: the exception and the lines of their own file it passed through.
+    Frames of the harness are left out; they say nothing about the controller and name local paths."""
+    frames = []
+    trace = error.__traceback__
+    while trace is not None:
+        if trace.tb_frame.f_code.co_filename == name:
+            frames.append(f"line {trace.tb_lineno} in {trace.tb_frame.f_code.co_name}")
+        trace = trace.tb_next
+    where = f" ({name} " + ", then ".join(frames[-3:]) + ")" if frames else ""
+    return f"{type(error).__name__}: {error}{where}"
+
+
 def check_source(source: str) -> list[str]:
     """Static problems with a controller file, as a list of messages (empty when acceptable)."""
     problems = []

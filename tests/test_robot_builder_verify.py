@@ -1,4 +1,4 @@
-"""``rbb verify`` against closed-form results: beam theory, statics, and MuJoCo's own numbers."""
+"""``python -m robot_builder verify`` against closed-form results: beam theory, statics, and MuJoCo's own numbers."""
 
 import json
 import math
