@@ -16,3 +16,4 @@
 | `cute_robot.jpg` | A wide crop of the reference arm with printed end effectors, for a closing slide. |
 | `kit_machines.gif` | A looping GIF that cycles through the ten reference machines built from the kit, each with its name. Ten examples, not every machine the kit allows. |
 | `white_robots_switching.gif` | The studio renders of kit machines on a white background, switching from one build to the next, as a looping GIF. |
+| `grading_slide.png` | A plain slide listing the 14 rules a dish is graded on and how the score is formed. |
