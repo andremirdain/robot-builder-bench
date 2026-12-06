@@ -12,3 +12,4 @@
 | `grader_view_failure.gif` | The same grader-view failure clip as a looping GIF (960 px, 14 s) for slides. |
 | `cobio_summary.png` | One closing picture: the bench render, the question, four takeaways, and three small pictures (grader, parts kit, a reference machine). The scores on it carry their sample sizes. |
 | `grader_view_rule_broken.png` | A still of the grader view at the moment the scripted failure breaks the flame rule. |
+| `closing_slide.png`, `closing_photo.png` | A closing slide in the deck style (wordmark, three points, first scores with their sample sizes) with one photo, and that photo on its own. |
