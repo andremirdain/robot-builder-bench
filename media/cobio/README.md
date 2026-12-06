@@ -15,3 +15,4 @@
 | `closing_slide.png`, `closing_photo.png` | A closing slide in the deck style (wordmark, three points, first scores with their sample sizes) with one photo, and that photo on its own. |
 | `cute_robot.jpg` | A wide crop of the reference arm with printed end effectors, for a closing slide. |
 | `kit_machines.gif` | A looping GIF that cycles through the ten reference machines built from the kit, each with its name. Ten examples, not every machine the kit allows. |
+| `white_robots_switching.gif` | The studio renders of kit machines on a white background, switching from one build to the next, as a looping GIF. |
