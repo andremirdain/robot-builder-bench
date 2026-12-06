@@ -9,3 +9,4 @@
 | `../videos/cobio/whole_task_graded.mp4` | One accepted dish, driven from camera pictures, with the 14 rules ticked off. |
 | `../videos/cobio/grader_view_failure_short.mp4` | The benchmark's own grader view of a scripted, deliberate failure (pouring 21 cm from the flame): the ring is the 10 cm zone the open dish and the pour must stay inside. Not a model run. |
 | `../videos/cobio/parts_then_machines.mp4` | The parts kit, then the ten reference machines in quick succession. |
+| `grader_view_failure.gif` | The same grader-view failure clip as a looping GIF (960 px, 14 s) for slides. |
