@@ -1,10 +1,9 @@
 """Record one episode of the bench so that it can be played back somewhere else, picture by picture.
 
     python scripts/record_trajectory.py --seed 1000 --out reference_1000.json
-    python scripts/record_trajectory.py --policy submissions/practice/opus/policy.py --seed 1000 --out opus_1000.json
 
-The policy is the scripted reference unless ``--policy FILE`` names another. The episode runs and is
-judged exactly as ``python -m wetlab_bench eval`` would; this script only listens. The JSON it
+The episode is the scripted reference's. It runs and is judged exactly as
+``python -m wetlab_bench run`` would; this script only listens. The JSON it
 writes holds, in the bench frame (origin on the bench top at the middle of the near edge, +X away
 from the viewer, +Y to the left, +Z up; metres; quaternions w x y z):
 
@@ -165,21 +164,15 @@ def record(policy, seed: int, hz: float = 25.0, robot: str = "panda") -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--policy", help="a policy file; default: the scripted reference")
     parser.add_argument("--seed", type=int, default=1000)
     parser.add_argument("--hz", type=float, default=25.0, help="frames recorded per simulated second")
     parser.add_argument("--robot", default="panda")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
-    if args.policy:
-        from wetlab_bench.policy import FilePolicy
+    from wetlab_bench.scripted import Scripted
 
-        policy, who = FilePolicy(args.policy), Path(args.policy).name
-    else:
-        from wetlab_bench.scripted import Scripted
-
-        policy, who = Scripted(), "scripted reference"
-    out = record(policy, args.seed, args.hz, args.robot)
+    who = "scripted reference"
+    out = record(Scripted(), args.seed, args.hz, args.robot)
     out["policy"] = who
     Path(args.out).write_text(json.dumps(out, separators=(",", ":")))
     result = out["result"]

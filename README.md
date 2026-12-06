@@ -261,6 +261,11 @@ plate, seeds 1000 to 1004, at most 60 real minutes per plate.
   at about 25 real minutes. Each is listed with its reason in
   [`results/camera_loop/void.json`](results/camera_loop/void.json). A model with no judged plate
   has no score, not a score of zero.
+- **The results page shows a different figure for the same runs.** At the time of writing it
+  multiplies an estimated acceptance rate, (plates accepted + 1) / (plates tried + 2), by plates
+  per hour over par, so it is above zero even where no plate was accepted. That estimate is not the
+  time score and no code on this branch computes it. The numbers here are the time score of
+  [`wetlab_bench/score.py`](wetlab_bench/score.py).
 
 Read with these limits, which the [results folder](results/camera_loop/README.md) states as well:
 
@@ -377,7 +382,7 @@ the cameras see around the bench differs.
 |---|---|---|
 | Around the bench | a plain sky and a grid on the bench top | the teaching lab below, path-traced in Isaac Sim, as a far backdrop; no grid; a cabinet under the bench top and a row of bench clutter along its far edge (towel roll, wash bottle, media bottle, tip box, gloves, pen, timer) that only the cameras see |
 | Default on branch | `main` | [`eval`](../../tree/eval) |
-| Meant for | writing and training controllers | scoring them where the pictures look like a lab |
+| Meant for | training camera-driven policies | scoring where the pictures look like a lab |
 
 The camera loop keeps the backdrop with each experiment and writes it into the result. The stored
 camera runs were made with the lab backdrop; an experiment started from this branch gets the plain
@@ -449,8 +454,8 @@ read the papers yet, so check a row before citing it.
 
 The agent's one targeted search for a benchmark that checks aseptic or sterile technique in
 simulation found none. So that part appears to be unoccupied: **rules of sterile technique checked
-by the simulator while the robot works**. The search was made when this benchmark scored programs
-written by models; it did not look for benchmarks in which a general model drives a robot step by
+by the simulator while the robot works**. The search was made before this benchmark became a camera
+loop; it did not look for benchmarks in which a general model drives a robot step by
 step from pictures, and there may well be such work that this table does not list. Each ingredient
 has stronger precedent elsewhere (richer simulators, more tasks, real cameras), and that is the
 honest way to read this: one protocol step, done carefully, not a suite.
@@ -537,21 +542,6 @@ models designed and their records are on the branch
 [`llm-bench`](https://github.com/andremirdain/robot-builder-bench/tree/llm-bench)
 (`results/build_track_kit_0.4/`). Neither is part of `main`.
 
-<!-- earlier-track:start -->
-## An earlier track: a program that gets object positions
-
-Before the camera loop, the benchmark asked a model to write a program (`policy.py`) that reads the
-positions of the dish, the lid and the flask and the millilitres from the simulator 50 times a
-second. That track tested planning and control under the rules, not perception, and nothing above
-this section rests on it. Its material is still on this branch:
-
-- results: [`results/models/RESULTS.md`](results/models/RESULTS.md), and the same programs on
-  changed benches in [`results/models/SHIFTED.md`](results/models/SHIFTED.md);
-- the programs and how the runs were made: [`submissions/`](submissions/README.md);
-- commands: `python -m wetlab_bench brief`, `lint`, `eval` and `contest`
-  (`python -m wetlab_bench --help`).
-<!-- earlier-track:end -->
-
 ## Also in this repository
 
 | Path | What it is |
@@ -564,7 +554,7 @@ this section rests on it. Its material is still on this branch:
 | `results/harness/` | scores of the VLA-in-the-loop runs |
 | `media/videos/vision_loop/` | a clip of every judged camera-loop run, and what the model is shown |
 | `media/` | clips, stills and the results table of the scripted runs; [`media/ASPIRATION.md`](media/ASPIRATION.md) is a companion task (drawing media off cultured cells) with its own ten rules |
-| `scripts/` | `reference_results.py` scores the scripted reference; `make_backdrop.py` lays the lab pictures out for the bench cameras; `film_cameras.py` films an episode through the bench cameras; `serve_openvla.py` serves OpenVLA to the harness; `record_trajectory.py` records an episode for replay; `scripts/isaac/` holds the Isaac Sim render and replay scripts |
+| `scripts/` | `reference_results.py` scores the scripted reference; `make_backdrop.py` lays the lab pictures out for the bench cameras; `film_cameras.py` films the reference through the bench cameras; `serve_openvla.py` serves OpenVLA to the harness; `record_trajectory.py` records the reference's episode for replay; `scripts/isaac/` holds the Isaac Sim render and replay scripts |
 | `results/`, `render/` | kit-less Isaac Lab (Newton) runs of the Arena task and their raw results |
 | `tests/` | camera loop, stored results, rule monitor, workcell, time score, liquid model, assets, offline Arena tests, and the tests that need Isaac Sim |
 

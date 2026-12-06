@@ -62,37 +62,13 @@ A change to the bench (layout, labware, rules, liquid model) or to a word of the
 runs made before it are from a different benchmark: say so with the results. The prompt's
 fingerprint in `tests/test_camera_loop.py` fails on any change of its words.
 
-## Adding a run to the earlier program track
-
-Any model that can drive a coding agent can enter, from any vendor. Only Claude models have been
-run so far.
-
-1. `python -m wetlab_bench contest first_try runs/NAME` (or `contest practice runs/NAME`) makes a
-   folder with the brief, the example policy, a wrapper `wb` that offers only what the track allows
-   (`lint` in the first-try track; `eval` on at most 25 episodes in the practice track), and
-   `PROMPT.md`, the words every contestant so far was started with.
-2. Start a fresh agent session of the model with file and shell tools, working in that folder, and
-   give it `PROMPT.md` as its task. Tell it nothing else. Keep the transcript.
-3. Check the transcript: no tool call outside the folder, no web. Say what you found, whatever it is.
-4. Put the file it wrote in `submissions/<track>/<name>/policy.py`, unedited.
-5. Score it once: `python -m wetlab_bench eval --policy submissions/<track>/<name>/policy.py --held-out --json results/models/<track>/<name>.json`.
-6. Add an entry to `results/models/runs.json` (model, track, `wave`: the version of the brief the
-   folder was made with, 3 for the current one, which states the time score; practice episodes used
-   or its own estimate; what the check of its tool calls found) and run
-   `python scripts/summarize_models.py --write`. It scores every run by accepted plates per hour
-   (`wetlab_bench/score.py`) from the episodes in the result files and rewrites `RESULTS.md` and
-   `time_scores.json`; it never rewrites a result file.
-7. If every plate was accepted, `python scripts/shift_models.py --write` adds it to the table of
-   benches it was not written for.
-
-A change to the bench (layout, labware, rules, liquid model) means every submission is scored
-again; say so in `submissions/README.md`.
-
-## Changing the score or the brief
+## Changing the score or the words a model is told
 
 Par and the standing time live in `wetlab_bench/score.py`; change one there, collect the camera-loop
-results again (`python -m model_runner.camera_results`), run
-`python scripts/summarize_models.py --write` and commit the tables with it. A change to what a
-contestant is told is a new version in `wetlab_bench/brief.py` (`VERSIONS`), with a new `wave`
-number and its own tables in `scripts/summarize_models.py` (`SECTIONS`): never edit an older
-version's text, since results stay labelled by the brief they were run under.
+results again (`python -m model_runner.camera_results`), write the reference's results again
+(`python scripts/reference_results.py` with `--json`, for both benches) and commit them with the change.
+
+What a model is told is `wetlab_bench/task.py` (the bench, the robots, the rules) followed by the
+loop's own section in `model_runner/vision_loop.py`. A change to either is a change of the
+benchmark: update the fingerprint in `tests/test_camera_loop.py` in the same commit, and label the
+results by the words they were run under. The stored results say which commit of the bench made them.

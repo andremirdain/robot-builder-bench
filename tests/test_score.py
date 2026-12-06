@@ -1,6 +1,5 @@
-"""The time score, and the tables made from it. No simulator is needed for any of this."""
+"""The time score. No simulator is needed for any of this."""
 
-import importlib.util
 import json
 from dataclasses import FrozenInstanceError
 from pathlib import Path
@@ -10,7 +9,7 @@ import pytest
 from wetlab_bench.score import EPISODE_KEYS, RESULT_KEYS, STANDING_SECONDS, ScoreSpec, ceiling, result_record, time_score
 
 REPO = Path(__file__).resolve().parent.parent
-STORED = REPO / "results" / "models"
+STORED = REPO / "results" / "reference"
 
 
 def episode(passed: bool, seconds: float) -> dict:
@@ -23,13 +22,6 @@ def report(seed: int, passed: bool, seconds: float) -> dict:
     broken = [] if passed else ["fill"]
     rules = [{"rule": "fill", "judged": "end", "text": "", "ok": passed, "t": None if passed else seconds, "detail": ""}]
     return {"seed": seed, "passed": passed, "rules_kept": int(passed), "broken": broken, "ended": "policy_finished", "error": "", "measured": {"dish_ml": 21.9, "sim_seconds": seconds}, "rules": rules, "robot": "panda", "wall_seconds": 3.1, "mujoco": "x"}
-
-
-def summariser():
-    spec = importlib.util.spec_from_file_location("summarize_models", REPO / "scripts" / "summarize_models.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 # -- the function ------------------------------------------------------------------------------------
@@ -110,26 +102,9 @@ def test_only_passed_and_seconds_are_read_and_bad_records_are_refused():
 # -- stored files and fresh records ------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", ["practice/opus_2", "first_try/opus_5", "practice/haiku_3", "first_try/sonnet_8"])
-def test_a_stored_file_and_freshly_built_records_give_identical_numbers(name):
-    stored = json.loads((STORED / f"{name}.json").read_text())
-    fresh = [report(old["seed"], old["passed"], old["measured"]["sim_seconds"]) for old in stored["episodes"]]
-    assert time_score(stored["episodes"]) == time_score(fresh)
-    assert time_score(fresh)["accepted"] == stored["accepted"]
-
-
-def test_the_stored_numbers_are_the_ones_worked_out_by_hand():
-    opus_2 = time_score(json.loads((STORED / "practice" / "opus_2.json").read_text())["episodes"])  # nine plates of ten, 23.06 to 23.10 s each
-    assert opus_2["accepted"] == 9 and opus_2["bench_seconds"] == 230.78
-    assert opus_2["plates_per_hour"] == round(3600 * 9 / 230.78, 2) == 140.39
-    assert opus_2["time_score"] == round(3600 * 9 / 230.78 / 900, 4) == 0.156
-    limit = time_score(json.loads((STORED / "first_try" / "sonnet_8.json").read_text())["episodes"])  # ten episodes ended by the time limit, none accepted
-    assert limit["bench_seconds"] == 680.0 and limit["time_score"] == 0.0
-
-
 def test_a_new_result_file_carries_the_score_of_its_own_episodes(tmp_path):
     fresh = [report(1000 + index, index != 3, 21.5 + 0.02 * index) for index in range(10)]
-    record = result_record("policy.py", fresh)
+    record = result_record("some_model_1000", fresh)
     assert list(record) == ["policy", "accepted", *RESULT_KEYS, "episodes"]
     assert all(set(kept) == set(EPISODE_KEYS) for kept in record["episodes"])
     path = tmp_path / "new.json"
@@ -143,112 +118,21 @@ def test_a_new_result_file_carries_the_score_of_its_own_episodes(tmp_path):
     assert {"plates_per_hour", "time_score", "bench_seconds", "par_plates_per_hour", "standing_seconds"} <= set(stored)
 
 
-def test_every_stored_result_file_scores_from_its_episodes():
-    """Files written before time was scored carry no time score and need none; a file that carries one must agree with its episodes."""
-    paths = sorted(STORED.glob("*/*.json"))
-    assert len(paths) >= 45
+def test_the_stored_reference_files_carry_the_score_of_their_own_episodes():
+    """The scripted reference's two result files (``scripts/reference_results.py``), and the numbers the README quotes from them."""
+    paths = sorted(STORED.glob("*.json"))
+    assert [path.name for path in paths] == ["camera_benches.json", "standard_bench.json"]
     for path in paths:
         stored = json.loads(path.read_text())
         score = time_score(stored["episodes"])
-        assert score["accepted"] == stored["accepted"], path.name
-        for key in RESULT_KEYS:
-            if key in stored:
-                assert stored[key] == score[key], f"{path.name}: {key}"
-
-
-# -- the tables --------------------------------------------------------------------------------------
-
-
-@pytest.fixture
-def small(tmp_path):
-    """Five runs by two models in one table, one of them with no result file, and one run from the timed brief."""
-    runs = [
-        {"track": "first_try", "wave": 2, "name": "none", "model": "Model B", "self_estimate": 0.1},
-        {"track": "first_try", "wave": 2, "name": "slow", "model": "Model A", "self_estimate": 0.3},
-        {"track": "first_try", "wave": 2, "name": "absent", "model": "Model B", "self_estimate": 0.2, "note": "still running"},
-        {"track": "first_try", "wave": 2, "name": "mixed", "model": "Model B", "self_estimate": 0.2},
-        {"track": "first_try", "wave": 2, "name": "fast", "model": "Model A", "self_estimate": 0.4},
-        {"track": "practice", "wave": 3, "name": "timed", "model": "Model A", "practice_episodes": 4, "first_accepted_at_episode": 2},
-    ]
-    episodes = {
-        "none": [(False, 5.0), (False, 5.0)],
-        "slow": [(True, 40.0), (True, 40.0)],
-        "mixed": [(True, 10.0), (False, 50.0)],
-        "fast": [(True, 20.0), (True, 20.0)],
-        "timed": [(True, 12.0), (True, 12.0)],
-    }
-    (tmp_path / "runs.json").write_text(json.dumps(runs))
-    for run in runs:
-        if run["name"] in episodes:
-            folder = tmp_path / run["track"]
-            folder.mkdir(exist_ok=True)
-            reports = [report(1000 + index, passed, seconds) for index, (passed, seconds) in enumerate(episodes[run["name"]])]
-            (folder / f"{run['name']}.json").write_text(json.dumps(result_record(f"{run['name']}.py", reports)))
-    return tmp_path
-
-
-def test_the_table_shows_the_time_columns_sorted_by_time_score(small):
-    module = summariser()
-    text = module.table(module.load(small))
-    lines = text.splitlines()
-    assert lines[0] == "### First try, corrected brief (no practice episodes)"
-    assert lines[2].startswith("| Model | Run | Time score | Plates per hour | Plates accepted | Bench seconds per accepted plate | Mean seconds of an accepted episode | Its own estimate |")
-    assert lines[2].count("|") == lines[3].count("|") == lines[4].count("|") == lines[8].count("|"), "every row has the header's columns"
-    rows = [line.split(" | ") for line in lines[4:9]]
-    assert [cells[1] for cells in rows] == ["fast", "slow", "mixed", "none", "absent"], "highest time score first, a run with no result last"
-    assert rows[0][2:7] == ["**20.0%**", "180.0", "2 of 2", "20.0", "20.0"]
-    assert rows[1][2:7] == ["**10.0%**", "90.0", "2 of 2", "40.0", "40.0"]
-    assert rows[2][2:7] == ["**6.7%**", "60.0", "1 of 2", "60.0", "10.0"], "bench seconds per accepted plate include the rejected plate's 50 s; the accepted episode took 10"
-    assert rows[3][2:7] == ["**0.0%**", "0.0", "0 of 2", "no plate", "no plate"]
-    assert "still running" in lines[8]
-    assert "Highest time score: 20.0% (`fast`, 180.0 plates per hour)." in text
-    models = [line.split(" | ") for line in lines if line.startswith("| Model A | **") or line.startswith("| Model B | **")]
-    assert [cells[0] for cells in models] == ["| Model A", "| Model B", "| Model A"], "models by pooled time score; the third row is the timed table's"
-    assert models[0][1:5] == ["**13.3%**", "120.0", "4 of 4", "30.0"], "a model's row pools its policies: 4 plates in 120 s"
-    assert models[1][1:5] == ["**5.7%**", "51.4", "1 of 4", "70.0"], "1 plate in 70 s: the policy with no result file adds nothing"
-    assert models[1][-1].startswith("3.3% (0.0% to 6.7%)")
-    assert "### With practice, timed brief (up to 25 episodes)" in text and "**33.3%** | 300.0 | 2 of 2 | 12.0 | 12.0 | 4 (first accepted plate: episode 2)" in text
-
-
-def test_the_data_file_has_a_row_per_run_the_model_aggregates_and_par(small):
-    module = summariser()
-    data = module.data(module.load(small), root=small)
-    assert data["par_plates_per_hour"] == 900.0 and "Systec Mediafill up to 900" in data["par_source"] and "not measurements" in data["par_source"]
-    assert data["standing_seconds"] == STANDING_SECONDS and data["ceiling"] == {"plates_per_hour": 450.0, "time_score": 0.5}
-    assert [row["run"] for row in data["runs"]] == ["none", "slow", "mixed", "fast", "timed"], "one row per run with a result"
-    fast = next(row for row in data["runs"] if row["run"] == "fast")
-    assert fast == {"model": "Model A", "track": "first_try", "brief": "corrected", "brief_scored_time": False, "run": "fast", "accepted": 2, "episodes": 2, "bench_seconds": 40.0, "seconds_per_accepted_plate": 20.0, "mean_seconds_of_accepted_episode": 20.0, "plates_per_hour": 180.0, "time_score": 0.2}
-    assert next(row for row in data["runs"] if row["run"] == "timed")["brief_scored_time"] is True
-    a = next(row for row in data["models"] if row["model"] == "Model A" and row["track"] == "first_try")
-    assert (a["policies"], a["accepted"], a["episodes"], a["bench_seconds"], a["plates_per_hour"], a["time_score"]) == (2, 4, 4, 120.0, 120.0, 0.1333)
-    assert a["mean_time_score_of_policies"] == 0.15 and a["fastest_policy"] == "fast"
-    mixed = next(row for row in data["runs"] if row["run"] == "mixed")
-    assert (mixed["seconds_per_accepted_plate"], mixed["mean_seconds_of_accepted_episode"]) == (60.0, 10.0)
-    assert {(row["model"], row["track"]) for row in data["models_by_track"]} == {("Model A", "first_try"), ("Model B", "first_try"), ("Model A", "practice")}
-    assert data["scripted_reference"] is None, "the fixture has no stored reference episodes"
-    assert "brief_scored_time false" in data["note"]
-
-
-def test_the_head_says_how_the_score_is_computed_and_which_runs_were_not_asked_for_speed(small):
-    module = summariser()
-    head = module.head(module.load(small), root=small)
-    assert "3600 x plates accepted / bench seconds" in head and "plates per hour / 900" in head
-    assert "Systec Mediafill up to 900" in head and "marketing ratings of dedicated machines, not measurements" in head and "`ScoreSpec.par_plates_per_hour`" in head
-    assert "The clock includes the fixed 8 s a poured plate must stand" in head and "no policy can make more than 450 plates per hour on this track, a time score of 50%" in head
-    assert "Bench seconds per accepted plate" in head and "Mean seconds of an accepted episode" in head
-    assert "4 of the 5 policies here were written before time was scored" in head
-    other = module.head(module.load(small), root=small, spec=ScoreSpec(par_plates_per_hour=600.0))
-    assert "plates per hour / 600" in other and "Par is 600 plates per hour" in other and "a time score of 75%" in other
-
-
-def test_the_committed_tables_are_what_the_summariser_writes_from_the_stored_files():
-    module = summariser()
-    runs = module.load()
-    assert (STORED / "RESULTS.md").read_text() == module.head(runs) + module.table(runs), "run python scripts/summarize_models.py --write"
-    assert json.loads((STORED / "time_scores.json").read_text()) == module.data(runs), "run python scripts/summarize_models.py --write"
-    head = module.head(runs)
-    assert "Every policy in these tables was written before time was scored" in head
-    assert all(row["brief_scored_time"] is False for row in module.data(runs)["runs"])
+        assert stored["accepted"] == score["accepted"] and {key: stored[key] for key in RESULT_KEYS} == {key: score[key] for key in RESULT_KEYS}, path.name
+        assert all(set(EPISODE_KEYS) <= set(kept) and len(kept["rules"]) == 14 for kept in stored["episodes"])
+        assert "reads simulator state" in stored["policy"], "the file says that the reference is not a model"
+    quoted = {path.stem: (stored["accepted"], len(stored["episodes"]), stored["bench_seconds"], stored["plates_per_hour"], stored["time_score"]) for path in paths for stored in [json.loads(path.read_text())]}
+    assert quoted == {"standard_bench": (10, 10, 246.44, 146.08, 0.1623), "camera_benches": (4, 5, 123.22, 116.86, 0.1298)}
+    readme = (REPO / "README.md").read_text()
+    assert "| on the standard bench, which it was written for | 1000 to 1009 | 10 of 10 | 16.2% | 146.1 | 246.4 |" in readme
+    assert "| on the camera loop's benches | 1000 to 1004 | 4 of 5 | 13.0% | 116.9 | 123.2 |" in readme
 
 
 def test_the_readme_states_the_score_as_the_score_file_has_it():

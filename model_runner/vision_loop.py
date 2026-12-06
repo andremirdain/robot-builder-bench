@@ -409,7 +409,7 @@ def prompt(wrapper: Path | str, sensors: str = "rgb") -> str:
     """Everything the model is told: the task (``wetlab_bench.task``), then how the camera loop works."""
     from wetlab_bench.task import task_text
 
-    text = task_text(robot="panda", track="camera") + "\n" + PROMPT_LOOP.format(v=wrapper, max_call=MAX_CALL_S, min_seg=MIN_SEGMENT_S, max_real=MAX_REAL_MINUTES)
+    text = task_text(robot="panda") + "\n" + PROMPT_LOOP.format(v=wrapper, max_call=MAX_CALL_S, min_seg=MIN_SEGMENT_S, max_real=MAX_REAL_MINUTES)
     if sensors == "rgbd":
         text = text.replace("\nA motion is one segment", PROMPT_DEPTH.format(v=wrapper, glass=GLASS_NOTE) + "\nA motion is one segment", 1)
     return text

@@ -12,7 +12,7 @@ Episodes run side by side, one thread each; the bench itself runs in a subproces
 
 Each experiment leaves ``run.json`` under ``--out``: the model, the settings, turns, tokens, dollars,
 and under ``verdict`` the bench's own result record with the time-score fields
-(``wetlab_bench.score.result_record``). ``scripts/summarize_camera_loop.py`` makes the table from them.
+(``wetlab_bench.score.result_record``). ``model_runner/camera_results.py`` makes the tables from them.
 
 The key is read from the environment, or from a private file of KEY=VALUE lines (``MODEL_RUNNER_ENV``,
 default ``~/.config/llm-bench/gateway.env``). It is never printed or logged.

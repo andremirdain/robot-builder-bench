@@ -111,8 +111,8 @@ def test_the_prompt_has_not_changed_by_accident(tmp_path):
     """The words are a part of the benchmark. Change one on purpose and say so with the results; never by accident.
 
     The fingerprints are of the prompt with the experiment's own folder written as DIR. They were taken from the
-    camera loop as it stood on the branch llm-bench (9109972), which built its task text from this package's brief;
-    the prompt made here was compared with that one byte for byte. The first stored batch (colour cameras) was
+    camera loop as it stood on the branch llm-bench (9109972); the prompt made here was compared with that one
+    byte for byte. The first stored batch (colour cameras) was
     given an earlier wording that said 40 real minutes, not 60: see results/camera_loop/README.md.
     """
     prints = {"rgb": "7bb3194e2a1853cfeca61b603379ebc7ea0d8a5f46971e89969042712a13ade5", "rgbd": "bdb872f4ebca565a5359db90b0fbe208d0bddff84fe94e5bb4853e3e415a7bcb"}

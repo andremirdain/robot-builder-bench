@@ -11,12 +11,8 @@ physics runs in Isaac Sim and no rule is checked there.
 python scripts/record_trajectory.py --seed 1000 --out reference_1000.json
 ```
 
-```bash
-python scripts/record_trajectory.py --policy submissions/practice/opus/policy.py --seed 1000 --out opus_1000.json
-```
-
-The first records the scripted reference, the second any policy file. The episode is run and judged
-exactly as `python -m wetlab_bench eval` does. The file (about 0.9 MB for 19 s at 25 Hz) holds, in
+This records the scripted reference. The episode is run and judged exactly as
+`python -m wetlab_bench run` does. The file (about 0.9 MB for 19 s at 25 Hz) holds, in
 the bench frame, the pose of every arm link, of the dish base, the lid and the flask for each
 frame, the seven joint angles and finger opening of each arm, the millilitres in flask and dish,
 the shapes of the labware, the bench's cameras, and the verdict with the rules broken.

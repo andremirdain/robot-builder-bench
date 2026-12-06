@@ -5,14 +5,13 @@
     run      run the scripted reference or one of its deliberate failures, optionally filmed
     check    run every variant on some seeds and say whether each broke the rule it was meant to
     demo     film every variant and write the clips, stills, a reel and a results table
-    brief    print the task as it is handed to whoever writes a policy
-    eval     run a policy file and judge the plate it makes; with --json, write the result file and its time score
-    lint     check that a policy file loads and returns a well-formed action (no physics)
-    contest  set up a folder (brief, wrapper, prompt) for a model that is to write a policy
     harness  put a vision-language-action model in the loop, with code that checks it and takes over
     demos    write demonstrations (pictures, joints, joint targets) of the scripted reference for training
 
-``--backdrop lab`` on run, demo, eval, harness and demos puts the pictures of the lab room around the bench
+The camera loop, in which a model works the bench from pictures, has its own command line:
+``python -m model_runner.vision_loop`` (see its ``--help``).
+
+``--backdrop lab`` on run, demo, harness and demos puts the pictures of the lab room around the bench
 (what the cameras see; the physics and the rules do not change). ``WETLAB_BACKDROP=lab`` does the same.
 """
 
@@ -145,87 +144,6 @@ def _demo(args) -> int:
     return 1 if wrong else 0
 
 
-def _brief(args) -> int:
-    from wetlab_bench.brief import brief
-
-    print(brief(evaluations=args.evaluations, robot=args.robot, first_try=args.first_try, version=args.brief_version))
-    return 0
-
-
-def _lint(args) -> int:
-    """Load a policy, hand it the real info and first observation, and check what one act() returns. No physics."""
-    from wetlab_bench.policy import FilePolicy, _clean, describe
-    from wetlab_bench.workcell import Workcell
-
-    try:
-        policy = FilePolicy(args.policy)
-        cell = Workcell(seed=0, robot=args.robot)
-        obs = cell.start()
-        policy.reset(describe(cell))
-        action = _clean(policy.act(obs), cell.arms)
-    except Exception as problem:  # noqa: BLE001 - whatever the file does
-        print(f"lint failed: {type(problem).__name__}: {problem}")
-        return 1
-    print("lint ok: the file loads, reset(info) ran, and act(obs) returned " + ("None (the episode would end at once)" if action is None else f"a well-formed action for {sorted(action) or 'no arm'}"))
-    return 0
-
-
-LEDGER = ".wetlab_evals.jsonl"
-
-
-def _eval(args) -> int:
-    import os
-
-    from wetlab_bench.policy import HELD_OUT_SEEDS, FilePolicy, run_policy
-    from wetlab_bench.score import in_words, result_record, time_score
-
-    seeds = list(HELD_OUT_SEEDS) if args.held_out else (args.seeds or [args.seed])
-    limit = os.environ.get("WETLAB_EVAL_LIMIT")
-    ledger = Path(LEDGER)
-    used = sum(1 for _ in ledger.open()) if ledger.is_file() else 0
-    if limit is not None and not args.held_out and used + len(seeds) > int(limit):
-        print(f"refused: {used} of {limit} development episodes are used and this would run {len(seeds)} more")
-        return 2
-    reports = []
-    for seed in seeds:
-        film, trace = None, ([] if args.trace else None)
-        try:
-            policy = FilePolicy(args.policy)
-        except Exception as problem:  # noqa: BLE001 - whatever the file does on import
-            print(f"could not load {args.policy}: {type(problem).__name__}: {problem}")
-            return 2
-        if args.video or args.stills:
-            from wetlab_bench.video import Film
-
-            film = Film(args.video, Path(args.policy).stem, f"seed {seed}", stills=args.stills)
-        report = run_policy(policy, seed, recorder=film, trace=trace, robot=args.robot)
-        if film is not None:
-            film.verdict(report)
-            film.close()
-        if trace is not None:
-            Path(args.trace).write_text(json.dumps(trace))
-        reports.append(report)
-        if not args.held_out:
-            with ledger.open("a") as log:
-                log.write(json.dumps({"policy": args.policy, "seed": seed, "passed": report["passed"], "broken": report["broken"], "ended": report["ended"]}) + "\n")
-        if len(seeds) == 1:
-            for rule in report["rules"]:
-                print(f"  {'ok  ' if rule['ok'] else 'FAIL'} {rule['rule']:17s} {rule['text']}" + ("" if rule["ok"] else f"  -> {rule['detail']} (at {rule['t']} s)"))
-            print("measured:", json.dumps(report["measured"]))
-        ending = report["ended"] + (f": {report['error']}" if report["error"] else "")
-        print(f"seed {seed}: {'PLATE ACCEPTED' if report['passed'] else 'plate rejected'}, {report['rules_kept']} of {len(report['rules'])} rules kept, ended by {ending}" + ("" if report["passed"] else f"; broke {', '.join(report['broken'])}"), flush=True)
-    accepted = sum(report["passed"] for report in reports)
-    if len(seeds) > 1:
-        kept = sum(report["rules_kept"] for report in reports) / len(reports)
-        print(f"{accepted} of {len(reports)} plates accepted; {kept:.1f} of {len(reports[0]['rules'])} rules kept on average")
-    print(in_words(time_score(reports)))
-    if limit is not None and not args.held_out:
-        print(f"development episodes used: {used + len(seeds)} of {limit}")
-    if args.json:
-        Path(args.json).write_text(json.dumps(result_record(args.policy, reports), indent=1))
-    return 0 if accepted == len(reports) else 1
-
-
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m wetlab_bench", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -248,37 +166,8 @@ def main(argv=None) -> int:
     demo.add_argument("--seed", type=int, default=0)
     demo.add_argument("--only", help="comma-separated variant names")
     demo.set_defaults(run=_demo)
-    brief = commands.add_parser("brief")
-    brief.add_argument("--evaluations", type=int, help="state a limit on development episodes in the brief")
-    brief.add_argument("--first-try", action="store_true", help="the brief for the track with no practice episodes")
-    from wetlab_bench.brief import CURRENT, VERSIONS
-
-    brief.add_argument("--brief-version", choices=list(VERSIONS), default=CURRENT, help=f"which version of the brief; default: the current one, {CURRENT} (it states the time score)")
-    lint = commands.add_parser("lint")
-    lint.add_argument("--policy", required=True)
-    lint.set_defaults(run=_lint)
-    brief.set_defaults(run=_brief)
-    evaluate = commands.add_parser("eval")
-    evaluate.add_argument("--policy", required=True, help="a Python file with act(obs) and optionally reset(info)")
-    evaluate.add_argument("--seed", type=int, default=0)
-    evaluate.add_argument("--seeds", type=int, nargs="+")
-    evaluate.add_argument("--held-out", action="store_true", help="the seeds a final score is reported on")
-    evaluate.add_argument("--video")
-    evaluate.add_argument("--stills", help="folder for a picture of the bench every second")
-    evaluate.add_argument("--trace", help="JSON file of what happened, five times a second")
-    evaluate.add_argument("--json")
-    evaluate.set_defaults(run=_eval)
-    from wetlab_bench import contest as contest_module
-    from wetlab_bench.robots import BODIES
-
-    contest = commands.add_parser("contest", description=contest_module.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    contest.add_argument("track", choices=contest_module.TRACKS)
-    contest.add_argument("folder")
-    contest.add_argument("--episodes", type=int, default=25, help="practice episodes the wrapper allows (practice track)")
-    contest.add_argument("--calc-python", help="interpreter the prompt offers for the contestant's own arithmetic; default: this one")
-    contest.add_argument("--brief-version", choices=list(VERSIONS), default=CURRENT, help=f"which version of the brief the folder gets; default: the current one, {CURRENT}")
-    contest.set_defaults(run=contest_module.main)
     from wetlab_bench import harness as harness_module
+    from wetlab_bench.robots import BODIES
 
     harness = commands.add_parser("harness", description=harness_module.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     harness.add_argument("--model", default="smolvla_libero", choices=["smolvla_libero", "openvla", "hold_still"])
@@ -302,11 +191,11 @@ def main(argv=None) -> int:
     demos.add_argument("--cameras", nargs="+", default=[name for name, _ in CAMERAS], help="front, top, wrist_pour, wrist_lid")
     demos.add_argument("--check", action="store_true", help="play each episode's actions back and say whether the plate is accepted again")
     demos.set_defaults(run=demos_module.main)
-    for command in (run, check, demo, brief, evaluate, lint, contest, demos):
+    for command in (run, check, demo, demos):
         command.add_argument("--robot", default="panda", choices=sorted(BODIES), help="which arm body both arms are")
     from wetlab_bench.workcell import BACKDROPS
 
-    for command in (run, demo, evaluate, harness, demos):
+    for command in (run, demo, harness, demos):
         command.add_argument("--backdrop", choices=sorted(BACKDROPS), help="what the cameras see around the bench; default: WETLAB_BACKDROP, else this branch's default")
     args = parser.parse_args(argv)
     if getattr(args, "backdrop", None):

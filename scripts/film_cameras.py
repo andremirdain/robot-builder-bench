@@ -1,7 +1,7 @@
-"""Film an episode through the bench's own cameras: the pictures a camera-driven policy is given.
+"""Film an episode of the scripted reference through the bench's own cameras: the pictures a camera-driven policy is given.
 
-    python scripts/film_cameras.py --out cameras.mp4                     # the scripted reference, seed 1000
-    python scripts/film_cameras.py --policy submissions/practice/fable/policy.py --backdrop lab --out cameras.mp4
+    python scripts/film_cameras.py --out cameras.mp4                     # seed 1000
+    python scripts/film_cameras.py --backdrop lab --out cameras.mp4
 
 The judge's film (``python -m wetlab_bench run --video``) looks down at the dish with the checklist
 on top; this one shows the four views a vision-language-action model gets, with nothing drawn on
@@ -46,7 +46,6 @@ class Cameras:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--policy", help="a policy file; default: the scripted reference")
     parser.add_argument("--seed", type=int, default=1000)
     parser.add_argument("--backdrop", help="plain or lab; default: WETLAB_BACKDROP, else this branch's default")
     parser.add_argument("--out", default="cameras.mp4")
@@ -55,7 +54,7 @@ def main() -> None:
 
     from PIL import Image
 
-    from wetlab_bench.policy import FilePolicy, run_policy
+    from wetlab_bench.policy import run_policy
     from wetlab_bench.scripted import Scripted
     from wetlab_bench.workcell import CONTROL_DT, Workcell
 
@@ -71,7 +70,7 @@ def main() -> None:
                 keep["frame"] = film.last.copy()
 
         film.capture = capture_and_keep
-    report = run_policy(FilePolicy(args.policy) if args.policy else Scripted(), args.seed, cell=cell, recorder=film)
+    report = run_policy(Scripted(), args.seed, cell=cell, recorder=film)
     film.close()
     if keep:
         Image.fromarray(keep["frame"]).save(Path(args.out).with_suffix(".jpg"), quality=88)

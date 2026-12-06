@@ -1,20 +1,22 @@
-"""Run any policy on the workcell and judge the plate it makes.
+"""Run a policy on the workcell and judge the plate it makes.
 
-A policy is anything with ``act(observation) -> action`` (and optionally ``reset(info)``): a class
-instance, or a Python file with those two functions. It is called 50 times a second of simulated
-time. Returning ``None`` (or ``{"done": True}``) ends the episode; so does the time limit. The
-plate then stands for a few seconds and the rule monitor judges it.
+A policy is an object with ``act(observation) -> action`` (and optionally ``reset(info)``). It is
+called 50 times a second of simulated time. Returning ``None`` (or ``{"done": True}``) ends the
+episode; so does the time limit. The plate then stands for a few seconds and the rule monitor
+judges it.
 
     report = run_policy(my_policy, seed=0)
     report["passed"], report["broken"], report["measured"]
 
-The scripted reference, a controller a language model wrote, and a vision-language-action model
-behind a small wrapper all go through this one function and are judged by the same rules.
+The scripted reference and a vision-language-action model behind a small wrapper go through this
+one function and are judged by the same rules. The observation a policy is handed here holds the
+simulator's state (where things are, how much agar has landed): this is the benchmark's own side.
+A model in the camera loop (``model_runner/vision_loop.py``) is never handed it; the loop steps the
+same bench and passes on pictures and the arms' own readings only.
 """
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import time
 from dataclasses import asdict
@@ -87,47 +89,8 @@ def describe(cell: Workcell, time_limit_s: float = TIME_LIMIT_S) -> dict:
     }
 
 
-class FilePolicy:
-    """A policy written as a Python file with ``act(obs)`` and, optionally, ``reset(info)``.
-
-    The file is ordinary Python and runs with this process's rights. Run code you did not write (a
-    model's submission, say) inside a container or another sandbox you trust.
-    """
-
-    ALLOWED_IMPORTS = ("math", "numpy", "dataclasses", "typing", "collections", "itertools", "functools", "enum", "__future__")
-
-    def __init__(self, path: str | Path):
-        self.path = Path(path)
-        self._check_imports(self.path.read_text())
-        spec = importlib.util.spec_from_file_location(f"policy_{self.path.stem}", self.path)
-        self.module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(self.module)
-        if not callable(getattr(self.module, "act", None)):
-            raise ValueError(f"{self.path} has no act(obs) function")
-
-    def _check_imports(self, source: str) -> None:
-        """Refuse a file that imports anything but arithmetic. This keeps a submission honest (it cannot
-        import the reference); it is not a security sandbox."""
-        import ast
-
-        for node in ast.walk(ast.parse(source, str(self.path))):
-            names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
-            for name in names:
-                if name.split(".")[0] not in self.ALLOWED_IMPORTS:
-                    raise ValueError(f"{self.path.name} imports {name!r}; a policy may import only {', '.join(self.ALLOWED_IMPORTS[:-1])}")
-            if isinstance(node, ast.Name) and node.id in ("open", "exec", "eval", "__import__", "compile"):
-                raise ValueError(f"{self.path.name} uses {node.id}(); a policy may not read files or build code")
-
-    def reset(self, info: dict) -> None:
-        if callable(getattr(self.module, "reset", None)):
-            self.module.reset(info)
-
-    def act(self, obs: dict):
-        return self.module.act(obs)
-
-
 def _clean(action, arms) -> dict | None:
-    """Check an action's shape; raise ValueError with a message a policy's author can act on."""
+    """Check an action's shape; raise ValueError with a message that says what is wrong."""
     if action is None:
         return None
     if not isinstance(action, dict):
@@ -162,11 +125,10 @@ def _clean(action, arms) -> dict | None:
     return cleaned
 
 
-def run_policy(policy, seed: int = 0, cell: Workcell | None = None, recorder=None, time_limit_s: float = TIME_LIMIT_S, images: tuple = (), trace: list | None = None, trace_every_s: float = 0.2, robot: str = "panda") -> dict:
+def run_policy(policy, seed: int = 0, cell: Workcell | None = None, recorder=None, time_limit_s: float = TIME_LIMIT_S, images: tuple = (), robot: str = "panda") -> dict:
     """One episode. Never raises for a policy's mistake: the report says how the episode ended.
 
     ``images`` adds camera pictures to every observation, as ``(name, (height, width))`` pairs.
-    ``trace``, if a list, is filled with a compact observation every ``trace_every_s``.
     """
     cell = cell or Workcell(seed=seed, robot=robot)
     cell.images = tuple(images)
@@ -180,8 +142,6 @@ def run_policy(policy, seed: int = 0, cell: Workcell | None = None, recorder=Non
             policy.reset(describe(cell, time_limit_s))
     except Exception as problem:  # noqa: BLE001 - a policy may raise anything
         ended, error = "policy_error", f"reset() raised {type(problem).__name__}: {problem}"
-    every = max(1, round(trace_every_s / CONTROL_DT))
-    steps = 0
     while ended == "policy_finished":
         try:
             action = _clean(policy.act(obs), cell.arms)
@@ -191,11 +151,8 @@ def run_policy(policy, seed: int = 0, cell: Workcell | None = None, recorder=Non
         if action is None:
             break
         obs = cell.step(action)
-        steps += 1
         if recorder is not None:
             recorder.capture(cell, policy)
-        if trace is not None and steps % every == 0:
-            trace.append(compact(obs, cell))
         if cell.unstable():
             ended = "physics_unstable"
         elif cell.time >= time_limit_s:
@@ -211,21 +168,6 @@ def run_policy(policy, seed: int = 0, cell: Workcell | None = None, recorder=Non
 
 class _Standing:
     phase = {"pour": "plate standing", "lid": "plate standing"}
-
-
-def compact(obs: dict, cell: Workcell) -> dict:
-    """An observation as short plain lists, for a trace file."""
-    r = lambda value, digits=4: np.round(np.asarray(value, dtype=float), digits).tolist()  # noqa: E731
-    return {
-        "t": round(obs["t"], 2),
-        "arms": {name: {"tool_pos": r(arm["tool_pos"]), "tool_quat": r(arm["tool_quat"]), "opening": round(float(arm["opening"]), 4)} for name, arm in obs["arms"].items()},
-        "objects": {name: ({"pos": r(thing["pos"]), "up": r(thing["up"], 3)} if isinstance(thing, dict) else r(thing)) for name, thing in obs["objects"].items()},
-        "liquid": {key: round(float(value), 2) for key, value in obs["liquid"].items()},
-        "lid_seated": bool(obs["lid_seated"]),
-        "pressing_n": cell.pressing(),
-        "dish_open_s": round(cell.rules.open_s, 2),
-        "broken_so_far": sorted(cell.rules.violations),
-    }
 
 
 def evaluate(make_policy, seeds=DEV_SEEDS, time_limit_s: float = TIME_LIMIT_S, robot: str = "panda") -> dict:
@@ -256,4 +198,4 @@ def save(report: dict, path: str | Path) -> None:
     Path(path).write_text(json.dumps(report, indent=1))
 
 
-__all__ = ["CellLayout", "DEV_SEEDS", "FilePolicy", "HELD_OUT_SEEDS", "RuleSpec", "describe", "evaluate", "run_policy", "save"]
+__all__ = ["CellLayout", "DEV_SEEDS", "HELD_OUT_SEEDS", "RuleSpec", "describe", "evaluate", "run_policy", "save"]

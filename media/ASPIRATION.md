@@ -47,6 +47,6 @@ All four scripted trials ended with an empty dish. Only one passed. The clean ru
 
 A researcher who receives an empty dish still needs to know how the robot handled the sample. The simulator records tool contact and tracks media volume throughout each run. That lets the grader answer questions a final photo leaves open. Did the tip scrape the growth surface? How much media reached the waste flask?
 
-These four runs check the grader against known actions. On our companion agar-pouring task, we tested code written by AI models. **9 of 33** first-try controllers passed all ten held-out trials.
+These four runs check the grader against known actions. On our companion agar-pouring task, AI models work the bench themselves from camera pictures.
 
-[Agar-pouring model results](../results/models/RESULTS.md) · [Front, top, and wrist cameras from the pouring task](lab_cameras.mp4) · [Isaac Sim recorder and launchers](https://github.com/andremirdain/robot-builder-bench/tree/kaden/hackathon/scripts/isaac)
+[Agar-pouring camera-loop results](../results/camera_loop/README.md) · [Front, top, and wrist cameras from the pouring task](lab_cameras.mp4) · [Isaac Sim recorder and launchers](https://github.com/andremirdain/robot-builder-bench/tree/kaden/hackathon/scripts/isaac)

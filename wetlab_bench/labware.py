@@ -38,7 +38,7 @@ def fmt(values, digits: int = 6) -> str:
 
 RING_SEGMENTS = 16
 # 54 mm across: with the dish 78 mm from the flame and 3 mm of placement jitter, the seated lid always starts at least
-# 2 mm clear of the glass. At 60 mm the lid started pressed against the lamp on some seeds (found by a contestant).
+# 2 mm clear of the glass. At 60 mm the lid started pressed against the lamp on some seeds.
 LAMP_RADIUS_M, LAMP_HEIGHT_M = 0.027, 0.060
 RIM_BEAD_M = 0.002  # the beaded rim of a blown flask stands this far proud of the neck
 RIM_BEAD_HEIGHT_M = 0.004

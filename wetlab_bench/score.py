@@ -1,32 +1,31 @@
 """The time score: accepted plates per hour of bench time, against a commercial plate pourer.
 
 The 14 rules (``wetlab_bench/rules.py``) decide whether a plate counts; they are not touched here.
-This file says what a program's plates are worth once time is counted:
+This file says what the plates are worth once time is counted:
 
     plates_per_hour = 3600 * accepted_plates / total_bench_seconds
     time_score      = min(1, plates_per_hour / par_plates_per_hour)
 
-``total_bench_seconds`` adds up the simulated seconds of every episode the program ran, accepted or
-not: time spent on a rejected plate is still spent. No plate accepted gives 0.
+``total_bench_seconds`` adds up the simulated seconds of every episode that is scored together,
+accepted or not: time spent on a rejected plate is still spent. No plate accepted gives 0.
 
 The clock of an episode (``measured["sim_seconds"]``) runs from its start to the judging of the
 plate, so it includes the ``STANDING_SECONDS`` a poured plate must stand before it is judged. That
-part is the same for every program and no program can shorten it: the most anything can score is
+part is the same in every episode and nothing can shorten it: the most anything can score is
 ``ceiling()``, 3600 / 8 = 450 plates per hour, half of par. Result files record the standing time
 they were made with, so the clock can be read differently later without running anything again.
 (One kind of episode has no stand: one the simulator stops as unstable is judged at once. None of
 the stored episodes ended that way.)
 
 Par lives in ``ScoreSpec`` and the standing time in ``STANDING_SECONDS``. Change one here and the
-benchmark changes with it: the harness, the brief, the result files and the tables all read them
-from this file.
+benchmark changes with it: the bench, the result files and the tables all read them from this file.
 
 ``time_score(episodes)`` is the one function that computes the score. The camera loop
 (``model_runner/vision_loop.py``) writes every experiment's result through ``result_record``, and
-``model_runner/camera_results.py`` calls ``time_score`` on the judged runs of each model. ``python -m
-wetlab_bench eval --json`` calls it when it writes a result file, and ``scripts/summarize_models.py``
-calls it on the episodes of every stored result file, so a file written before time was scored gets
-the same numbers as one written today. This file imports nothing heavy: no simulator is needed to score.
+``model_runner/camera_results.py`` calls ``time_score`` on the judged runs of each model, so a run
+stored before the loop wrote the score gets the same numbers as one written today. The harness for
+vision-language-action models (``wetlab_bench/harness.py``) and ``scripts/reference_results.py`` call
+it too. This file imports nothing heavy: no simulator is needed to score.
 """
 
 from __future__ import annotations
@@ -60,8 +59,6 @@ PAR_SOURCE = (
     "Teknolabo MiniPetri up to 450 (read on the spec page); bioMerieux APS ONE reported at 650 standard and 800 with its turbo kit in the current brochure, "
     "850 at 18 mL in a 2015 brochure (reported second-hand, not opened by us). These are marketing ratings of dedicated machines, not measurements."
 )
-# The same in one sentence, for the brief.
-PAR_IN_SHORT = "the vendor rating of a commercial plate-pouring machine (Systec Mediafill, up to 900 Petri dishes per hour). It is a marketing rating of a dedicated machine, not a measurement"
 
 # What a result file carries at its top level, next to ``accepted`` and ``episodes``.
 RESULT_KEYS = ("bench_seconds", "plates_per_hour", "time_score", "par_plates_per_hour", "standing_seconds")
@@ -70,7 +67,7 @@ EPISODE_KEYS = ("seed", "passed", "rules_kept", "broken", "ended", "error", "mea
 
 
 def time_score(episodes, spec: ScoreSpec | None = None) -> dict:
-    """Score one program over its episodes.
+    """Score a set of episodes: one model's, or the reference's.
 
     ``episodes`` are episode records as ``run_policy`` returns them and as a result file stores them:
     each has ``passed`` (all rules kept) and ``measured["sim_seconds"]`` (how long the episode took
@@ -118,12 +115,12 @@ def time_score(episodes, spec: ScoreSpec | None = None) -> dict:
 
 
 def ceiling(spec: ScoreSpec | None = None) -> dict:
-    """The most any program can score: every plate accepted, and none taking any time but its stand."""
+    """The most anything can score: every plate accepted, and none taking any time but its stand."""
     return time_score([{"passed": True, "measured": {"sim_seconds": STANDING_SECONDS}}], spec)
 
 
 def result_record(policy: str, reports, spec: ScoreSpec | None = None) -> dict:
-    """What ``eval --json`` writes for one program: its episodes, and the score ``time_score`` gives them."""
+    """What a result file holds: ``policy`` (the name of whoever made the plates), the episodes, and the score ``time_score`` gives them."""
     episodes = [{key: report[key] for key in EPISODE_KEYS} for report in reports]
     score = time_score(episodes, spec)
     return {"policy": policy, "accepted": score["accepted"], **{key: score[key] for key in RESULT_KEYS}, "episodes": episodes}
@@ -134,4 +131,4 @@ def in_words(score: dict) -> str:
     return f"time score {score['time_score'] * 100:.1f}% of par: {score['plates_per_hour']:.1f} accepted plates per hour over {score['bench_seconds']:.1f} s of bench time (par is {score['par_plates_per_hour']:g} per hour)"
 
 
-__all__ = ["EPISODE_KEYS", "PAR_IN_SHORT", "PAR_SOURCE", "RESULT_KEYS", "STANDING_SECONDS", "ScoreSpec", "ceiling", "in_words", "result_record", "time_score"]
+__all__ = ["EPISODE_KEYS", "PAR_SOURCE", "RESULT_KEYS", "STANDING_SECONDS", "ScoreSpec", "ceiling", "in_words", "result_record", "time_score"]

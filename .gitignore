@@ -28,6 +28,3 @@ runs/
 
 # camera loop: the experiments' own folders and the raw records of API runs (transcripts)
 bench_runs/
-
-# the count of evaluation episodes that `python -m wetlab_bench eval` keeps in the folder it runs in
-.wetlab_evals.jsonl

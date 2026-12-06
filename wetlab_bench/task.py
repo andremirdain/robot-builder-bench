@@ -1,9 +1,10 @@
 """The task in words: the bench, the two arms and the 14 rules.
 
 ``task_text()`` is what a model is told about the job before it is told how it works with the bench.
-Everything in it is generated from the same objects the simulator uses (``CellLayout``, ``RuleSpec``,
+The numbers in it are generated from the same objects the simulator uses (``CellLayout``, ``RuleSpec``,
 the labware and the robot bodies), so the words cannot drift from the benchmark. It says what the
-bench is and what the rules are. It does not say how to do the job.
+bench is and what the rules are, and that the model gets pictures and never object positions. It
+does not say how to do the job.
 
 The camera loop (``model_runner/vision_loop.py``) puts its own section after this text: which
 commands there are and what comes back. Change a word here and every run made before the change was
@@ -18,34 +19,13 @@ import math
 from wetlab_bench.rules import RULES, RuleSpec
 from wetlab_bench.workcell import CellLayout
 
-# The four places where the words depend on how the model works with the bench.
-#   "camera":  the model is in the loop itself and gets pictures, never object positions.
-#   "program": the earlier track, where a model writes a program that reads object positions.
-WORDS = {
-    "camera": {
-        "who": "You control two robot arms at a lab bench, live, from camera pictures.",
-        "runs": "carries out your motions and",
-        "places": "In this track the dish and the flask are NOT at the nominal places: each is moved by up to about 2 cm,\ndifferently in every experiment, and the amount of agar varies by 3%. Nobody gives you their\npositions; the cameras show them.",
-        "start": "At the start of every episode (in this track each hand starts up to 3 cm away from the place\ndescribed here, differently every time; the arm reports where it really is):",
-    },
-    "program": {
-        "who": "You write the controller for two robot arms at a lab bench.",
-        "runs": "runs your controller and",
-        "places": "The dish and the flask start within {jitter_mm:.0f} mm of the nominal places, and the amount of agar\nvaries by 3%, differently for every seed. Read the actual poses from the observation.",
-        "start": "At the start of every episode:",
-    },
-}
 
-
-def task_text(layout: CellLayout | None = None, rules: RuleSpec | None = None, robot: str = "panda", track: str = "camera") -> str:
+def task_text(layout: CellLayout | None = None, rules: RuleSpec | None = None, robot: str = "panda") -> str:
     """The title, the bench, the robots and the rules, as one Markdown text without a trailing newline."""
     from wetlab_arena.spec import WetlabSpec
     from wetlab_bench import labware, robots
 
-    if track not in WORDS:
-        raise ValueError(f"no track {track!r}; there are {', '.join(WORDS)}")
     layout, rules = layout or CellLayout(), rules or RuleSpec()
-    words = {key: text.format(jitter_mm=layout.jitter_m * 1000) for key, text in WORDS[track].items()}
     body = robots.BODIES[robot]
     spec = WetlabSpec()
     dish, flask = spec.dish, spec.flask
@@ -55,9 +35,9 @@ def task_text(layout: CellLayout | None = None, rules: RuleSpec | None = None, r
     lamp_gap = math.hypot(layout.dish_xy[0] - layout.flame_xy[0], layout.dish_xy[1] - layout.flame_xy[1]) - labware.LAMP_RADIUS_M - dish.lid_outer_radius_m
     return f"""# Pour one agar plate with two robot arms
 
-{words["who"]} The job is one step of a real
+You control two robot arms at a lab bench, live, from camera pictures. The job is one step of a real
 microbiology protocol: pour molten agar from a flask into a Petri dish, under the rules of sterile
-technique. A physics simulation (MuJoCo, plus a liquid model for the agar) {words["runs"]}
+technique. A physics simulation (MuJoCo, plus a liquid model for the agar) carries out your motions and
 a rule monitor judges the result. The plate is accepted only if all {len(RULES)} rules hold.
 
 ## The bench
@@ -71,7 +51,9 @@ left, +Z up**. Metres. Quaternions are w, x, y, z. The bench top is z = 0.
 | Spirit lamp (the flame) | {layout.flame_xy} | a glass cylinder {mm(2 * labware.LAMP_RADIUS_M)} across and {mm(labware.LAMP_HEIGHT_M)} tall with the flame above it; fixed to the bench |
 | Flask | {layout.flask_xy} | {flask.nominal_ml:g} mL Erlenmeyer, {mm(flask.height_m)} tall, base {mm(flask.base_outer_diameter_m)} across, neck {mm(flask.neck_outer_diameter_m)} across starting {mm(flask.shoulder_z_m)} above its foot; holds about 150 mL of molten agar at about 55 C, cooling slowly |
 
-{words["places"]}
+In this track the dish and the flask are NOT at the nominal places: each is moved by up to about 2 cm,
+differently in every experiment, and the amount of agar varies by 3%. Nobody gives you their
+positions; the cameras show them.
 
 Agar leaves the flask when it is tipped far enough, from the lowest point of its rim, and falls as
 a stream. What lands inside the dish's inner radius is in the dish; the rest is spilled. Agar in
@@ -103,7 +85,8 @@ the tool's z axis; the wrist and forearm continue behind it. The fingertips reac
 point: {robots.VEE.reach_m * 1000:.0f} mm on `pour` and {robots.WIDE.reach_m * 1000:.0f} mm on `lid` (they are {robots.VEE.width_m * 1000:.0f} and {robots.WIDE.width_m * 1000:.0f} mm wide). So when the `lid` hand
 points down, its pads hang {robots.WIDE.reach_m * 1000:.0f} mm below the tool point, on either side of whatever it holds.
 
-{words["start"]}
+At the start of every episode (in this track each hand starts up to 3 cm away from the place
+described here, differently every time; the arm reports where it really is):
 
 * `pour`: hand horizontal, tool z along +Y, fingers closing along X, open (`grip` 0.035), with the
   tool point level with the flask's neck and 10 cm to the right (-Y) of the flask's axis.
@@ -119,4 +102,4 @@ the base. Distances to the flame are horizontal: from the flame to the centre of
 the pouring lip of the flask while agar flows."""
 
 
-__all__ = ["WORDS", "task_text"]
+__all__ = ["task_text"]
