@@ -10,3 +10,5 @@
 | `../videos/cobio/grader_view_failure_short.mp4` | The benchmark's own grader view of a scripted, deliberate failure (pouring 21 cm from the flame): the ring is the 10 cm zone the open dish and the pour must stay inside. Not a model run. |
 | `../videos/cobio/parts_then_machines.mp4` | The parts kit, then the ten reference machines in quick succession. |
 | `grader_view_failure.gif` | The same grader-view failure clip as a looping GIF (960 px, 14 s) for slides. |
+| `cobio_summary.png` | One closing picture: the bench render, the question, four takeaways, and three small pictures (grader, parts kit, a reference machine). The scores on it carry their sample sizes. |
+| `grader_view_rule_broken.png` | A still of the grader view at the moment the scripted failure breaks the flame rule. |
